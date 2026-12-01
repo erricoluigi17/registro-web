@@ -18,7 +18,7 @@ const ALUNNO_1 = '60000000-0000-4000-8000-000000000001'
 const ALUNNO_2 = '60000000-0000-4000-8000-000000000002'
 const ALUNNO_ALTRA_SEDE = '60000000-0000-4000-8000-0000000000b1'
 
-const alunno = (id: string, nome: string, scuola = SEDE_A): Riga => ({ id, nome, cognome: 'Sintetico', scuola_id: scuola })
+const alunno = (id: string, nome: string, scuola = SEDE_A): Riga => ({ id, nome, cognome: 'Sintetico', scuola_id: scuola, stato: 'iscritto' })
 const utente = (id: string, cellulare: string | null, campi: Riga = {}): Riga => ({
   id, cellulare, ruolo: 'genitore', attivo: true, scuola_id: SEDE_A, nome: 'Genitore', cognome: 'Sintetico', ...campi,
 })
@@ -108,8 +108,24 @@ describe('trovaGenitorePerTelefono', () => {
       .toEqual({ esito: 'nessuno' })
   })
 
-  it('un account di un\'altra sede, disattivato o non genitore non conta', async () => {
-    for (const altro of [{ scuola_id: SEDE_B }, { attivo: false }, { ruolo: 'docente' }]) {
+  it('un account con la sede principale altrove ma un figlio attivo qui si trova', async () => {
+    expect(await cerca(db({ utenti: [utente(ACCOUNT_1, '3330000001', { scuola_id: SEDE_B })] }), '3330000001'))
+      .toMatchObject({ esito: 'uno', genitoreId: ACCOUNT_1 })
+  })
+
+  it('una scheda di un bambino non più iscritto non conta', async () => {
+    const dati = db({
+      utenti: [],
+      alunni: [{ ...alunno(ALUNNO_1, 'Primo'), stato: 'ritirato' }],
+      student_parents: [{ student_id: ALUNNO_1, parent_id: PARENT_2 }],
+      parents: [{ id: PARENT_2, phone_numbers: ['3330000001'], auth_user_id: null, anonimizzato_il: null }],
+    })
+    const conAccount = { ...dati, utenti: [utente(ACCOUNT_1, '3330000001')] }
+    expect(await cerca(conAccount, '3330000001')).toMatchObject({ esito: 'uno', genitoreId: ACCOUNT_1 })
+  })
+
+  it('un account disattivato o non genitore non conta', async () => {
+    for (const altro of [{ attivo: false }, { ruolo: 'docente' }]) {
       expect(await cerca(db({ utenti: [utente(ACCOUNT_1, '3330000001', altro)] }), '3330000001'))
         .toEqual({ esito: 'nessuno' })
     }

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { STATO_ISCRITTO } from '@/lib/alunni/stato'
 import { figliAttiviDi, idDeiFigli } from '@/lib/anno/visibilita-genitore'
 import { normalizzaTelefono } from '@/lib/crm/contatti'
 import { logEvento } from '@/lib/logging/logger'
@@ -7,8 +8,9 @@ import { normalizzaTelefonoAi } from './telefono'
 
 /**
  * Lo Sportello dell'assistente (team 9): chi scrive su WhatsApp è già un genitore iscritto? Il numero arriva dal canale
- * ufficiale e si confronta con quelli dell'app in due posti, l'account (`utenti.cellulare`) e la scheda anagrafica collegata
- * ai bambini della sede (`parents.phone_numbers`). La risposta è una sola persona con un account e almeno un figlio attivo
+ * ufficiale e si confronta con quelli dell'app in due posti, l'account (`utenti.cellulare`, di qualunque sede: la sede la
+ * decidono i figli attivi, non la sede principale dell'account) e la scheda anagrafica collegata ai bambini iscritti della
+ * sede (`parents.phone_numbers`). La risposta è una sola persona con un account e almeno un figlio attivo
  * nella sede, oppure niente: due persone con lo stesso numero, o una scheda senza account, non bastano per agire a nome di
  * nessuno, e l'assistente passa alla segreteria. Un guasto resta un guasto, mai «nessuno».
  *
@@ -60,17 +62,20 @@ async function aBlocchi<T>(tabella: string, id: string[], leggi: (blocco: string
   return righe
 }
 
-/** Le persone con quel numero nella sede: gli account validi e le schede che non portano a un account valido. */
+/**
+ * Le persone con quel numero: gli account di genitore attivi (di ogni sede) e le schede dei bambini iscritti della sede
+ * che non portano a uno di quegli account.
+ */
 async function personeConNumero(supabase: SupabaseClient, sedeId: string, numero: string) {
   const genitori = await aPagine<{ id: string; cellulare: string | null }>('utenti', (da, a) =>
     supabase.from('utenti').select('id, cellulare')
-      .eq('scuola_id', sedeId).eq('ruolo', 'genitore').eq('attivo', true)
+      .eq('ruolo', 'genitore').eq('attivo', true)
       .order('id').range(da, a))
   const validi = new Set(genitori.map((g) => g.id))
   const account = new Set(genitori.filter((g) => normalizzaTelefono(g.cellulare) === numero).map((g) => g.id))
 
   const alunni = await aPagine<{ id: string }>('alunni', (da, a) =>
-    supabase.from('alunni').select('id').eq('scuola_id', sedeId).order('id').range(da, a))
+    supabase.from('alunni').select('id').eq('scuola_id', sedeId).eq('stato', STATO_ISCRITTO).order('id').range(da, a))
   const legami = await aBlocchi<{ parent_id: string }>('student_parents', alunni.map((a) => a.id), (blocco) =>
     supabase.from('student_parents').select('parent_id').in('student_id', blocco))
   const schede = await aBlocchi<{ id: string; phone_numbers: string[] | null; auth_user_id: string | null }>(

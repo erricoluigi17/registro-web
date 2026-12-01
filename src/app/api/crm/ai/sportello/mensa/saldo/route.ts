@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { chiudiChiamataAi } from '@/lib/crm/ai/accesso'
+import { chiudiChiamataAi, requireIntegrazioneAi } from '@/lib/crm/ai/accesso'
 import { apriSportello, figlioDelNumero, guastoSportello } from '@/lib/crm/ai/sportello-accesso'
 import { ORARIO_LIMITE_ASSISTENTE } from '@/lib/crm/ai/sportello-mensa'
 import { logEvento } from '@/lib/logging/logger'
@@ -23,10 +23,14 @@ const bodySchema = z.strictObject({
   .refine((b) => (Date.parse(b.al) - Date.parse(b.dal)) / 86_400_000 < GIORNI_MASSIMI,
     { message: `Al massimo ${GIORNI_MASSIMI} giorni`, path: ['al'] })
 
-export const POST = withRoute(op, async (request: NextRequest) => {
-  const s = await apriSportello(request, 'sportello-leggi', bodySchema)
+export const POST = withRoute('crm/ai/sportello/mensa/saldo:POST', async (request: NextRequest) => {
+  const g = await requireIntegrazioneAi(request, 'sportello-leggi')
+  if ('response' in g) return g.response
+  const { ai } = g
+
+  const s = await apriSportello(request, ai, bodySchema)
   if ('response' in s) return s.response
-  const { ai, dati, supabase } = s
+  const { dati, supabase } = s
 
   const r = await figlioDelNumero(supabase, ai, dati.telefono, dati.alunno)
   if ('response' in r) return r.response

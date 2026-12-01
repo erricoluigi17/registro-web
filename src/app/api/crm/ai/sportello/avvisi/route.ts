@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { leggiVisibilita, type CoppiaAvviso } from '@/lib/anno/visibilita-genitore'
-import { chiudiChiamataAi } from '@/lib/crm/ai/accesso'
+import { chiudiChiamataAi, requireIntegrazioneAi } from '@/lib/crm/ai/accesso'
 import { apriSportello, figliDelNumero, guastoSportello } from '@/lib/crm/ai/sportello-accesso'
 import { logEvento } from '@/lib/logging/logger'
 import { withRoute } from '@/lib/logging/with-route'
@@ -30,10 +30,14 @@ interface RigaAvviso {
   scadenza_adesione: string | null
 }
 
-export const POST = withRoute(op, async (request: NextRequest) => {
-  const s = await apriSportello(request, 'sportello-leggi', bodySchema)
+export const POST = withRoute('crm/ai/sportello/avvisi:POST', async (request: NextRequest) => {
+  const g = await requireIntegrazioneAi(request, 'sportello-leggi')
+  if ('response' in g) return g.response
+  const { ai } = g
+
+  const s = await apriSportello(request, ai, bodySchema)
   if ('response' in s) return s.response
-  const { ai, dati, supabase } = s
+  const { dati, supabase } = s
 
   const r = await figliDelNumero(supabase, ai, dati.telefono)
   if ('response' in r) return r.response

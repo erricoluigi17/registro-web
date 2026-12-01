@@ -5,32 +5,27 @@ import type { SupabaseAdmin } from '@/lib/mensa/prenota-server'
 import { createAdminClient } from '@/lib/supabase/server-client'
 import { parseBody } from '@/lib/validation/http'
 import {
-  assertSedeDelToken, chiudiChiamataAi, ricontrollaChiaveAttiva, requireIntegrazioneAi, rifiutoAi,
+  assertSedeDelToken, chiudiChiamataAi, ricontrollaChiaveAttiva, rifiutoAi,
   type ContestoAi,
 } from './accesso'
 import { sedeSportelloAmmessa, sediSportelloAi } from './interruttore'
 import { trovaGenitorePerTelefono, type FiglioSportello } from './sportello'
 
 /**
- * Il cancello comune delle porte dello Sportello, nell'ordine: la chiave (il gate di sempre), la sede della chiave dentro
- * `CRM_AI_SPORTELLO_SEDI`, il corpo, la sede del corpo uguale a quella della chiave, la chiave ancora attiva in SQL.
+ * Il cancello comune delle porte dello Sportello, dopo la chiave (il gate di sempre, che ogni porta chiama per prima):
+ * la sede della chiave dentro `CRM_AI_SPORTELLO_SEDI`, il corpo, la sede del corpo uguale a quella della chiave, la
+ * chiave ancora attiva in SQL.
  * Poi la persona: il numero deve portare a un solo genitore con figli attivi nella sede, e il bambino nominato deve
  * essere uno di quelli. L'id del bambino che arriva dal Mac non basta mai da solo.
  */
 
-export type OperazioneSportello = 'sportello-leggi' | 'sportello-pranzo'
-
 export async function apriSportello<S extends z.ZodType<{ sede: string }>>(
-  request: Request, operazione: OperazioneSportello, schema: S,
-): Promise<{ ai: ContestoAi; dati: z.output<S>; supabase: SupabaseAdmin } | { response: NextResponse }> {
-  const g = await requireIntegrazioneAi(request, operazione)
-  if ('response' in g) return g
-  const { ai } = g
-
+  request: Request, ai: ContestoAi, schema: S,
+): Promise<{ dati: z.output<S>; supabase: SupabaseAdmin } | { response: NextResponse }> {
   if (!sedeSportelloAmmessa(ai.scuolaId)) {
     const vuota = sediSportelloAi().length === 0
     logEvento('crm', vuota ? 'info' : 'warn', {
-      operazione: 'crm/ai:' + operazione, esito: vuota ? 'sportello-spento' : 'sportello-sede-fuori',
+      operazione: 'crm/ai:' + ai.operazione, esito: vuota ? 'sportello-spento' : 'sportello-sede-fuori',
       scuola_id: ai.scuolaId, integrazione_id: ai.integrazioneId,
     })
     return { response: chiudiChiamataAi(ai, rifiutoAi('SEDE_NON_AMMESSA', 403), { codice: 'SEDE_NON_AMMESSA' }) }
@@ -45,7 +40,7 @@ export async function apriSportello<S extends z.ZodType<{ sede: string }>>(
   const supabase = await createAdminClient()
   const revocata = await ricontrollaChiaveAttiva(supabase, ai)
   if (revocata) return { response: revocata }
-  return { ai, dati: b.data, supabase }
+  return { dati: b.data, supabase }
 }
 
 /** Risposta «non trovato»: 200, perché per il Mac è un esito normale (passa alla segreteria), non un errore. */

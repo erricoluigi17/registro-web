@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { chiudiChiamataAi } from '@/lib/crm/ai/accesso'
+import { chiudiChiamataAi, requireIntegrazioneAi } from '@/lib/crm/ai/accesso'
 import { chiaveIdempotenza } from '@/lib/crm/ai/idempotenza'
 import { apriSportello, figlioDelNumero, guastoSportello, nonTrovato } from '@/lib/crm/ai/sportello-accesso'
 import { prenotaPranzoAssistente } from '@/lib/crm/ai/sportello-mensa'
@@ -17,9 +17,13 @@ const bodySchema = z.strictObject({
 })
 
 export const POST = withRoute('crm/ai/sportello/mensa:POST', async (request: NextRequest) => {
-  const s = await apriSportello(request, 'sportello-pranzo', bodySchema)
+  const g = await requireIntegrazioneAi(request, 'sportello-pranzo')
+  if ('response' in g) return g.response
+  const { ai } = g
+
+  const s = await apriSportello(request, ai, bodySchema)
   if ('response' in s) return s.response
-  const { ai, dati, supabase } = s
+  const { dati, supabase } = s
 
   if (chiaveIdempotenza(request) === null) {
     return chiudiChiamataAi(ai, validationError([

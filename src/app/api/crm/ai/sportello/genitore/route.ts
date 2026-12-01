@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { chiudiChiamataAi } from '@/lib/crm/ai/accesso'
+import { chiudiChiamataAi, requireIntegrazioneAi } from '@/lib/crm/ai/accesso'
 import { apriSportello, figliDelNumero } from '@/lib/crm/ai/sportello-accesso'
 import { withRoute } from '@/lib/logging/with-route'
 import { zUuid } from '@/lib/validation/common'
@@ -12,9 +12,13 @@ const bodySchema = z.strictObject({
 })
 
 export const POST = withRoute('crm/ai/sportello/genitore:POST', async (request: NextRequest) => {
-  const s = await apriSportello(request, 'sportello-leggi', bodySchema)
+  const g = await requireIntegrazioneAi(request, 'sportello-leggi')
+  if ('response' in g) return g.response
+  const { ai } = g
+
+  const s = await apriSportello(request, ai, bodySchema)
   if ('response' in s) return s.response
-  const { ai, dati, supabase } = s
+  const { dati, supabase } = s
 
   const r = await figliDelNumero(supabase, ai, dati.telefono)
   if ('response' in r) return r.response
