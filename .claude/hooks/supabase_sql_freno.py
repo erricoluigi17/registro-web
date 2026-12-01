@@ -7,7 +7,7 @@ di iscrizione vere, con i dati di minori.
 
 COSA FERMA (risposta ``deny``):
   · ``apply_migration``, SEMPRE: le migrazioni le applica l'integrazione GitHub di Supabase al
-    merge della PR, con la version del file; il merge lo fa il titolare;
+    merge della PR, con la version del file; il merge lo fa l'assistente (il Capo dei rilasci del team 8) dopo il sì scritto del titolare, con i controlli verdi (decisione del titolare del 01/12/2026);
   · in ``execute_sql``: ``DELETE FROM``, ``DROP`` (anche ``ALTER … DROP``), ``TRUNCATE``,
     ``UPDATE`` senza ``WHERE`` al suo stesso livello, e gli interruttori che spengono la scatola
     nera, i registri o i trigger (``registri.manutenzione``, ``scatola_nera.manutenzione``,
