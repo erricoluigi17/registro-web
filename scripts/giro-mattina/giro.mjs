@@ -27,6 +27,7 @@ import { creaGhTerminale } from './gh-terminale.mjs'
 
 const ORA_MS = 3_600_000
 const ATTESA_TRA_TENTATIVI_VIVO_MS = 15_000
+const ATTESA_TRA_LETTURE_SALUTE_MS = 45_000
 const ORE_CAMPANELLO_FERMO = 2
 const ORE_CONTROLLI_RIFIUTATI = 24
 
@@ -75,8 +76,15 @@ export async function giro({
     }
     verdetto('vivo', incVivo && testoIncidente(incVivo), 'il sito risponde (database e login)')
 
-    // LA SALUTE: una lettura. Un controllo non `ok` è un problema; i dettagli sono quelli dell'endpoint pubblico.
-    const incSalute = valutaSalute(await leggi(`${urlBase}/api/health`, { fetchImpl }))
+    // LA SALUTE: come nel campanello, conta solo ciò che c'è in DUE letture a 45 secondi l'una dall'altra.
+    // Un `degraded` che dura un minuto è rumore. I dettagli sono quelli dell'endpoint pubblico.
+    const primaSalute = valutaSalute(await leggi(`${urlBase}/api/health`, { fetchImpl }))
+    let incSalute = []
+    if (primaSalute.length > 0) {
+        await dormi(ATTESA_TRA_LETTURE_SALUTE_MS)
+        const chiavi = new Set(valutaSalute(await leggi(`${urlBase}/api/health`, { fetchImpl })).map((i) => i.chiave))
+        incSalute = primaSalute.filter((i) => chiavi.has(i.chiave))
+    }
     verdetto('salute', incSalute.length > 0 && incSalute.map(testoIncidente).join(' | '), 'tutti i controlli di salute sono ok')
 
     await conGitHub('backup', async () => {
@@ -132,6 +140,8 @@ export async function giro({
 
     await conGitHub('privato', async () => {
         const v = await gh.visibilita()
+        // Una risposta vuota o strana non dice niente: è una lettura mancata, non un «va bene».
+        if (v !== 'public' && v !== 'private' && v !== 'internal') throw new Error(`visibilità del repository non leggibile (${v})`)
         if (v === 'private') return { problema: 'Il repository risulta privato (private): le prove su GitHub non girano più gratis.' }
         return { ok: `il repository è ${v}` }
     })
@@ -155,12 +165,13 @@ async function main() {
     const urlBase = (process.env.URL_BASE || 'https://app.kidville.it').replace(/\/+$/, '')
     const esito = await giro({ urlBase })
     console.log(JSON.stringify(esito, null, 2))
-    process.exit(codiceUscita(esito))
+    // exitCode e non exit(): così l'uscita standard si svuota tutta anche quando è un tubo.
+    process.exitCode = codiceUscita(esito)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     main().catch((err) => {
         console.error(`il giro della mattina è caduto: ${err instanceof Error ? err.stack ?? err.message : String(err)}`)
-        process.exit(1)
+        process.exitCode = 1
     })
 }

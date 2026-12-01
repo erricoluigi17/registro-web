@@ -173,6 +173,35 @@ describe('giro della mattina', () => {
         expect(chiavi).toEqual([])
     })
 
+    it('salute giù due volte: problema salute, riletta dopo 45 secondi', async () => {
+        const rotta = { http: 200, corpo: { stato: 'degraded', controlli: [{ nome: 'cron', esito: 'degraded', dettaglio: 'muto' }] } }
+        const rete = reteFinta({
+            [`${BASE}/api/health/vivo`]: [{ http: 200, corpo: VIVO_OK }],
+            [`${BASE}/api/health`]: [rotta],
+        })
+        const { chiavi, dormite } = await lancia({}, rete)
+        expect(chiavi).toEqual(['salute'])
+        expect(dormite).toEqual([45_000])
+        expect(rete.chiamate.filter((u) => u.endsWith('/api/health'))).toHaveLength(2)
+    })
+
+    it('salute giù una volta e poi su: nessun problema', async () => {
+        const rotta = { http: 200, corpo: { stato: 'degraded', controlli: [{ nome: 'cron', esito: 'degraded', dettaglio: 'muto' }] } }
+        const rete = reteFinta({
+            [`${BASE}/api/health/vivo`]: [{ http: 200, corpo: VIVO_OK }],
+            [`${BASE}/api/health`]: [rotta, { http: 200, corpo: SALUTE_OK }],
+        })
+        const { chiavi, dormite } = await lancia({}, rete)
+        expect(chiavi).toEqual([])
+        expect(dormite).toEqual([45_000])
+    })
+
+    it('visibilità sconosciuta: privato non-letto e problema non-letto-github', async () => {
+        const { esito, chiavi } = await lancia({ visibilita: 'sconosciuta' })
+        expect(chiavi).toEqual(['non-letto-github'])
+        expect(esito.controlli.find((c: { nome: string }) => c.nome === 'privato').esito).toBe('non-letto')
+    })
+
     it('salute con un controllo rotto: problema salute', async () => {
         const rete = reteFinta({
             [`${BASE}/api/health/vivo`]: [{ http: 200, corpo: VIVO_OK }],
