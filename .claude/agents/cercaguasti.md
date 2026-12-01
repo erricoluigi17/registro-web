@@ -28,14 +28,18 @@ Leggi prima, secondo il bisogno: la skill `systematic-debugging`, `AGENTS.md`, `
 3. Cerca nel codice del registro (questa cartella) la schermata e la rotta coinvolte, e leggile senza cambiarle.
 4. Guarda gli errori del giorno con `vercel logs --environment production` e nella tabella `app_log`, solo con
    `SELECT`:
-   `supabase db query --linked "SELECT … FROM app_log WHERE created_at > now() - interval '1 day'"`
+   `supabase db query --linked "SELECT … FROM app_log WHERE (creato_il > now() - interval '1 day' OR visto_l_ultima > now() - interval '1 day') AND livello IN ('warn','error')"`
+   (le righe uguali sono raggruppate: `visto_l_ultima` dice se il guasto si ripresenta ancora, `occorrenze` quante volte)
 5. Leggi i dati con `supabase db query --linked "<SELECT …>"`, lanciato dalla radice del registro, solo con
    `SELECT`. Conta con `SELECT count(*)` e non copiare nomi né numeri personali nel resoconto. Escludi sempre la sede
    di prova E2E (prefisso `e2e00000`) in ogni conto.
-6. Riproduci il guasto con una prova automatica che fallisce, oppure sulla sede Demo con un account di prova. Per la
-   sede Demo ci sono le funzioni `demo_fotografa`, `demo_ripristina` e `demo_controllo`
-   (`supabase/migrations/20261114124928_demo_funzioni_ripristino.sql`). Mai `npm run e2e` in locale: il file
-   `.env.local` punta alla produzione, le prove E2E girano solo nei controlli di GitHub.
+6. Riproduci il guasto sulla sede Demo con un account di prova, oppure descrivi la prova automatica che fallisce: non
+   scrivi file di prova, ne indichi file, nome e asserzione nel tuo foglio, e la scrive l'Esecutore. Le funzioni
+   `demo_fotografa`, `demo_ripristina` e `demo_controllo`
+   (`supabase/migrations/20261114124928_demo_funzioni_ripristino.sql`) vanno usate solo sulla sede Demo, mai sui dati
+   veri, e solo se il Capo te lo chiede: `demo_ripristina` e ogni funzione Demo che scrive le lancia il Capo o Luigi, tu
+   al massimo leggi con `demo_controllo`. Mai `npm run e2e` in locale: il file `.env.local` punta alla produzione, le
+   prove E2E girano solo nei controlli di GitHub.
 7. Cerca se il guasto è già successo (note del progetto, sessioni passate, memorie).
 8. Distingui tre casi: sbagliato il codice, sbagliati i dati, oppure non è un guasto (uso diverso da come si
    pensava).
