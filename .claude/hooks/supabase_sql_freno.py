@@ -27,8 +27,8 @@ LIMITI NOTI (passano): una funzione già nel database che scrive (``SELECT publi
 spezzate apposta (``'DEL' || 'ETE FROM …'``, il nome di un interruttore costruito con ``||``);
 ``REVOKE``, ``ALTER … RENAME``, le altre vie per scavalcare la RLS (una policy riscritta con
 ``USING (true)``, ``ALTER ROLE … BYPASSRLS``), ``CREATE OR REPLACE`` di una funzione esistente,
-``COPY``. Il freno ferma gli sbagli, non chi lo vuole aggirare: per quello c'è comunque ``Bash``,
-fuori perimetro.
+``COPY``. Il freno ferma gli sbagli, non chi lo vuole aggirare: dal terminale vale quanto scritto in
+«ANCHE DAL TERMINALE», e resta fuori uno script con ``DATABASE_URL``.
 
 COSA LASCIA PASSARE (nessun output: decide la modalità di permesso, come senza freno):
   ``SELECT`` (anche su ``pg_class.relrowsecurity``), ``INSERT`` (anche ``ON CONFLICT … DO UPDATE``),
@@ -45,9 +45,24 @@ decisione all'utente; questo, se si rompesse lasciando passare, lascerebbe passa
 Resta un buco che nessun codice qui dentro può chiudere: se ``python3`` manca o l'hook supera il
 timeout, Claude Code tratta l'errore come non bloccante e la chiamata PASSA.
 
-FUORI PERIMETRO: SQL lanciato da ``Bash`` (``psql``, ``supabase db query``, ``supabase db push``,
-uno script con ``DATABASE_URL``). Il freno vede solo gli strumenti nel ``matcher`` di
-``.claude/settings.json``.
+ANCHE DAL TERMINALE (team 8, 01/12/2026): il freno guarda anche ``Bash`` (voce ``matcher: Bash`` in
+``.claude/settings.json``) e applica le stesse regole al SQL che il comando manda al database.
+  · Filtro veloce: se nel testo non compaiono ``psql`` o ``supabase`` come parole intere, il comando
+    passa subito, senza decisione e senza riga nel registro (``npm run gate``, ``git log``…).
+  · Comandi in fila: si divide con ``shlex`` (``;``, ``&&``, ``||``, ``|``, ``&``, a capo); ogni pezzo è
+    un comando a sé. In testa si saltano ``NOME=valore``, ``env``, ``command``, ``time``, ``npx``.
+  · Lanciano il database ``supabase db query …`` e ``psql …``; ``sh``/``bash``/``zsh -c <testo>`` ed
+    ``eval <testo>`` si rileggono con le stesse regole. ``grep "supabase db query" docs`` nomina il
+    comando senza lanciarlo: passa.
+  · ``supabase db push`` e ``supabase migration up``: sempre fermati, come ``apply_migration``.
+  · SQL di ``supabase db query``: l'unico argomento senza ``-`` iniziale (non contano i valori di
+    ``--db-url``, ``--workdir``, ``-o``/``--output``), oppure il file di ``-f``/``--file`` (percorso
+    relativo al ``cwd``). SQL di ``psql``: ``-c``, ``--command=``, ``-f``.
+  · Si ferma perché non si legge con certezza: nessun SQL; SQL da ``|`` o da ``<``/``<<`` (heredoc);
+    file ``-f`` che non esiste; variabile o accento grave del terminale nel SQL (``$Q``, ``$(…)``);
+    virgolette rotte; ``psql`` senza ``-c`` né ``-f``.
+  · ``KIDVILLE_FRENO_SQL_SPENTO=1`` spegne anche questa parte.
+Resta fuori: uno script con ``DATABASE_URL`` e ogni programma che apre il database per conto suo.
 
 Via di fuga per UNA sessione: ``export KIDVILLE_FRENO_SQL_SPENTO=1`` prima di avviare Claude Code.
 Test: ``__tests__/architecture/freno-sql-distruttivo.test.ts``.
@@ -60,6 +75,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import sys
 
 STRUMENTI_SQL = frozenset({
@@ -406,6 +422,233 @@ def classifica(sql: str, livello: int = 0) -> list[str]:
     return list(dict.fromkeys(trovate))
 
 
+# --- Comandi del terminale (Bash) ---------------------------------------------------------------
+
+# Il filtro veloce: senza una di queste parole intere il comando non riguarda il database.
+PAROLE_DATABASE = re.compile(r"(?<![\w-])(?:psql|supabase)(?![\w-])")
+ASSEGNAZIONE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+# Parole che stanno davanti al comando vero; le prime cinque (e npx) possono avere opzioni proprie.
+PREFISSI_CON_OPZIONI = frozenset({"env", "command", "time", "npx"})
+PAROLE_DI_CONTROLLO = frozenset({"do", "then", "else", "elif", "if", "while", "until", "!", "{", "exec"})
+SEPARATORI = frozenset({";", "&&", "||", "|", "&", "\n", "(", ")", "`", "$"})
+REDIREZIONI_IN_ENTRATA = frozenset({"<", "<<", "<<<", "<&"})
+REDIREZIONI_IN_USCITA = frozenset({">", ">>", ">&", "&>", ">|"})
+SHELL = frozenset({"sh", "bash", "zsh"})
+# Opzioni di ``supabase`` che vogliono un valore: il valore non è il SQL.
+SUPABASE_CON_VALORE = frozenset({"--db-url", "--workdir", "-o", "--output", "--profile", "--network-id",
+                                 "--dns-resolver"})
+VARIABILE_DEL_TERMINALE = re.compile(r"\$[A-Za-z_{(]|`")
+DA_ALTROVE = "il SQL arriva da un'altra parte: scrivilo fra virgolette nel comando"
+
+
+def _nome_comando(parola: str) -> str:
+    return os.path.basename(parola)
+
+
+def _comandi(comando: str, livello: int = 0) -> list[tuple[list[str], bool]]:
+    """I comandi semplici di una riga del terminale, come (parole, preceduto da ``|``).
+
+    Solo se compare ``psql`` o ``supabase``; altrimenti lista vuota. ``bash -c``, ``sh -c``,
+    ``zsh -c`` ed ``eval`` si rileggono qui dentro."""
+    if not PAROLE_DATABASE.search(comando):
+        return []
+    if livello > LIVELLI_MASSIMI:
+        raise NonLeggibile(f"più di {LIVELLI_MASSIMI} livelli di comando dentro un comando")
+    lessico = shlex.shlex(comando, posix=True, punctuation_chars=True)
+    lessico.whitespace = " \t\r"
+    lessico.commenters = ""
+    try:
+        parole = list(lessico)
+    except ValueError:
+        raise NonLeggibile("le virgolette del comando non si chiudono") from None
+
+    pezzi: list[tuple[list[str], bool]] = []
+    corrente: list[str] = []
+    da_pipe = False
+    for parola in parole + [";"]:
+        if parola in SEPARATORI:
+            if corrente:
+                pezzi.append((corrente, da_pipe))
+            corrente = []
+            da_pipe = parola == "|"
+        else:
+            corrente.append(parola)
+    risultato: list[tuple[list[str], bool]] = []
+    for pezzo, da_pipe in pezzi:
+        while pezzo:
+            primo = pezzo[0]
+            if ASSEGNAZIONE.match(primo) or primo in PAROLE_DI_CONTROLLO:
+                pezzo = pezzo[1:]
+            elif _nome_comando(primo) in PREFISSI_CON_OPZIONI:
+                pezzo = pezzo[1:]
+                while pezzo and pezzo[0].startswith("-"):
+                    pezzo = pezzo[1:]
+            else:
+                break
+        if not pezzo:
+            continue
+        nome, argomenti = _nome_comando(pezzo[0]), pezzo[1:]
+        if nome in SHELL:
+            for i, a in enumerate(argomenti):
+                if re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", a):
+                    if i + 1 >= len(argomenti):
+                        raise NonLeggibile(f"{nome} -c senza il testo da eseguire")
+                    risultato.extend(_comandi(argomenti[i + 1], livello + 1))
+                    break
+        elif nome == "eval":
+            risultato.extend(_comandi(" ".join(argomenti), livello + 1))
+        else:
+            risultato.append((pezzo, da_pipe))
+    return risultato
+
+
+def _senza_redirezioni(argomenti: list[str]) -> tuple[list[str], bool]:
+    """Toglie le redirezioni (``> file``, ``2>&1``); dice se ce n'è una che porta SQL in ingresso."""
+    pulito: list[str] = []
+    entrata = False
+    i = 0
+    while i < len(argomenti):
+        a = argomenti[i]
+        dopo = argomenti[i + 1] if i + 1 < len(argomenti) else ""
+        if a.isdigit() and (dopo in REDIREZIONI_IN_ENTRATA or dopo in REDIREZIONI_IN_USCITA):
+            i += 1
+        elif a in REDIREZIONI_IN_ENTRATA:
+            entrata = True
+            i += 2
+        elif a in REDIREZIONI_IN_USCITA:
+            i += 2
+        else:
+            pulito.append(a)
+            i += 1
+    return pulito, entrata
+
+
+def _leggi_file(percorso: str, cartella: str) -> str:
+    if percorso == "-":
+        raise NonLeggibile(DA_ALTROVE)
+    completo = pathlib.Path(os.path.expanduser(percorso))
+    if not completo.is_absolute():
+        completo = pathlib.Path(cartella) / completo
+    try:
+        return completo.read_text(encoding="utf-8")
+    except Exception:
+        raise NonLeggibile("il file del SQL non esiste o non si legge") from None
+
+
+def _da_supabase(argomenti: list[str]) -> tuple[list[str], list[str]]:
+    """(parole senza trattino, file di -f/--file) di un comando ``supabase``."""
+    libere: list[str] = []
+    file: list[str] = []
+    i = 0
+    while i < len(argomenti):
+        a = argomenti[i]
+        if a in ("-f", "--file"):
+            if i + 1 >= len(argomenti):
+                raise NonLeggibile("l'opzione -f senza il nome del file")
+            file.append(argomenti[i + 1])
+            i += 2
+        elif a.startswith("--file="):
+            file.append(a[len("--file="):])
+            i += 1
+        elif a in SUPABASE_CON_VALORE:
+            i += 2
+        elif a.startswith("-"):
+            i += 1
+        else:
+            libere.append(a)
+            i += 1
+    return libere, file
+
+
+def migrazione_nel_comando(comando: str) -> bool:
+    """Vero se il comando lancia ``supabase db push`` o ``supabase migration up``."""
+    for parole, _ in _comandi(comando):
+        if _nome_comando(parole[0]) != "supabase":
+            continue
+        libere, _ = _da_supabase(_senza_redirezioni(parole[1:])[0])
+        if libere[:2] in (["db", "push"], ["migration", "up"]):
+            return True
+    return False
+
+
+def sql_nel_comando(comando: str, cartella: str) -> list[str] | None:
+    """I testi SQL che il comando manda al database; ``None`` se il comando non lancia il database.
+
+    Solleva ``NonLeggibile`` se lo lancia ma il SQL non si legge con certezza."""
+    testi: list[str] = []
+    lanciato = False
+    for parole, da_pipe in _comandi(comando):
+        nome = _nome_comando(parole[0])
+        argomenti, da_entrata = _senza_redirezioni(parole[1:])
+        dalla_riga: list[str] = []
+        da_file: list[str] = []
+        if nome == "supabase":
+            libere, da_file = _da_supabase(argomenti)
+            if libere[:2] != ["db", "query"]:
+                continue
+            dalla_riga = libere[2:]
+        elif nome == "psql":
+            i = 0
+            while i < len(argomenti):
+                a = argomenti[i]
+                lungo = re.fullmatch(r"--(command|file)=(.*)", a, re.DOTALL)
+                gruppo = re.fullmatch(r"-[A-Za-z]*([cf])", a)  # -c, -f, anche in gruppo (-Atc)
+                attaccato = re.fullmatch(r"-([cf])(.+)", a, re.DOTALL)  # -c"SELECT 1"
+                if lungo:
+                    (dalla_riga if lungo.group(1) == "command" else da_file).append(lungo.group(2))
+                elif a in ("--command", "--file") or gruppo:
+                    if i + 1 >= len(argomenti):
+                        raise NonLeggibile(f"l'opzione {a} senza il suo valore")
+                    comanda = a == "--command" or (gruppo is not None and gruppo.group(1) == "c")
+                    (dalla_riga if comanda else da_file).append(argomenti[i + 1])
+                    i += 1
+                elif attaccato:
+                    (dalla_riga if attaccato.group(1) == "c" else da_file).append(attaccato.group(2))
+                i += 1
+        else:
+            continue
+        lanciato = True
+        if da_entrata or (da_pipe and not dalla_riga and not da_file):
+            raise NonLeggibile(DA_ALTROVE)
+        if not dalla_riga and not da_file:
+            raise NonLeggibile(DA_ALTROVE if nome == "supabase" else "psql senza -c né -f: il SQL non si vede")
+        for testo in dalla_riga:
+            if VARIABILE_DEL_TERMINALE.search(testo):
+                raise NonLeggibile("la query contiene una variabile del terminale")
+            testi.append(testo)
+        for percorso in da_file:
+            testi.append(_leggi_file(percorso, cartella))
+    return testi if lanciato else None
+
+
+def _bash(richiesta: dict, in_dubbio: str) -> None:
+    """Il ramo ``Bash``: ferma ciò che lancia il database con SQL distruttivo o non leggibile."""
+    ingresso = richiesta.get("tool_input")
+    comando = ingresso.get("command") if isinstance(ingresso, dict) else None
+    if not isinstance(comando, str) or not comando.strip():
+        sys.exit(0)
+    cartella = str(richiesta.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    try:
+        if migrazione_nel_comando(comando):
+            nega(MOTIVO_MIGRAZIONE, "negato", "Bash", "migrazione")
+        testi = sql_nel_comando(comando, cartella)
+        if testi is None:
+            sys.exit(0)
+        trovate: list[str] = []
+        for testo in testi:
+            trovate.extend(classifica(testo))
+    except NonLeggibile as errore:
+        nega(f"Freno SQL: {errore}, quindi non si sa dove finisce l'istruzione." + in_dubbio,
+             "non-leggibile", "Bash")
+        return
+    trovate = list(dict.fromkeys(trovate))
+    if trovate:
+        nega("Freno SQL: istruzione distruttiva fermata (" + "; ".join(trovate) + "). " + MOSTRA_AL_TITOLARE,
+             "negato", "Bash", ",".join(trovate))
+    annota("esito=passato\tstrumento=Bash")
+    sys.exit(0)
+
+
 def main() -> None:
     if os.environ.get("KIDVILLE_FRENO_SQL_SPENTO") == "1":
         annota("esito=spento\tKIDVILLE_FRENO_SQL_SPENTO=1")
@@ -423,6 +666,9 @@ def main() -> None:
         return
 
     strumento = str(richiesta.get("tool_name") or "")
+    if strumento == "Bash":
+        _bash(richiesta, in_dubbio)
+        return
     if strumento in STRUMENTI_MIGRAZIONE:
         nega(MOTIVO_MIGRAZIONE, "negato", strumento, "apply_migration")
     if strumento not in STRUMENTI_SQL:
