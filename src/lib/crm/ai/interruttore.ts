@@ -21,3 +21,16 @@ export function sediAmmesseAi(): string[] {
 export function sedeAmmessaAi(scuolaId: string): boolean {
   return sediAmmesseAi().includes(formaConfronto(scuolaId))
 }
+
+/**
+ * Lo Sportello dei genitori iscritti (team 9): oltre alla sede ammessa per la chiave, la sede deve stare anche in
+ * `CRM_AI_SPORTELLO_SEDI`. Vuota = spento ovunque. All'inizio solo la sede Demo.
+ */
+export function sediSportelloAi(): string[] {
+  const sedi = (process.env.CRM_AI_SPORTELLO_SEDI ?? '').split(',').map(formaConfronto)
+  return [...new Set(sedi.filter((sede) => FORMA_UUID.test(sede)))]
+}
+
+export function sedeSportelloAmmessa(scuolaId: string): boolean {
+  return sediSportelloAi().includes(formaConfronto(scuolaId))
+}
