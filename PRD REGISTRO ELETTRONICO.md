@@ -1,3 +1,12 @@
+## 🤖 Changelog — Team 8 del registro: freno sul terminale, giro della mattina, agenti — 2026-12-01 (ramo `team-registro`)
+
+**Perché.** Il registro ha ora una squadra che lo segue dalla segnalazione alla verifica in produzione, con il titolare presente solo alle fermate.
+
+- **Freno sul terminale.** `.claude/hooks/supabase_sql_freno.py` ferma anche i comandi da terminale che toccano il database (`supabase db query`, `psql`, `supabase db push`, `migration up` e `db reset` sul remoto) quando scrivono in modo distruttivo o quando non si riesce a leggerli con certezza.
+- **Giro della mattina.** `scripts/giro-mattina/giro.mjs` guarda sito, salute, backup, monitor esterno, campanello, controlli rifiutati, prove su `main`, segnalazioni aperte e visibilità del repository. Lo lancia ogni mattina il motore dell'app Oggi, con un solo avviso se ci sono problemi. Dettagli in `docs/cicd.md`.
+- **Agenti del team 8.** Comando `/registro` e cinque aiutanti in `.claude/agents/`; i collaudatori restano nel cassetto e si chiamano quando servono. Il merge lo fa il Capo dei rilasci dopo il sì scritto del titolare.
+- Nessuna migrazione, nessuna route nuova.
+
 ## 🧭 Changelog — Anno scolastico, terzo lotto di semplificazioni dopo il terzo giro della segretaria inesperta (agente 2) — 2026-11-15 (ramo `feat/anno-semplificazioni-3`)
 
 **Perché.** Al terzo giro la segretaria inesperta ha preparato il 2027/28 in Demo senza bloccarsi: obiettivi tutti riusciti, voti da 1 a 3, giudizio «accettabile, vicino al semplice». Restavano piccoli difetti veri: testi che si contraddicono, una scheda che non si apre dove dovrebbe, la pagina che salta in cima, nessun segno di caricamento. Quattro lotti (F1-F4) li correggono. Nessuna migrazione, nessuna route nuova.

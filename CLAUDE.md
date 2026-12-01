@@ -107,7 +107,7 @@ fuga per una sessione: `KIDVILLE_AUTO_PERMESSI_ANCHE_RM=1` (toglie il prompt sug
 
 🟥 **Il freno sulle istruzioni distruttive — dal 2026-10-25** (robustezza, seconda serie, sessione 2;
 decisione T3). Due eccezioni all'autonomia piena: **la migrazione la applica l'integrazione al merge**
-e **il merge lo fa il titolare**. L'hook `PreToolUse` `.claude/hooks/supabase_sql_freno.py` risponde
+e **il merge lo fa l'assistente (il Capo dei rilasci del team 8) dopo il sì scritto del titolare, con i controlli verdi (decisione del titolare del 01/12/2026)**. L'hook `PreToolUse` `.claude/hooks/supabase_sql_freno.py` risponde
 `deny` — mai `ask`, che `auto_allow_permission.py` approverebbe — a ogni `apply_migration` e, su
 `execute_sql`, a `DELETE`, `DROP`, `TRUNCATE`, `UPDATE` senza `WHERE`, `ALTER … DROP`, agli
 interruttori della scatola nera, dei registri, dell'anno chiuso e dei trigger (`registri.manutenzione`,
@@ -159,3 +159,17 @@ per tornare indietro: **`docs/storia-permessi-e-conferme.md`**.
 ---
 
 Quando il lancio commerciale avverrà davvero, aggiorna anche il PRD.
+
+## Team 8 · Registro (dal 01/12/2026)
+
+Si parte con **`/registro`** (comando in `.claude/commands/registro.md`): il Capo apre una pratica, chiama gli aiutanti e si ferma
+dove deve decidere il titolare. Agenti e modelli:
+
+- Capo `/registro`: `sonnet`.
+- `cercaguasti`, `analista-dati`, `capo-rilasci`, `esecutore-opus` (nome storico, il modello è `sonnet`): `sonnet`.
+- `scrittore-di-piani`: `opus`.
+- Collaudatori in `.claude/agenti-ship-cycle/`: li chiama chi ne ha bisogno, su `opus`.
+
+I fogli delle pratiche stanno nel brain del titolare, non qui: il repository è pubblico, quindi niente nomi, indirizzi o chiavi.
+Il freno SQL `.claude/hooks/supabase_sql_freno.py` vale ora anche sul terminale (`supabase db query`, `psql`, `supabase db push`,
+`migration up` e `db reset` sul database remoto). Il giro della mattina è descritto in `docs/cicd.md`.

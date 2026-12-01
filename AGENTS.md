@@ -98,7 +98,8 @@ branch secondario, PRD aggiornato, logging obbligatorio, gate di verifica.
 Spiegazione completa in **`CLAUDE.md`** — dove sta anche il blocco sulle **conferme umane**.
 🟩 **Stato dal 2026-09-18**: **autonomia piena, i prompt non arrivano più all'utente** — né in
 lettura né in scrittura, né sul DB di produzione, né su merge, `git push`, deploy o migrazioni.
-🟥 **Dal 2026-10-25 due eccezioni**: il merge lo fa il titolare, e la migrazione la applica
+🟥 **Dal 2026-10-25 due eccezioni**: il merge lo fa l'assistente (il Capo dei rilasci del team 8) dopo il sì scritto del titolare,
+con i controlli verdi (decisione del titolare del 01/12/2026), e la migrazione la applica
 l'integrazione al merge. Il freno `.claude/hooks/supabase_sql_freno.py` nega `apply_migration` e le
 istruzioni distruttive su `execute_sql` (anche quelle dentro una stringa che il database esegue): si
 mostrano al titolare. Dettagli in `CLAUDE.md`, dove sta anche la nota sulle quattro aggiunte al freno,
@@ -154,3 +155,17 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Team 8 · Registro (dal 01/12/2026)
+
+Si parte con **`/registro`** (comando in `.claude/commands/registro.md`; le altre AI leggono gli stessi file in `.claude/agents/`): il Capo apre una pratica, chiama gli aiutanti e si ferma
+dove deve decidere il titolare. Agenti e modelli:
+
+- Capo `/registro`: `sonnet`.
+- `cercaguasti`, `analista-dati`, `capo-rilasci`, `esecutore-opus` (nome storico, il modello è `sonnet`): `sonnet`.
+- `scrittore-di-piani`: `opus`.
+- Collaudatori in `.claude/agenti-ship-cycle/`: li chiama chi ne ha bisogno, su `opus`.
+
+I fogli delle pratiche stanno nel brain del titolare, non qui: il repository è pubblico, quindi niente nomi, indirizzi o chiavi.
+Il freno SQL `.claude/hooks/supabase_sql_freno.py` vale ora anche sul terminale (`supabase db query`, `psql`, `supabase db push`,
+`migration up` e `db reset` sul database remoto). Il giro della mattina è descritto in `docs/cicd.md`.
