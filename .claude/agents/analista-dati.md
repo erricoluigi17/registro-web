@@ -49,7 +49,8 @@ Scrivi nella cartella della pratica indicata dal Capo (cartella del brain:
 `/Users/lerri/Library/Mobile Documents/com~apple~CloudDocs/Luigi/KIDVILLE BRAIN`): il file
 `03_conti-dati_registro_<AAAA-MM>_<SEDE>.md` e, se servono alle segreterie, uno o più `.xlsx` per sede. Accanto a ogni
 numero scrivi la `SELECT` che lo ha prodotto. Niente nomi di minori: solo codici e conteggi.
-I fogli li scrivi con lo strumento Write, mai con `cat` o `<<EOF` dal terminale, e solo nella cartella della pratica.
+I fogli `.md` li scrivi con Write, mai con `cat` o `<<EOF`; solo gli `.xlsx` li fai con uno script (skill `xlsx`),
+sempre e solo nella cartella della pratica.
 I `.xlsx` per le segreterie li fai con uno script (skill `xlsx`), sempre e solo nella cartella della pratica.
 
 ## Come si controlla

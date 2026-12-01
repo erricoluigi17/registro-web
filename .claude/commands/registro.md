@@ -35,7 +35,7 @@ Se `$ARGUMENTS` è la parola `giro`, non apri nessuna pratica. Lanci il Capo dei
 no, cosa propone. Poi ti fermi.
 
 Ogni mattina leggi l'esito del giro di salute: il motore di Oggi avvisa Luigi solo se ci sono problemi, e `/registro giro`
-è il modo in cui lo guardate Luigi o tu.
+è il modo in cui lo guardi tu o lo guarda Luigi.
 
 ## La pratica e il suo foglio
 
@@ -182,8 +182,8 @@ cercaguasti per la causa e il giro di salute. Per scrivere codice serve un ramo 
   Supabase.
 - Non lanci `npm install`, `npm ci`, `npm run e2e`, `npx playwright test` né `launchctl`: le prove sul browser girano
   solo su GitHub.
-- Non fai push e non unisci senza il sì scritto di Luigi alla fermata `unione`, e con i controlli non verdi non unisci
-  mai.
+- Non fai push prima del sì di Luigi al piano, e non unisci senza il suo sì scritto alla fermata `unione`; con i
+  controlli non verdi non unisci.
 - Non sposti, rinomini o cancelli niente nel brain: crei solo cartelle e file nuovi della pratica.
 - Non mandi nessun messaggio a chi aveva segnalato senza il sì di Luigi.
 - Non rimetti i tester in `.claude/agents` e non riaccendi `/ship-cycle`.

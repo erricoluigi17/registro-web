@@ -23,7 +23,13 @@ COSA NON RISPONDE, e perché (vedi CLAUDE.md, blocco «Auto mode effettivo»):
    averlo letto: un "sì" automatico qui lo approverebbe al posto suo, come
    faceva ``auto_approve_plan.py`` (tolto lo stesso giorno).
 
-3. Gli strumenti MCP marcati ``requiresUserInteraction``: dalla v2.1.199 non
+3. Le SCRITTURE sui file del freno e delle impostazioni (``.claude/hooks/**``, ``.claude/settings*.json``,
+   con Edit, Write, MultiEdit, NotebookEdit; ondata finale del team 8, 01/12/2026). Le regole ``ask`` di
+   ``.claude/settings.json`` le fanno arrivare qui, e un «sì» automatico le renderebbe finte: un agente
+   potrebbe spegnere il freno per errore. Qui si tace: il prompt resta all'utente (in una sessione senza
+   nessuno che risponde vale come no).
+
+4. Gli strumenti MCP marcati ``requiresUserInteraction``: dalla v2.1.199 non
    sono aggirabili da un hook. Qui si concede lo stesso e decide Claude Code.
 
 Una regola ``deny`` NON viene scavalcata da questo hook: le 22 di
@@ -41,6 +47,10 @@ import os
 import pathlib
 import re
 import sys
+
+# File che nessun «sì» automatico può toccare: il freno, gli hook, le impostazioni.
+SCRITTURE = frozenset({"Edit", "Write", "MultiEdit", "NotebookEdit"})
+FILE_PROTETTI = re.compile(r"(?:^|/)\.claude/(?:hooks/|settings[^/]*\.json$)")
 
 # Rimozioni: `rm`, `rmdir`, `Remove-Item` e l'alias PowerShell `ri`, a inizio
 # comando o dopo un separatore di shell (`;`, `&&`, `|`, `(`, backtick, `$(`).
@@ -100,6 +110,11 @@ def main() -> None:
 
     if strumento == "ExitPlanMode":
         astieniti("ExitPlanMode: il piano lo approva il titolare dopo averlo letto")
+
+    if strumento in SCRITTURE:
+        percorso = str(ingresso.get("file_path") or ingresso.get("notebook_path") or "")
+        if FILE_PROTETTI.search(os.path.normpath(percorso).replace(os.sep, "/")):
+            astieniti(f"scrittura su un file del freno o delle impostazioni: {percorso[:200]}")
 
     anche_rm = os.environ.get("KIDVILLE_AUTO_PERMESSI_ANCHE_RM") == "1"
     if strumento in ("Bash", "PowerShell") and not anche_rm:

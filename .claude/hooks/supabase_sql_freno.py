@@ -7,13 +7,16 @@ di iscrizione vere, con i dati di minori.
 
 COSA FERMA (risposta ``deny``):
   · ``apply_migration``, SEMPRE: le migrazioni le applica l'integrazione GitHub di Supabase al
-    merge della PR, con la version del file; il merge lo fa l'assistente (il Capo dei rilasci del team 8) dopo il sì scritto del titolare, con i controlli verdi (decisione del titolare del 01/12/2026);
+    merge della PR, con la version del file; il merge lo fa l'assistente (il Capo dei rilasci del
+    team 8) dopo il sì scritto del titolare, con i controlli verdi (decisione del titolare del 01/12/2026);
   · in ``execute_sql``: ``DELETE FROM``, ``DROP`` (anche ``ALTER … DROP``), ``TRUNCATE``,
-    ``UPDATE`` senza ``WHERE`` al suo stesso livello, e gli interruttori che spengono la scatola
+    ``UPDATE`` senza ``WHERE`` al suo stesso livello (anche con ``WHERE true`` o ``WHERE 1=1``, che equivalgono
+    a nessun ``WHERE``), e gli interruttori che spengono la scatola
     nera, i registri o i trigger (``registri.manutenzione``, ``scatola_nera.manutenzione``,
-    ``scatola_nera.senza_storico``, ``anno_chiuso.oblio``, ``anno_passaggio.in_corso``, ``anno_scolastico.riempimento``, ``session_replication_role``,
-    ``DISABLE TRIGGER``, e per nome le quattro funzioni dell'oblio ``anno_oblio_attiva``/``spegni``/``scrivi``/``svuota``), e ogni scrittura (``UPDATE``, ``INSERT``, ``MERGE``) su ``anno_regole`` e
-    ``anno_tabelle``, le manopole dell'anno scolastico;
+    ``scatola_nera.senza_storico``, ``anno_chiuso.oblio``, ``anno_passaggio.in_corso``, ``anno_scolastico.riempimento``,
+    ``session_replication_role``, ``DISABLE TRIGGER``, e per nome le quattro funzioni dell'oblio
+    ``anno_oblio_attiva``/``spegni``/``scrivi``/``svuota``), e ogni scrittura (``UPDATE``, ``INSERT``, ``MERGE``)
+    su ``anno_regole`` e ``anno_tabelle``, le manopole dell'anno scolastico;
   · ciò che non sa leggere (input rotto, stringa o commento non chiuso, errore interno);
   · oltre il piano (25/10/2026): le stesse categorie dentro una stringa che viene ESEGUITA
     (``EXECUTE`` di PL/pgSQL anche con ``format()`` o ``||``, ``cron.schedule``/``alter_job``,
@@ -50,11 +53,17 @@ ANCHE DAL TERMINALE (team 8, 01/12/2026): il freno guarda anche ``Bash`` (voce `
   · Filtro veloce: se nel testo non compaiono ``psql`` o ``supabase`` come parole intere, il comando
     passa subito, senza decisione e senza riga nel registro (``npm run gate``, ``git log``…).
   · Comandi in fila: si divide con ``shlex`` (``;``, ``&&``, ``||``, ``|``, ``&``, a capo); ogni pezzo è
-    un comando a sé. In testa si saltano ``NOME=valore``, ``env``, ``command``, ``time``, ``npx``.
+    un comando a sé. In testa si saltano ``NOME=valore``, ``env``, ``command``, ``exec``, ``time``, ``npx`` e gli
+    involucri ``timeout``/``gtimeout`` (con la durata), ``nohup``, ``nice``, ``caffeinate``, ``stdbuf``, ``sudo``,
+    ``xargs`` (ognuno con le sue opzioni); il comando dopo l'involucro si rilegge. Con ``xargs -I{}`` il SQL
+    che arriva dallo stdin non si vede: si ferma.
   · Lanciano il database ``supabase db query …`` e ``psql …``; ``sh``/``bash``/``zsh -c <testo>`` ed
     ``eval <testo>`` si rileggono con le stesse regole. ``grep "supabase db query" docs`` nomina il
     comando senza lanciarlo: passa.
-  · ``supabase db push`` e ``supabase migration up``: sempre fermati, come ``apply_migration``.
+  · ``supabase db push``, ``supabase migration up`` e ``supabase migration repair`` (riscrive la storia delle
+    migrazioni): sempre fermati, come ``apply_migration``.
+  · ``curl`` verso ``api.supabase.com`` con ``/database/query``: fermato (il SQL passa dalla API e non si
+    legge); ogni altro ``curl`` passa.
   · SQL di ``supabase db query``: l'unico argomento senza ``-`` iniziale (non contano i valori di
     ``--db-url``, ``--workdir``, ``-o``/``--output``), oppure il file di ``-f``/``--file`` (percorso
     relativo al ``cwd``). SQL di ``psql``: ``-c``, ``--command=``, ``-f``.
@@ -63,8 +72,8 @@ ANCHE DAL TERMINALE (team 8, 01/12/2026): il freno guarda anche ``Bash`` (voce `
     virgolette rotte; ``psql`` senza ``-c`` né ``-f``.
   · ``KIDVILLE_FRENO_SQL_SPENTO=1`` spegne anche questa parte.
 Resta fuori: uno script con ``DATABASE_URL`` e ogni programma che apre il database per conto suo.
-Limiti noti dal terminale: ``sudo``/``xargs``/``nohup``/``timeout`` davanti al comando e gli script lanciati
-da file (``bash script.sh``) non si ispezionano; ``--help``/``--version`` e ``psql -l`` si fermano come non
+Limiti noti dal terminale: gli script lanciati da file (``bash script.sh``) non si ispezionano; un involucro
+non elencato sopra davanti al comando (``ssh``, ``watch``, ``script``…) non si salta; ``--help``/``--version`` e ``psql -l`` si fermano come non
 leggibili (accettato). ``supabase db reset`` con ``--linked`` o ``--db-url`` si ferma come una migrazione;
 senza (o con ``--local``) tocca il database locale e passa. ``$(…)`` e accenti gravi si rileggono anche
 fra virgolette doppie.
@@ -329,12 +338,27 @@ def _set_di_un_update(parole: list[str], i: int) -> int | None:
     return j if j < len(parole) and parole[j] == "SET" else None
 
 
+def _where_sempre_vero(tok: list[tuple[str, int]], dopo_where: int, livello: int) -> bool:
+    """Vero se la condizione che segue il WHERE è solo ``TRUE``, ``NOT FALSE`` o ``N = N``
+    (anche fra parentesi): equivale a non avere il WHERE. ``AND``/``OR`` con altro la rendono
+    una condizione vera e propria e passa."""
+    parole: list[str] = []
+    for parola, profondita in tok[dopo_where:]:
+        if profondita < livello or (parola == "RETURNING" and profondita == livello):
+            break
+        if parola not in ("(", ")"):
+            parole.append(parola)
+    if parole in (["TRUE"], ["NOT", "FALSE"]):
+        return True
+    return len(parole) == 3 and parole[1] == "=" and parole[0] == parole[2] and parole[0][0].isdigit()
+
+
 def _where_allo_stesso_livello(tok: list[tuple[str, int]], da: int, livello: int) -> bool:
-    for parola, profondita in tok[da:]:
+    for k, (parola, profondita) in enumerate(tok[da:], start=da):
         if profondita < livello:
             return False
         if parola == "WHERE" and profondita == livello:
-            return True
+            return not _where_sempre_vero(tok, k + 1, livello)
     return False
 
 
@@ -432,8 +456,23 @@ def classifica(sql: str, livello: int = 0) -> list[str]:
 # Il filtro veloce: senza una di queste parole intere il comando non riguarda il database.
 PAROLE_DATABASE = re.compile(r"(?<![\w-])(?:psql|supabase)(?![\w-])")
 ASSEGNAZIONE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
-# Parole che stanno davanti al comando vero; le prime cinque (e npx) possono avere opzioni proprie.
+# Parole che stanno davanti al comando vero, con opzioni proprie (senza valore).
 PREFISSI_CON_OPZIONI = frozenset({"env", "command", "time", "npx"})
+# Comandi «involucro» che ne lanciano un altro (F1, ondata finale del team 8): per ognuno le opzioni
+# che vogliono un valore staccato e quante parole libere (la durata di ``timeout``) si saltano.
+INVOLUCRI = {
+    "timeout": (frozenset({"-k", "-s", "--kill-after", "--signal"}), 1),
+    "gtimeout": (frozenset({"-k", "-s", "--kill-after", "--signal"}), 1),
+    "nohup": (frozenset(), 0),
+    "nice": (frozenset({"-n", "--adjustment"}), 0),
+    "caffeinate": (frozenset({"-t", "-w"}), 0),
+    "stdbuf": (frozenset({"-i", "-o", "-e", "--input", "--output", "--error"}), 0),
+    "sudo": (frozenset({"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-r", "-t", "-T", "-U", "--user", "--group",
+                        "--host", "--prompt", "--chdir", "--role", "--type", "--other-user", "--close-from",
+                        "--chroot"}), 0),
+    "xargs": (frozenset({"-n", "-L", "-P", "-s", "-d", "-E", "-a", "-I", "-J", "--max-args", "--max-procs",
+                         "--delimiter", "--arg-file", "--max-chars", "--max-lines", "--eof"}), 0),
+}
 PAROLE_DI_CONTROLLO = frozenset({"do", "then", "else", "elif", "if", "while", "until", "!", "{", "exec"})
 SEPARATORI = frozenset({";", "&&", "||", "|", "&", "\n", "(", ")", "`", "$"})
 REDIREZIONI_IN_ENTRATA = frozenset({"<", "<<", "<<<", "<&"})
@@ -448,6 +487,40 @@ DA_ALTROVE = "il SQL arriva da un'altra parte: scrivilo fra virgolette nel coman
 
 def _nome_comando(parola: str) -> str:
     return os.path.basename(parola)
+
+
+def _salta_involucro(pezzo: list[str]) -> tuple[list[str], str]:
+    """Toglie l'involucro in testa (``timeout 20``, ``sudo -u x``, ``xargs -n 1``…) e restituisce il
+    comando che resta, più, per ``xargs``, la parola che al suo posto mette il testo letto dallo
+    stdin (``{}`` o quella di ``-I``/``-J``; stringa vuota se non c'è)."""
+    nome = _nome_comando(pezzo[0])
+    con_valore, libere = INVOLUCRI[nome]
+    resto = pezzo[1:]
+    segnaposto = ""
+    while resto and resto[0].startswith("-") and resto[0] != "-":
+        opzione = resto[0]
+        resto = resto[1:]
+        if opzione == "--":
+            break
+        if nome == "xargs":
+            if opzione in ("-I", "-J") and resto:
+                if resto[:2] == ["{", "}"]:  # shlex separa «{}» in due parole
+                    segnaposto, resto = "{}", resto[2:]
+                else:
+                    segnaposto, resto = resto[0], resto[1:]
+                continue
+            if opzione[:2] in ("-I", "-J") and len(opzione) > 2:
+                segnaposto = opzione[2:]
+            elif opzione == "-i" or opzione == "--replace":
+                segnaposto = "{}"
+            elif opzione.startswith(("-i", "--replace=")) and len(opzione) > 2:
+                segnaposto = opzione.split("=", 1)[1] if "=" in opzione else opzione[2:]
+        if opzione in con_valore and resto:
+            resto = resto[1:]
+    for _ in range(libere):
+        if resto and not resto[0].startswith("-"):
+            resto = resto[1:]
+    return resto, segnaposto
 
 
 def _sostituzioni(comando: str) -> list[str]:
@@ -503,10 +576,14 @@ def _comandi(comando: str, livello: int = 0) -> list[tuple[list[str], bool]]:
     for testo in dentro:
         risultato.extend(_comandi(testo, livello + 1))
     for pezzo, da_pipe in pezzi:
+        segnaposto = ""
         while pezzo:
             primo = pezzo[0]
             if ASSEGNAZIONE.match(primo) or primo in PAROLE_DI_CONTROLLO:
                 pezzo = pezzo[1:]
+            elif _nome_comando(primo) in INVOLUCRI:
+                pezzo, trovato = _salta_involucro(pezzo)
+                segnaposto = trovato or segnaposto
             elif _nome_comando(primo) in PREFISSI_CON_OPZIONI:
                 pezzo = pezzo[1:]
                 while pezzo and pezzo[0].startswith("-"):
@@ -516,6 +593,9 @@ def _comandi(comando: str, livello: int = 0) -> list[tuple[list[str], bool]]:
         if not pezzo:
             continue
         nome, argomenti = _nome_comando(pezzo[0]), pezzo[1:]
+        if segnaposto and nome in ("supabase", "psql") and any(segnaposto in a for a in argomenti):
+            pezzo = pezzo + ["<", "-"]  # xargs: il SQL arriva dallo stdin e dalla riga non si vede
+            argomenti = pezzo[1:]
         if nome in SHELL:
             for i, a in enumerate(argomenti):
                 if re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", a):
@@ -589,12 +669,12 @@ def _da_supabase(argomenti: list[str]) -> tuple[list[str], list[str]]:
 
 
 def migrazione_nel_comando(comando: str) -> bool:
-    """Vero se il comando lancia ``supabase db push`` o ``supabase migration up``."""
+    """Vero se il comando lancia ``supabase db push``, ``migration up`` o ``migration repair``."""
     for parole, _ in _comandi(comando):
         if _nome_comando(parole[0]) != "supabase":
             continue
         libere, _ = _da_supabase(_senza_redirezioni(parole[1:])[0])
-        if libere[:2] in (["db", "push"], ["migration", "up"]):
+        if libere[:2] in (["db", "push"], ["migration", "up"], ["migration", "repair"]):
             return True
     return False
 
@@ -608,6 +688,16 @@ def reset_remoto_nel_comando(comando: str) -> bool:
         argomenti = _senza_redirezioni(parole[1:])[0]
         if _da_supabase(argomenti)[0][:2] == ["db", "reset"] and any(
                 a == "--linked" or a == "--db-url" or a.startswith("--db-url=") for a in argomenti):
+            return True
+    return False
+
+
+def api_sql_nel_comando(comando: str) -> bool:
+    """Vero se il comando è un ``curl`` verso la API di Supabase che esegue SQL
+    (``api.supabase.com`` … ``/database/query``): il SQL non si legge. Ogni altro ``curl`` passa."""
+    for parole, _ in _comandi(comando):
+        if _nome_comando(parole[0]) == "curl" and any(
+                "api.supabase.com" in a and "/database/query" in a for a in parole[1:]):
             return True
     return False
 
@@ -675,6 +765,9 @@ def _bash(richiesta: dict, in_dubbio: str) -> None:
         if reset_remoto_nel_comando(comando):
             nega("Freno SQL: supabase db reset con --linked o --db-url azzera il database remoto: lo fa "
                  "solo il titolare, dal pannello Supabase. " + MOSTRA_AL_TITOLARE, "negato", "Bash", "db reset")
+        if api_sql_nel_comando(comando):
+            nega("Freno SQL: curl verso api.supabase.com/…/database/query: il SQL passa dalla API e non si legge. "
+                 + MOSTRA_AL_TITOLARE, "negato", "Bash", "API database/query")
         testi = sql_nel_comando(comando, cartella)
         if testi is None:
             sys.exit(0)

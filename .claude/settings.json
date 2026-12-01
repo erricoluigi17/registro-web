@@ -131,7 +131,12 @@
       "mcp__claude_ai_Supabase__execute_sql",
       "Bash"
     ],
-    "ask": [],
+    "ask": [
+      "Edit(.claude/hooks/**)",
+      "Write(.claude/hooks/**)",
+      "Edit(.claude/settings*.json)",
+      "Write(.claude/settings*.json)"
+    ],
     "deny": [
       "Read(.env.local)",
       "Read(.env)",
