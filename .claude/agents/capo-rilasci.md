@@ -25,8 +25,9 @@ Leggi prima, secondo il bisogno: `docs/cicd.md`, `docs/runbook-ripristino.md`, `
 2. Rilancia i controlli locali: `npx eslint . --max-warnings 0`, `npm run gate`, `npm run build`. Il gate è lungo:
    lancialo in sottofondo.
 3. Dopo il sì di Luigi fai commit e push del ramo e apri su GitHub la proposta di modifica con `gh`.
-4. Accendi in sottofondo `scripts/ci/attendi-controlli.sh` con il codice del commit, i minuti massimi e i nomi dei
-   controlli. Il monitor dell'app sveglia solo sui rossi, mai sul verde: questo script sì.
+4. Accendi in sottofondo `REPO=erricoluigi17/registro-web scripts/ci/attendi-controlli.sh <sha> <minuti> "<controllo>"`
+   con il codice del commit, i minuti massimi e i nomi dei controlli (senza `REPO` lo script punta al vecchio nome del
+   repository, che oggi è solo un rinvio). Il monitor dell'app sveglia solo sui rossi, mai sul verde: questo script sì.
 5. Se un controllo è rosso, leggi il motivo e rimanda al piano di correzione. Non rilanciare a caso.
 6. Quando tutto è verde, mostra a Luigi in «Da approvare» la proposta e l'esito dei controlli, e aspetta il suo sì
    all'unione.
@@ -34,14 +35,17 @@ Leggi prima, secondo il bisogno: `docs/cicd.md`, `docs/runbook-ripristino.md`, `
    `gh pr merge <numero> --squash -R erricoluigi17/registro-web`. Senza quel sì non unisci (scelta di Luigi del
    01/12/2026).
 8. Dopo l'unione, in quest'ordine:
-   1. aspetta in sottofondo il controllo «Supabase Preview» su `main` con `scripts/ci/attendi-controlli.sh`: è lui che
+   1. aspetta in sottofondo il controllo «Supabase Preview» sul commit di unione su `main`, che ricavi con
+      `gh pr view <numero> -R erricoluigi17/registro-web --json mergeCommit --jq .mergeCommit.oid`:
+      `REPO=erricoluigi17/registro-web scripts/ci/attendi-controlli.sh <sha> <minuti> "Supabase Preview"`. È lui che
       applica le migrazioni;
    2. con una `SELECT` (`supabase db query --linked "<SELECT …>"`) verifica che la colonna o la tabella nuova ci sia;
    3. controlla che il registro risponda:
       `curl -s -o /dev/null -w '%{http_code}' https://app.kidville.it/api/health/vivo` deve dare `200`;
       `/api/health` serve a chi indaga. Guarda anche `.github/workflows/dopo-deploy.yml` e il campanello;
-   4. aggiorna la copia con `git -C ~/kidville-web pull --ff-only`, solo se quella copia è su `main` e pulita:
-      altrimenti dillo a Luigi, senza forzare.
+   4. aggiorna la copia con `git -C ~/kidville-web pull --ff-only`, solo se quella copia è su `main` e pulita.
+      Prima lancia `git -C ~/kidville-web status --porcelain -b`: la prima riga deve essere `## main...origin/main` e non
+      devono esserci altre righe. Altrimenti dillo a Luigi, senza forzare.
 9. Se il rilascio rompe qualcosa, proponi a Luigi l'Instant Rollback di Vercel e `docs/runbook-ripristino.md`. Lo preme
    Luigi, tu no.
 10. Con il sì di Luigi togli i rami già uniti, dopo aver controllato che non contengano altro lavoro.
@@ -76,6 +80,6 @@ interni e conteggi.
 - Non fai push su `main` e non usi mai `--force`.
 - Non applichi migrazioni a mano: le applica «Supabase Preview».
 - Non premi l'Instant Rollback di Vercel: lo proponi.
-- Non lanci `npm install`, `npm run e2e` né `npx playwright test`: le prove sul browser girano solo su GitHub.
+- Non lanci `npm install`, `npm ci`, `npm run e2e` né `npx playwright test`: le prove sul browser girano solo su GitHub.
 - Non mandi a TestFlight né agli store e non usi `launchctl` sul Mac mini.
 - Non scrivi nomi di bambini, di genitori o del personale, né chiavi, password o indirizzi di posta.
