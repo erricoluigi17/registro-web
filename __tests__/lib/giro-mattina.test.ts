@@ -140,6 +140,13 @@ describe('giro della mattina', () => {
         expect(inCorso.chiavi).toEqual([])
     })
 
+    it('ci su main: timed_out è un problema, cancelled no', async () => {
+        const scaduto = await lancia({ ci: [{ created_at: prima(2), conclusion: 'timed_out', status: 'completed' }] })
+        expect(scaduto.chiavi).toEqual(['ci-main'])
+        const fermato = await lancia({ ci: [{ created_at: prima(2), conclusion: 'cancelled', status: 'completed' }] })
+        expect(fermato.chiavi).toEqual([])
+    })
+
     it('repository privato: problema privato', async () => {
         const { chiavi } = await lancia({ visibilita: 'private' })
         expect(chiavi).toEqual(['privato'])
@@ -284,5 +291,27 @@ describe('gh-terminale', () => {
         expect(chiamate.every((c) => c.file === '/opt/homebrew/bin/gh' && c.args[0] === 'api')).toBe(true)
         expect(chiamate.map((c) => c.args.join(' ')).join('\n')).not.toMatch(/token|Authorization|sb_secret_/i)
         expect(chiamate.find((c) => c.args[1].includes('ci.yml'))!.args[1]).toContain('branch=main')
+    })
+
+    it('quando gh fallisce, il dettaglio è la prima riga non vuota dello stderr, senza token', async () => {
+        const gh = creaGhTerminale('proprietario/nome', {
+            esegui: async () => {
+                const errore = new Error('Command failed: /opt/homebrew/bin/gh api x\n\ngh: lungo testo') as Error & { stderr: string }
+                errore.stderr = '\n  \ngh auth login: non autenticato (token ghp_abcdef123456 scaduto)\naltra riga\n'
+                throw errore
+            },
+        })
+        const motivo = await gh.visibilita().then(() => '', (e: Error) => e.message)
+        expect(motivo).toBe('gh auth login: non autenticato (token *** scaduto)')
+        expect(motivo).not.toMatch(/ghp_/)
+    })
+
+    it('senza stderr l\'errore resta quello originale', async () => {
+        const gh = creaGhTerminale('proprietario/nome', {
+            esegui: async () => {
+                throw new Error('spawn gh ENOENT')
+            },
+        })
+        await expect(gh.visibilita()).rejects.toThrow('spawn gh ENOENT')
     })
 })

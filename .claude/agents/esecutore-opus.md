@@ -40,8 +40,8 @@ Uno step non è finito quando "compila". È finito quando ha tutte e quattro le 
 2. **Migrazione DB** se il piano la prevede — `supabase/migrations/<YYYYMMDDHHMMSS>_<nome>.sql`,
    timestamp UTC (`date -u +%Y%m%d%H%M%S`), **additiva** (expand/contract). Non la applichi tu:
    la applica l'integrazione al merge della PR, e il merge lo fa l'assistente (il Capo dei rilasci del team 8) dopo il
-   sì scritto del titolare, con i controlli verdi (decisione del titolare del 01/12/2026). `apply_migration` lo nega il
-   freno.
+   sì scritto del titolare, con i controlli verdi (decisione del titolare del 01/12/2026).
+   `apply_migration` lo nega il freno.
    Dopo il merge si verifica con una `SELECT` e con `get_advisors` (**0 ERROR**). Il DB E2E della
    CI **non è migrato**: il codice deve degradare in modo pulito se la colonna nuova non c'è
    (PostgREST: `PGRST204` su INSERT/UPDATE, `42703` su SELECT).

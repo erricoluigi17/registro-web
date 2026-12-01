@@ -127,7 +127,10 @@ export async function giro({
         const giri = await gh.ultimiGiri('ci.yml', 10, { branch: 'main', status: 'completed' })
         const ultimo = giri.find((g) => g && g.conclusion)
         if (!ultimo) return { ok: 'nessun giro finito di ci.yml su main da giudicare' }
-        if (ultimo.conclusion === 'failure') return { problema: "L'ultimo giro finito di ci.yml su main è fallito (failure)." }
+        // `timed_out` è un problema come `failure`; `cancelled` no (qualcuno ha fermato il giro apposta).
+        if (ultimo.conclusion === 'failure' || ultimo.conclusion === 'timed_out') {
+            return { problema: `L'ultimo giro finito di ci.yml su main non è andato a buon fine (${ultimo.conclusion}).` }
+        }
         return { ok: `l'ultimo giro finito di ci.yml su main è ${ultimo.conclusion}` }
     })
 

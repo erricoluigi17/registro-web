@@ -31,7 +31,17 @@ function interrogazione(parametri) {
  */
 export function creaGhTerminale(repo = 'erricoluigi17/registro-web', { esegui = eseguiVero, gh = GH } = {}) {
     async function leggi(percorso) {
-        const uscita = await esegui(gh, ['api', percorso])
+        let uscita
+        try {
+            uscita = await esegui(gh, ['api', percorso])
+        } catch (err) {
+            // Il dettaglio è la prima riga non vuota dello stderr di gh («non autenticato», «HTTP 401»…):
+            // gh non vi stampa i token, ma per sicurezza si tolgono comunque quelli che somigliano a uno.
+            const stderr = typeof err?.stderr === 'string' ? err.stderr : ''
+            const riga = stderr.split('\n').map((r) => r.trim()).find((r) => r !== '')
+            if (!riga) throw err
+            throw new Error(riga.replace(/\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+/g, '***').slice(0, 200))
+        }
         return uscita.trim() === '' ? null : JSON.parse(uscita)
     }
 
