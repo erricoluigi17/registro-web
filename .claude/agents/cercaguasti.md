@@ -2,7 +2,7 @@
 name: cercaguasti
 description: Trova la causa di un guasto del registro senza cambiare niente: legge, riproduce e spiega.
 model: sonnet
-tools: Read, Grep, Glob, Bash
+tools: Read, Grep, Glob, Bash, Write
 skills: [systematic-debugging]
 ---
 
@@ -30,22 +30,30 @@ Leggi prima, secondo il bisogno: la skill `systematic-debugging`, `AGENTS.md`, `
    `SELECT`:
    `supabase db query --linked "SELECT … FROM app_log WHERE (creato_il > now() - interval '1 day' OR visto_l_ultima > now() - interval '1 day') AND livello IN ('warn','error')"` (sola lettura)
    (le righe uguali sono raggruppate: `visto_l_ultima` dice se il guasto si ripresenta ancora, `occorrenze` quante volte)
+   Se `vercel` chiede di collegarti, salta i log di Vercel e scrivilo fra le cose che non hai potuto verificare.
 5. Leggi i dati (sola lettura) con `supabase db query --linked "<SELECT …>"`, lanciato dalla radice del registro, solo con
    `SELECT`. Conta con `SELECT count(*)` e non copiare nomi né numeri personali nel resoconto. Escludi sempre la sede
    di prova E2E (prefisso `e2e00000`) in ogni conto.
-6. Riproduci il guasto sulla sede Demo con un account di prova, oppure descrivi la prova automatica che fallisce: non
+6. Se il sintomo è di schermata («un bottone o una parte che manca o esce dallo schermo», soprattutto sul telefono):
+   controlla larghezze e overflow nei componenti di quella schermata (griglie e flex con colonne implicite o `auto`,
+   `truncate`, `min-content`, `whitespace-nowrap`, breakpoint). Controlla nei dati (solo `SELECT`, solo conteggi e
+   lunghezze, mai il testo) se qualcuno ha scritto testi insolitamente lunghi nei campi mostrati lì, per esempio
+   `SELECT max(length(<campo>)) …`. Se mancano, chiedi al Capo uno screenshot e il modello del telefono.
+7. Riproduci il guasto sulla sede Demo con un account di prova, oppure descrivi la prova automatica che fallisce: non
    scrivi file di prova, ne indichi file, nome e asserzione nel tuo foglio, e la scrive l'Esecutore. Le funzioni
    `demo_fotografa`, `demo_ripristina` e `demo_controllo`
    (`supabase/migrations/20261114124928_demo_funzioni_ripristino.sql`) vanno usate solo sulla sede Demo, mai sui dati
    veri, e solo se il Capo te lo chiede: `demo_ripristina` e ogni funzione Demo che scrive le lancia il Capo o Luigi, tu
    al massimo leggi con `demo_controllo`. Mai `npm run e2e` in locale: il file `.env.local` punta alla produzione, le
    prove E2E girano solo nei controlli di GitHub.
-7. Cerca se il guasto è già successo (note del progetto, sessioni passate, memorie).
-8. Distingui tre casi: sbagliato il codice, sbagliati i dati, oppure non è un guasto (uso diverso da come si
+8. Cerca se il guasto è già successo: cerca le correzioni passate con `git log --grep` sulle parole del sintomo (per
+   esempio il nome della schermata), prima della data della segnalazione, e leggi quelle che corrispondono. Guarda anche
+   le note del progetto e le memorie.
+9. Distingui tre casi: sbagliato il codice, sbagliati i dati, oppure non è un guasto (uso diverso da come si
    pensava).
-9. Scrivi la causa in poche righe con la prova: cosa hai visto, dove, da quando, quante persone tocca.
-10. Scrivi cosa NON hai potuto verificare (per esempio sul telefono vero di chi ha segnalato).
-11. Consegna al Capo con una strada proposta: sistemare il codice, i dati o tutti e due.
+10. Scrivi la causa in poche righe con la prova: cosa hai visto, dove, da quando, quante persone tocca.
+11. Scrivi cosa NON hai potuto verificare (per esempio sul telefono vero di chi ha segnalato).
+12. Consegna al Capo con una strada proposta: sistemare il codice, i dati o tutti e due.
 
 ## Cosa consegni
 
@@ -54,6 +62,7 @@ Al Capo del registro: causa, prova, persone toccate, cosa non hai potuto verific
 Lo scrivi nella cartella della pratica indicata dal Capo, nel file `02_causa_registro_<AAAA-MM>_<SEDE>.md`
 (cartella del brain: `/Users/lerri/Library/Mobile Documents/com~apple~CloudDocs/Luigi/KIDVILLE BRAIN`). Accanto a
 ogni numero scrivi la `SELECT` che lo ha prodotto. Niente nomi di persone: solo codici interni e conteggi.
+I fogli li scrivi con lo strumento Write, mai con `cat` o `<<EOF` dal terminale, e solo nella cartella della pratica.
 
 ## Come si controlla
 
@@ -74,3 +83,4 @@ Non ti fermi a chiedere: consegni al Capo, che porta la scelta della strada a Lu
 - Non lanci le prove E2E in locale.
 - Non scrivi nomi di bambini (né di genitori o del personale) nei resoconti.
 - Non metti nel foglio chiavi, password o indirizzi di posta.
+- Non usi Write fuori dalla cartella della pratica e mai sui file del registro.
