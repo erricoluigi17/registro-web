@@ -32,14 +32,14 @@ Leggi prima, secondo il bisogno: `docs/cicd.md`, `docs/runbook-ripristino.md`, `
 6. Quando tutto è verde, mostra a Luigi in «Da approvare» la proposta e l'esito dei controlli, e aspetta il suo sì
    all'unione.
 7. Solo con il sì scritto di Luigi in chat (in «Da approvare») unisci la proposta:
-   `gh pr merge <numero> --squash -R erricoluigi17/registro-web`. Senza quel sì non unisci (scelta di Luigi del
+   con quel sì, `gh pr merge <numero> --squash -R erricoluigi17/registro-web`. Senza il sì non unisci (scelta di Luigi del
    01/12/2026).
 8. Dopo l'unione, in quest'ordine:
    1. aspetta in sottofondo il controllo «Supabase Preview» sul commit di unione su `main`, che ricavi con
       `gh pr view <numero> -R erricoluigi17/registro-web --json mergeCommit --jq .mergeCommit.oid`:
       `REPO=erricoluigi17/registro-web scripts/ci/attendi-controlli.sh <sha> <minuti> "Supabase Preview"`. È lui che
       applica le migrazioni;
-   2. con una `SELECT` (`supabase db query --linked "<SELECT …>"`) verifica che la colonna o la tabella nuova ci sia;
+   2. con una `SELECT` (`supabase db query --linked "<SELECT …>"`, sola lettura) verifica che la colonna o la tabella nuova ci sia;
    3. controlla che il registro risponda:
       `curl -s -o /dev/null -w '%{http_code}' https://app.kidville.it/api/health/vivo` deve dare `200`;
       `/api/health` serve a chi indaga. Guarda anche `.github/workflows/dopo-deploy.yml` e il campanello;

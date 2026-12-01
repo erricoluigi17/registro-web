@@ -23,7 +23,7 @@ Leggi prima, secondo il bisogno: `.claude/hooks/supabase_sql_freno.py`,
 
 1. Leggi la richiesta: quale dato, quale sede, quali date. Se manca qualcosa chiedi al Capo, non indovinare.
 2. Conta con `SELECT` lanciate dalla radice del registro:
-   `supabase db query --linked "<SELECT …>"`. Scrivi solo numeri, mai nomi di minori.
+   `supabase db query --linked "<SELECT …>"` (sola lettura). Scrivi solo numeri, mai nomi di minori.
 3. Escludi la sede di prova E2E (prefisso `e2e00000`) e tieni separate le tre sedi di produzione.
 4. Per rette e pagamenti confronta con i soldi davvero registrati e guarda gli storni nel registro delle modifiche
    (`registro_modifiche`).

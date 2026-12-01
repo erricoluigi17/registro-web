@@ -28,9 +28,9 @@ Leggi prima, secondo il bisogno: la skill `systematic-debugging`, `AGENTS.md`, `
 3. Cerca nel codice del registro (questa cartella) la schermata e la rotta coinvolte, e leggile senza cambiarle.
 4. Guarda gli errori del giorno con `vercel logs --environment production` e nella tabella `app_log`, solo con
    `SELECT`:
-   `supabase db query --linked "SELECT … FROM app_log WHERE (creato_il > now() - interval '1 day' OR visto_l_ultima > now() - interval '1 day') AND livello IN ('warn','error')"`
+   `supabase db query --linked "SELECT … FROM app_log WHERE (creato_il > now() - interval '1 day' OR visto_l_ultima > now() - interval '1 day') AND livello IN ('warn','error')"` (sola lettura)
    (le righe uguali sono raggruppate: `visto_l_ultima` dice se il guasto si ripresenta ancora, `occorrenze` quante volte)
-5. Leggi i dati con `supabase db query --linked "<SELECT …>"`, lanciato dalla radice del registro, solo con
+5. Leggi i dati (sola lettura) con `supabase db query --linked "<SELECT …>"`, lanciato dalla radice del registro, solo con
    `SELECT`. Conta con `SELECT count(*)` e non copiare nomi né numeri personali nel resoconto. Escludi sempre la sede
    di prova E2E (prefisso `e2e00000`) in ogni conto.
 6. Riproduci il guasto sulla sede Demo con un account di prova, oppure descrivi la prova automatica che fallisce: non
