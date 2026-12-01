@@ -174,6 +174,18 @@ describe('freno SQL sul terminale: comandi involucro davanti', () => {
     const senza = freno('echo "DELETE FROM t" | xargs supabase db query --linked')
     expect(senza.decisione).toBe('deny')
   })
+  it.each([
+    'echo "DELETE FROM t" | xargs -I{} supabase db query {}',
+    'echo "DELETE FROM t" | xargs -I {} supabase db query --linked {}',
+    'echo "DELETE FROM t" | xargs -I{} psql -c {}',
+    'echo "DELETE FROM t" | xargs -I {} psql "postgres://x" -c {}',
+  ])('xargs con segnaposto senza virgolette: %s', (comando) => {
+    expect(freno(comando).decisione).toBe('deny')
+  })
+  it('xargs innocente con il segnaposto passa', () => {
+    expect(freno('ls | xargs -I{} echo {}').decisione).toBeNull()
+    expect(freno('ls | xargs -I {} echo {} supabase').decisione).toBeNull()
+  })
   it('un involucro davanti a un comando che non c\'entra passa', () => {
     expect(freno('timeout 20 npm run gate').decisione).toBeNull()
     expect(freno('sudo ls /tmp').decisione).toBeNull()

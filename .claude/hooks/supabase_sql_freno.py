@@ -593,7 +593,8 @@ def _comandi(comando: str, livello: int = 0) -> list[tuple[list[str], bool]]:
         if not pezzo:
             continue
         nome, argomenti = _nome_comando(pezzo[0]), pezzo[1:]
-        if segnaposto and nome in ("supabase", "psql") and any(segnaposto in a for a in argomenti):
+        if segnaposto and nome in ("supabase", "psql") and (
+                any(segnaposto in a for a in argomenti) or segnaposto in "".join(argomenti)):
             pezzo = pezzo + ["<", "-"]  # xargs: il SQL arriva dallo stdin e dalla riga non si vede
             argomenti = pezzo[1:]
         if nome in SHELL:
