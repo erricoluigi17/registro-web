@@ -63,6 +63,11 @@ ANCHE DAL TERMINALE (team 8, 01/12/2026): il freno guarda anche ``Bash`` (voce `
     virgolette rotte; ``psql`` senza ``-c`` né ``-f``.
   · ``KIDVILLE_FRENO_SQL_SPENTO=1`` spegne anche questa parte.
 Resta fuori: uno script con ``DATABASE_URL`` e ogni programma che apre il database per conto suo.
+Limiti noti dal terminale: ``sudo``/``xargs``/``nohup``/``timeout`` davanti al comando e gli script lanciati
+da file (``bash script.sh``) non si ispezionano; ``--help``/``--version`` e ``psql -l`` si fermano come non
+leggibili (accettato). ``supabase db reset`` con ``--linked`` o ``--db-url`` si ferma come una migrazione;
+senza (o con ``--local``) tocca il database locale e passa. ``$(…)`` e accenti gravi si rileggono anche
+fra virgolette doppie.
 
 Via di fuga per UNA sessione: ``export KIDVILLE_FRENO_SQL_SPENTO=1`` prima di avviare Claude Code.
 Test: ``__tests__/architecture/freno-sql-distruttivo.test.ts``.
@@ -445,6 +450,26 @@ def _nome_comando(parola: str) -> str:
     return os.path.basename(parola)
 
 
+def _sostituzioni(comando: str) -> list[str]:
+    """I testi dentro ``$(…)`` e ``…`` (accento grave) del comando, anche fra virgolette doppie, dove
+    la divisione in parole non li vede come comandi."""
+    trovati: list[str] = []
+    i = 0
+    while True:
+        i = comando.find("$(", i)
+        if i < 0:
+            break
+        profondita, j = 1, i + 2
+        while j < len(comando) and profondita:
+            profondita += {"(": 1, ")": -1}.get(comando[j], 0)
+            j += 1
+        trovati.append(comando[i + 2 : j - 1 if profondita == 0 else j])
+        i += 2
+    pezzi = comando.split("`")
+    trovati.extend(pezzi[k] for k in range(1, len(pezzi), 2))
+    return [t for t in trovati if PAROLE_DATABASE.search(t)]
+
+
 def _comandi(comando: str, livello: int = 0) -> list[tuple[list[str], bool]]:
     """I comandi semplici di una riga del terminale, come (parole, preceduto da ``|``).
 
@@ -454,6 +479,7 @@ def _comandi(comando: str, livello: int = 0) -> list[tuple[list[str], bool]]:
         return []
     if livello > LIVELLI_MASSIMI:
         raise NonLeggibile(f"più di {LIVELLI_MASSIMI} livelli di comando dentro un comando")
+    dentro = _sostituzioni(comando)
     lessico = shlex.shlex(comando, posix=True, punctuation_chars=True)
     lessico.whitespace = " \t\r"
     lessico.commenters = ""
@@ -474,6 +500,8 @@ def _comandi(comando: str, livello: int = 0) -> list[tuple[list[str], bool]]:
         else:
             corrente.append(parola)
     risultato: list[tuple[list[str], bool]] = []
+    for testo in dentro:
+        risultato.extend(_comandi(testo, livello + 1))
     for pezzo, da_pipe in pezzi:
         while pezzo:
             primo = pezzo[0]
@@ -571,6 +599,19 @@ def migrazione_nel_comando(comando: str) -> bool:
     return False
 
 
+def reset_remoto_nel_comando(comando: str) -> bool:
+    """Vero se il comando lancia ``supabase db reset`` contro un database remoto (``--linked`` o
+    ``--db-url``): azzera tutto. Senza queste opzioni (o con ``--local``) tocca solo il database locale."""
+    for parole, _ in _comandi(comando):
+        if _nome_comando(parole[0]) != "supabase":
+            continue
+        argomenti = _senza_redirezioni(parole[1:])[0]
+        if _da_supabase(argomenti)[0][:2] == ["db", "reset"] and any(
+                a == "--linked" or a == "--db-url" or a.startswith("--db-url=") for a in argomenti):
+            return True
+    return False
+
+
 def sql_nel_comando(comando: str, cartella: str) -> list[str] | None:
     """I testi SQL che il comando manda al database; ``None`` se il comando non lancia il database.
 
@@ -631,6 +672,9 @@ def _bash(richiesta: dict, in_dubbio: str) -> None:
     try:
         if migrazione_nel_comando(comando):
             nega(MOTIVO_MIGRAZIONE, "negato", "Bash", "migrazione")
+        if reset_remoto_nel_comando(comando):
+            nega("Freno SQL: supabase db reset con --linked o --db-url azzera il database remoto: lo fa "
+                 "solo il titolare, dal pannello Supabase. " + MOSTRA_AL_TITOLARE, "negato", "Bash", "db reset")
         testi = sql_nel_comando(comando, cartella)
         if testi is None:
             sys.exit(0)

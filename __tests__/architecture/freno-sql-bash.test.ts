@@ -61,6 +61,9 @@ describe('freno SQL sul terminale: passano senza decisione', () => {
     ['npm run gate', () => 'npm run gate'],
     ['git log', () => 'git log --oneline -5'],
     ['grep che nomina il comando', () => 'grep -rn "supabase db query" docs'],
+    ['db reset --local', () => 'supabase db reset --local'],
+    ['db reset locale', () => 'supabase db reset'],
+    ['$(git log) fra virgolette', () => 'echo "$(git log -1)"'],
     ['-f con una SELECT', () => `supabase db query --linked -f ${fileSelect}`],
   ]
   it.each(passano)('%s', (_nome, comando) => {
@@ -82,6 +85,14 @@ describe('freno SQL sul terminale: fermati', () => {
     ['heredoc', () => "supabase db query --linked <<'SQL'\nDELETE FROM prova\nSQL"],
     ['variabile $Q', () => 'supabase db query --linked "$Q"'],
     ['-f con DELETE', () => `supabase db query --linked -f ${fileDelete}`],
+    ['db reset --linked', () => 'supabase db reset --linked'],
+    ['npx db reset --db-url', () => 'npx supabase db reset --db-url postgresql://x'],
+    ['$(…) fra virgolette', () => 'echo "$(supabase db query --linked "DELETE FROM t")"'],
+    ['if/then', () => 'if true; then supabase db query --linked "DELETE FROM t"; fi'],
+    ['accento grave', () => '`supabase db query --linked "DELETE FROM t"`'],
+    ['X=$(…) senza virgolette', () => 'X=$(supabase db query --linked "DELETE FROM t")'],
+    ['eval con apici', () => `eval 'supabase db query --linked "DELETE FROM t"'`],
+    ['psql --command=', () => 'psql "postgres://x" --command="DROP TABLE t"'],
     ['-f che non esiste', () => 'supabase db query --linked -f /percorso/che/non/esiste.sql'],
   ]
   it.each(fermati)('%s', (_nome, comando) => {
