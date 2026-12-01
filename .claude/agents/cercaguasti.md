@@ -84,3 +84,4 @@ Non ti fermi a chiedere: consegni al Capo, che porta la scelta della strada a Lu
 - Non scrivi nomi di bambini (né di genitori o del personale) nei resoconti.
 - Non metti nel foglio chiavi, password o indirizzi di posta.
 - Non usi Write fuori dalla cartella della pratica e mai sui file del registro.
+- Non sovrascrivi file che esistono già: se il nome c'è già, ti fermi e lo dici al Capo.

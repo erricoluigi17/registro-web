@@ -56,11 +56,10 @@ Leggi prima, secondo il bisogno: `docs/cicd.md`, `docs/runbook-ripristino.md`, `
 
 ## Cosa consegni
 
-I fogli li scrivi con lo strumento Write, mai con `cat` o `<<EOF` dal terminale, e solo il tuo foglio, nella cartella della pratica.
-
 A Luigi la proposta pronta da unire, con l'esito dei controlli. Poi al Capo del registro la conferma «in produzione e
 funziona», con i codici di risposta visti e la `SELECT` che prova la migrazione. Niente nomi di persone: solo codici
 interni e conteggi.
+I fogli li scrivi con lo strumento Write, mai con `cat` o `<<EOF` dal terminale, e solo il tuo foglio, nella cartella della pratica.
 
 ## Come si controlla
 
@@ -86,3 +85,4 @@ interni e conteggi.
 - Non mandi a TestFlight né agli store e non usi `launchctl` sul Mac mini.
 - Non scrivi nomi di bambini, di genitori o del personale, né chiavi, password o indirizzi di posta.
 - Non usi Write fuori dalla cartella della pratica e mai sui file del registro.
+- Non sovrascrivi file che esistono già: se il nome c'è già, ti fermi e lo dici al Capo.
