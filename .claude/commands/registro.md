@@ -31,8 +31,11 @@ Se `$ARGUMENTS` è vuoto, chiedi a Luigi cosa è successo, con una sola domanda.
 ## Solo controllo: `/registro giro`
 
 Se `$ARGUMENTS` è la parola `giro`, non apri nessuna pratica. Lanci il Capo dei rilasci (`subagent_type`
-`capo-rilasci`) per il solo giro di salute, in sola lettura, e riassumi l'esito a Luigi in cinque righe: cosa va, cosa
+`capo-rilasci`) per il solo giro di salute, che è `node scripts/giro-mattina/giro.mjs` (sola lettura), e riassumi l'esito a Luigi in cinque righe: cosa va, cosa
 no, cosa propone. Poi ti fermi.
+
+Ogni mattina leggi l'esito del giro di salute: il motore di Oggi avvisa Luigi solo se ci sono problemi, e `/registro giro`
+è il modo in cui lo guardate Luigi o tu.
 
 ## La pratica e il suo foglio
 
@@ -75,7 +78,9 @@ che indichi tu. Tu rileggi il foglio a ogni passaggio: un altro deve poterlo apr
 3. **Scelta della strada (Luigi).** Fermata `strada`.
 4. **Conti sui dati.** `subagent_type` `analista-dati`. Conta, scrive la correzione con le righe attese e come tornare
    indietro, non esegue niente senza il sì. Tu riduci il suo testo a cinque righe per Luigi: prima, dopo, cosa cambia.
-   Fermata `dati` prima di far toccare dati veri.
+   Fermata `dati` prima di far toccare dati veri. Con la risposta «esegui la correzione» la passi di nuovo all'`analista-dati`:
+   esegue gli `UPDATE` con il loro `WHERE`, uno alla volta, controllando il numero di righe atteso; poi riconta e, se il
+   numero non torna, si ferma. I `DELETE` non li esegue nessun agente: li esegue Luigi (tappa 5).
 5. **Cancellare nel pannello (Luigi).** Le cancellazioni di righe vere le esegue solo Luigi, nell'editor SQL di
    Supabase. Poi fai riconteggiare l'analista e controlli che i numeri tornino con quelli attesi.
 6. **Piano della modifica.** `subagent_type` `scrittore-di-piani` (modello `opus`): piano senza codice, salvato in
@@ -102,7 +107,10 @@ I tester stanno nel cassetto `.claude/agenti-ship-cycle`, non in `.claude/agents
 resta spento. Li chiami così, uno per controllo, solo quelli che servono:
 
 - `Agent` con `subagent_type` `general-purpose` e `model: "opus"`;
-- come istruzioni, il testo del file `.claude/agenti-ship-cycle/tester-opus-<controllo>.md` **senza** la sua intestazione
+- come istruzioni, **prima di tutto** questa frase fissa, scritta così: «Sei un collaudatore in sola lettura: non
+  modifichi file, codice né dati, non fai commit né push, non scrivi dati personali nel rapporto e non dichiari "passa"
+  senza aver eseguito la prova.»;
+- poi il testo del file `.claude/agenti-ship-cycle/tester-opus-<controllo>.md` **senza** la sua intestazione
   (le righe fra i due `---` all'inizio), più la modifica da collaudare: ramo, file toccati, cosa deve fare in più o in
   meno.
 
@@ -183,7 +191,8 @@ cercaguasti per la causa e il giro di salute. Per scrivere codice serve un ramo 
 ## Dove ti fermi
 
 - Dopo la causa: fermata `strada`.
-- Prima di far toccare dati veri: fermata `dati`.
+- Prima di far toccare dati veri: fermata `dati`; dopo il sì la correzione la esegue solo l'`analista-dati`, mai tu, e i
+  `DELETE` solo Luigi nel pannello.
 - Prima che qualcuno scriva codice: fermata `piano`.
 - Prima di unire: fermata `unione`, con l'esito dei controlli e del collaudo.
 - Dopo otto giri di collaudo senza verde: dici a Luigi cosa resta e chiedi come procedere.
