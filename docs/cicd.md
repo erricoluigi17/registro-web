@@ -409,6 +409,30 @@ dell'allarme del backup): `RESEND_API_KEY` e `SENTINELLA_DESTINATARI`.
 | `[deploy:<sha>]` | il rilascio non passa la verifica (versione, vivo, regione, salute `down`) | il testo dice cosa; Instant Rollback se il sito è rotto |
 | `[prova]` | è la prova dell'allarme (`simula_guasto`): non è successo niente | si chiude da sola al giro successivo |
 
+### Giro della mattina — `scripts/giro-mattina/giro.mjs`
+
+Un programma Node in sola lettura: non apre segnalazioni, non manda mail, stampa un JSON. Riusa le funzioni del campanello
+(`scripts/campanello/valuta.mjs`) e aggiunge ciò che il campanello non vede. Ogni controllo ha una chiave:
+
+| Chiave | Cosa guarda |
+|---|---|
+| `vivo` | il sito risponde (database e login); due tentativi a 15 secondi l'uno dall'altro |
+| `salute` | i controlli di `/api/health`; conta solo ciò che c'è in due letture a 45 secondi |
+| `backup` | l'ultimo giro automatico riuscito del backup è recente |
+| `monitor` | il monitor esterno di Cloudflare fa ancora partire il campanello |
+| `campanello` | l'ultimo giro di `campanello.yml` è di meno di 2 ore fa |
+| `controlli-rifiutati` | nessun giro rifiutato da GitHub (`startup_failure`) nelle ultime 24 ore |
+| `ci-main` | l'ultimo giro finito di `ci.yml` su `main` non è fallito |
+| `segnalazioni` | nessuna segnalazione del campanello ancora aperta |
+| `privato` | il repository non è diventato privato |
+| `non-letto-github` | non si è riusciti a leggere GitHub per uno o più controlli (gli altri girano lo stesso) |
+
+**Uscita:** `0` nessun problema, `2` almeno un problema, `1` il programma stesso è caduto (chi lo lancia lo tratta come «non riuscito»).
+
+**Chi lo lancia.** Ogni mattina, tra le 7:30 e le 10:00, il lavoro periodico `registro-giro` del motore dell'app Oggi. Se ci sono
+problemi manda un solo Promemoria al giorno, con le sole chiavi (mai i testi). A mano: `/registro giro`, che lo lancia in sola lettura
+e riassume l'esito.
+
 ### `dopo-deploy.yml` — a ogni rilascio in produzione
 
 Sull'evento `deployment_status` (`success`, ambiente `Production`) guarda `app.kidville.it`: che serva **il rilascio

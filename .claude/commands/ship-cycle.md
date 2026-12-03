@@ -320,7 +320,7 @@ Tutti gli 11 tester in `PASS`, gate formale verde (`eslint` · `tsc` · `vitest`
 🔻 **Procedi senza chiedere conferma** — decisione del titolare del **2026-08-03**, alla domanda
 esplicita su cosa dovesse passare in automatico: *«proprio tutto, migrazioni e merge compresi»*.
 🟥 **Due eccezioni dal 2026-10-25** (specifica della seconda serie di robustezza, approvata dal titolare
-il 20/10, decisione T3): **il merge lo fa il titolare** e **la migrazione la applica l'integrazione al
+il 20/10, decisione T3): **il merge lo fa l'assistente (il Capo dei rilasci del team 8) dopo il sì scritto del titolare, con i controlli verdi (decisione del titolare del 01/12/2026)** e **la migrazione la applica l'integrazione al
 merge**. `apply_migration` e le istruzioni distruttive su `execute_sql` le nega il freno
 (`.claude/hooks/supabase_sql_freno.py`); il resto della decisione del 2026-08-03 resta.
 
