@@ -1,3 +1,12 @@
+## 🤖 Changelog — Team 8 del registro: freno sul terminale, giro della mattina, agenti — 2026-12-01 (ramo `team-registro`)
+
+**Perché.** Il registro ha ora una squadra che lo segue dalla segnalazione alla verifica in produzione, con il titolare presente solo alle fermate.
+
+- **Freno sul terminale.** `.claude/hooks/supabase_sql_freno.py` ferma anche i comandi da terminale che toccano il database (`supabase db query`, `psql`, `supabase db push`, `migration up` e `db reset` sul remoto) quando scrivono in modo distruttivo o quando non si riesce a leggerli con certezza.
+- **Giro della mattina.** `scripts/giro-mattina/giro.mjs` guarda sito, salute, backup, monitor esterno, campanello, controlli rifiutati, prove su `main`, segnalazioni aperte e visibilità del repository. Lo lancia ogni mattina il motore dell'app Oggi, con un solo avviso se ci sono problemi. Dettagli in `docs/cicd.md`.
+- **Agenti del team 8.** Comando `/registro` e cinque aiutanti in `.claude/agents/`; i collaudatori restano nel cassetto e si chiamano quando servono. Il merge lo fa il Capo dei rilasci dopo il sì scritto del titolare.
+- Nessuna migrazione, nessuna route nuova.
+
 ## 🔔 Changelog — Monitor esterno: un lancio accettato non è un giro eseguito — 2026-11-25 (ramo `fix/monitor-giro-rifiutato`)
 
 **Il buco.** Il secondo canale del monitor esterno (l'email Resend mandata direttamente dal Worker di Cloudflare) scattava
