@@ -36,3 +36,18 @@ deposito, lo stesso comando al contrario.
 Contengono il metodo di collaudo di undici categorie — backend, frontend, design, debug, mobile
 Android e iOS, log, sicurezza, privacy, localizzazione, accessibilità — scritto una riga alla volta
 sui difetti veri di questo progetto. Non è materiale che si riscrive a memoria.
+
+## Dal 01/12/2026: chiamati al bisogno dal Capo del registro
+
+Il comando `/registro` (il Capo del registro, team 8) usa questi tester **senza spostarli**: restano nel cassetto e
+`/ship-cycle` resta spento (scelta di Luigi del 01/12/2026).
+
+Per ogni controllo che serve a una modifica, il Capo lancia un solo aiutante:
+
+- `Agent` con `subagent_type` `general-purpose` e `model: "opus"`;
+- come istruzioni, il testo del file `tester-opus-<controllo>.md` **senza l'intestazione** (le righe fra i due `---`
+  all'inizio), più la modifica da collaudare.
+
+Chiama solo i controlli che servono (per esempio schermate e privacy per una pagina con dati dei bambini), non tutti e
+undici. Se un controllo non passa, fa correggere e rifà soltanto quello rosso. Dopo otto giri senza verde si ferma e
+chiede a Luigi. Per farli girare così non serve il `git mv` della sezione sopra né riavviare la sessione.

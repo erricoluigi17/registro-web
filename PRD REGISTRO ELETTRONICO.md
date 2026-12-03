@@ -1,3 +1,12 @@
+## 🤖 Changelog — Team 8 del registro: freno sul terminale, giro della mattina, agenti — 2026-12-01 (ramo `team-registro`)
+
+**Perché.** Il registro ha ora una squadra che lo segue dalla segnalazione alla verifica in produzione, con il titolare presente solo alle fermate.
+
+- **Freno sul terminale.** `.claude/hooks/supabase_sql_freno.py` ferma anche i comandi da terminale che toccano il database (`supabase db query`, `psql`, `supabase db push`, `migration up` e `db reset` sul remoto) quando scrivono in modo distruttivo o quando non si riesce a leggerli con certezza.
+- **Giro della mattina.** `scripts/giro-mattina/giro.mjs` guarda sito, salute, backup, monitor esterno, campanello, controlli rifiutati, prove su `main`, segnalazioni aperte e visibilità del repository. Lo lancia ogni mattina il motore dell'app Oggi, con un solo avviso se ci sono problemi. Dettagli in `docs/cicd.md`.
+- **Agenti del team 8.** Comando `/registro` e cinque aiutanti in `.claude/agents/`; i collaudatori restano nel cassetto e si chiamano quando servono. Il merge lo fa il Capo dei rilasci dopo il sì scritto del titolare.
+- Nessuna migrazione, nessuna route nuova.
+
 ## 🤖 Changelog — CRM: la schermata della segreteria per «non contattare», stato e riassunto dell’assistente — 2026-11-19 (ramo `crm-porte-vendita-2`)
 
 **Stato.** 🟡 Codice nel ramo `crm-porte-vendita-2` (le porte della vendita del 15/11 portate sopra `main` più questa schermata), nessuna PR e nessun merge. La migrazione `20261115183417_crm_porte_vendita.sql` resta **non applicata** (la applica l’integrazione al merge, e il merge lo fa il titolare): fino ad allora la schermata non mostra niente di nuovo e il CRM funziona come prima. Le sedi vere restano chiuse (`CRM_AI_VERO` spento).
