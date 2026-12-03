@@ -10,6 +10,9 @@
       "TodoWrite",
       "Task",
       "Workflow",
+      "Agent(cercaguasti)",
+      "Agent(analista-dati)",
+      "Agent(capo-rilasci)",
       "Agent(scrittore-di-piani)",
       "Agent(esecutore-opus)",
       "Agent(tester-opus-backend)",
@@ -128,7 +131,12 @@
       "mcp__claude_ai_Supabase__execute_sql",
       "Bash"
     ],
-    "ask": [],
+    "ask": [
+      "Edit(.claude/hooks/**)",
+      "Write(.claude/hooks/**)",
+      "Edit(.claude/settings*.json)",
+      "Write(.claude/settings*.json)"
+    ],
     "deny": [
       "Read(.env.local)",
       "Read(.env)",
@@ -158,6 +166,16 @@
     "PreToolUse": [
       {
         "matcher": "mcp__supabase__execute_sql|mcp__supabase__apply_migration|mcp__claude_ai_Supabase__execute_sql|mcp__claude_ai_Supabase__apply_migration",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/supabase_sql_freno.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",

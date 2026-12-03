@@ -501,8 +501,14 @@ describe('freno SQL — le istruzioni degli agenti non lo aggirano', () => {
     expect(righe.length).toBeGreaterThan(1000)
   })
 
-  it('nessuna istruzione dice all’agente di fare il merge: lo fa il titolare', () => {
-    expect(righe.filter((r) => /gh\s+pr\s+merge/.test(r.testo)).map((r) => r.dove)).toEqual([])
+  // Dal 01/12/2026 il merge lo fa il Capo dei rilasci (team 8), ma solo dopo il sì scritto del titolare: prima nessuno lo nominava.
+  it('solo il Capo dei rilasci nomina gh pr merge, dopo il sì scritto del titolare', () => {
+    expect(
+      righe
+        .filter((r) => /gh\s+pr\s+merge/.test(r.testo))
+        .filter((r) => !r.dove.startsWith('.claude/agents/capo-rilasci.md:') || !/sì/i.test(r.testo))
+        .map((r) => r.dove),
+    ).toEqual([])
   })
 
   it('ogni riga che nomina apply_migration dice che lo nega il freno', () => {
@@ -511,9 +517,10 @@ describe('freno SQL — le istruzioni degli agenti non lo aggirano', () => {
     ).toEqual([])
   })
 
-  it('supabase db query si nomina solo per leggere', () => {
+  // Dal 01/12/2026 il freno vede anche i comandi da terminale: una riga che nomina `supabase db query` dice «sola lettura» o «freno».
+  it('supabase db query si nomina solo per leggere (o passando dal freno)', () => {
     expect(
-      righe.filter((r) => /supabase db query/.test(r.testo) && !/sola lettura/i.test(r.testo)).map((r) => r.dove),
+      righe.filter((r) => /supabase db query/.test(r.testo) && !/sola lettura|freno/i.test(r.testo)).map((r) => r.dove),
     ).toEqual([])
   })
 })
