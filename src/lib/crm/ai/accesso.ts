@@ -14,6 +14,7 @@ import { improntaToken, tokenDaRichiesta } from './token'
 
 export type OperazioneAi =
   | 'slot' | 'prenota' | 'annulla' | 'contatto' | 'contatto_stato' | 'contatti_nuovi' | 'richiamo'
+  | 'sposta' | 'aggiorna_scheda' | 'conferma' | 'prenotazioni_giorno' | 'non_venute'
   | 'sportello-leggi' | 'sportello-pranzo'
 
 /** La sede della chiave è l'unica su cui la chiamata può lavorare. */
