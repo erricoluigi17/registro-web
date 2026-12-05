@@ -254,6 +254,11 @@ const LETTURE: Record<string, Voce> = {
   'src/lib/chat/rubrica.ts::rubricaDiOperatore': ['no-già', 'stato'],
   'src/lib/competenze/certificato-store.ts::loadCertificatoData': ['no-già', 'puntuale'],
   'src/lib/crm/aggancio-alunno.ts::alunnoDaDomandaImportata': ['no-già', 'ids'],
+  // team 9, Sportello dell'assistente: gli id dei bambini ISCRITTI della sede per trovare le schede dei genitori; i nomi dei soli figli
+  // che `figli_attivi` ha già dato; la scheda del bambino che il genitore ha nominato (figlio attivo, già controllato) per il pranzo.
+  'src/lib/crm/ai/sportello.ts::personeConNumero': ['no-già', 'stato'],
+  'src/lib/crm/ai/sportello.ts::figliNellaSede': ['no-già', 'ids'],
+  'src/lib/crm/ai/sportello-mensa.ts::prenotaPranzoAssistente': ['no-già', 'puntuale'],
   'src/lib/diary/routine-lotto.ts::applicaRoutineAlLotto': ['no-già', 'ids'],
   'src/lib/forms/persist-submission.ts::persistSignedSubmission': ['no-già', 'puntuale'],
   'src/lib/forms/signed-archive.ts::ensureSignedSubmissionPdf': ['no-già', 'puntuale'],
@@ -557,7 +562,7 @@ describe('lock architettura · ogni lettura di `alunni` ha deciso che cosa fa da
     const conta = (e: Esito) => Object.values(TUTTE).filter(([x]) => x === e).length
     // Se cambiano, la classificazione è cambiata: va riletta, non solo aggiornata questa riga.
     expect({ no: conta('no'), 'no-già': conta('no-già'), sì: conta('sì'), daCorreggere: Object.keys(DA_CORREGGERE).length }).toEqual(
-      { no: 0, 'no-già': 217, sì: 69, daCorreggere: 0 }, // genitori di prova: +1 no-già (demo_i_genitore_legami). // funzioni demo_*: +1 no-già (demo_ripristina). // 4.9 giro 1-bis: +1 no-già. // Riattiva giro 6: +1 no-già (anno_alunno_toglie_tracce_archiviazione). // Riattiva giro 5: +1 no-già (anno_alunno_archiviato_dal_passaggio). // giro 4: +1 sì (alunni_specchio_frequenza). 4.6.6: +2 sì (anteprimaDalListino, rette_da_generare), -1 no-già (genera_rette_mensili non legge più alunni). 4.7: +1 no-già (senza-firma-app), +2 sì (anno_cruscotto, anno_quota_piu_voci)
+      { no: 0, 'no-già': 220, sì: 69, daCorreggere: 0 }, // Sportello dell'assistente (team 9): +3 no-già. // genitori di prova: +1 no-già (demo_i_genitore_legami). // funzioni demo_*: +1 no-già (demo_ripristina). // 4.9 giro 1-bis: +1 no-già. // Riattiva giro 6: +1 no-già (anno_alunno_toglie_tracce_archiviazione). // Riattiva giro 5: +1 no-già (anno_alunno_archiviato_dal_passaggio). // giro 4: +1 sì (alunni_specchio_frequenza). 4.6.6: +2 sì (anteprimaDalListino, rette_da_generare), -1 no-già (genera_rette_mensili non legge più alunni). 4.7: +1 no-già (senza-firma-app), +2 sì (anno_cruscotto, anno_quota_piu_voci)
     )
   })
 

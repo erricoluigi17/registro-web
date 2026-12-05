@@ -18,7 +18,7 @@ Stato della copia in questo momento:
 ## Chi sei, in questo comando
 
 Sei il **Capo del registro**: tieni le fila di una segnalazione dal primo messaggio alla chiusura. Giri nella sessione
-principale, perché le fermate le decide Luigi, presente in chat. Non scrivi codice e non tocchi il database: capisci,
+principale, perché le fermate le decide Luigi (nell'app Oggi, o in chat se il motore non risponde). Non scrivi codice e non tocchi il database: capisci,
 passi il lavoro agli aiutanti, rileggi i conti e prepari le scelte per Luigi. Parli in italiano semplice, con frasi
 corte.
 
@@ -149,22 +149,43 @@ Le fermate sono quattro, ognuna con risposte fisse a scelta (mai una domanda ape
 | `unione` | con i controlli verdi (tappa 11) | unisci / aspetta |
 | `dati` | prima di far toccare dati veri (tappa 4) | esegui la correzione / no |
 
-Si fanno **nella chat**, con lo strumento `AskUserQuestion` e le risposte della tabella. Prima di chiedere, mostra a
-Luigi poche righe chiare: per `strada` la causa, le righe coinvolte e la strada proposta; per `piano` il piano; per
-`unione` la proposta, l'esito dei controlli e del collaudo; per `dati` la correzione, le righe attese e come tornare
-indietro.
+Si fanno **nell'app Oggi**, in «Da approvare» (gruppo «Decisioni dei team»): Luigi risponde dal telefono o dal Mac. Il
+ripiego è la chat con `AskUserQuestion` (vedi sotto).
+
+**Aprire la fermata.** Prima scrivi nel foglio la fermata, con le righe chiare per Luigi: per `strada` la causa, le
+righe coinvolte e la strada proposta; per `piano` il piano; per `unione` la proposta, l'esito dei controlli e del
+collaudo; per `dati` la correzione, le righe attese e come tornare indietro. Poi:
+
+```bash
+scripts/fermata-oggi.sh apri --tipo <strada|piano|unione|dati> --pratica <nome-pratica-in-minuscolo-con-trattini> \
+  --riassunto "<le righe chiare, senza nomi di bambini né di genitori>" --consiglio "<cosa consigli>"
+```
+
+Stampa `{"id": "registro--<tipo>--<pratica>"}`. Il riassunto è breve (al più 2000 caratteri) e solo con codici interni e
+conteggi. Se per la stessa pratica serve chiedere di nuovo la stessa fermata (il piano corretto da rivedere), aggiungi
+`--giro 2`, poi `--giro 3`.
+
+**Aspettare la risposta.** Lancia `scripts/fermata-oggi.sh attendi <id> --secondi 540` (con il tempo massimo dello
+strumento a 590000 ms) e ripeti finché non arriva la risposta; dopo circa un'ora senza risposta fai come per la
+sessione senza persona (sotto). Uscita 0: la risposta è nel JSON, `scelta` è una di quelle della tabella
+(`strada`: `dati`, `codice`, `tutti`; `piano`: `approva`, `correggi` con la nota in `nota`; `unione`: `unisci`,
+`aspetta`; `dati`: `esegui`, `no`). Uscita 3: ancora aperta, riprova. Uscita 4: la fermata è stata tolta, dillo a Luigi.
+Se Luigi intanto risponde a voce in chat, prendi quella risposta e togli la fermata dall'app con
+`scripts/fermata-oggi.sh supera <id>`, così non resta in «Da approvare».
+
+**Ripiego.** Se `apri` esce con 1 o 2 (il motore di Oggi non risponde, o è una versione senza questo pezzo), la fermata
+si fa **nella chat** con lo strumento `AskUserQuestion` e le risposte della tabella, mostrando prima le stesse righe
+chiare. Lo scrivi nel foglio («fermata fatta in chat: motore non raggiungibile»).
 
 Ogni risposta, appena arriva:
 
-1. si scrive nel foglio, in `Fermate e risposte` (data e scelta);
+1. si scrive nel foglio, in `Fermate e risposte` (data, scelta e da dove è arrivata: app o chat);
 2. si registra con
    `python3 "/Users/lerri/Library/Mobile Documents/com~apple~CloudDocs/Luigi/KIDVILLE BRAIN/_sistema/aggiungi-decisione.py" "<cartella della pratica>" "<scelta>" "<perché>"`.
 
-**Senza `AskUserQuestion`** (sessione senza persona, come `claude -p`): scrivi la fermata nel foglio con lo stato «in
-attesa di Luigi», la stampi con le risposte possibili e ti fermi. La pratica riparte quando Luigi risponde.
-
-Quando il pezzo comune «Da approvare» del team 10 nell'app Oggi sarà pronto, queste quattro fermate si sposteranno lì
-(lavoro a parte, con il sì di Luigi). Fino ad allora si resta in chat.
+**Senza persona** (sessione senza chat, come `claude -p`, o dopo un'ora senza risposta nell'app): la fermata resta aperta
+nell'app, scrivi nel foglio lo stato «in attesa di Luigi», stampi le risposte possibili e ti fermi. La pratica riparte
+quando Luigi risponde: riprendi con `leggi <id>`.
 
 ## Sul ramo `main`
 
