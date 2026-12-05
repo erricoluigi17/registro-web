@@ -88,7 +88,9 @@ const RAMO_GENITORE =
 const GATE_APERTO = /\b(?:requireUser|requireSessioneAuth|resolveIdentity|loadAppUser)\s*\(|\.auth\.getUser\s*\(/
 const GATE_LAVORO = /\b(?:requireStaff|requireDocente|requireKitchenRead|requireFunzione|requireCrm)\s*\(/
 // `eseguiSalute`: i tre endpoint di salute sono pubblici per un monitor esterno, e ne escono solo nomi di controllo e numeri.
-const GATE_MACCHINA = /\bCRON_SECRET\b|\bsealDangerous\s*\(|\beseguiSalute\s*\(/
+// `requireIntegrazioneAi`: la chiave dell'assistente di una sede. Lo Sportello (team 9) legge la mensa di un bambino solo dopo
+// `trovaGenitorePerTelefono`, che passa da `figliAttiviDi` (`@/lib/crm/ai/sportello`).
+const GATE_MACCHINA = /\bCRON_SECRET\b|\bsealDangerous\s*\(|\beseguiSalute\s*\(|\brequireIntegrazioneAi\s*\(/
 
 type Porta = 'famiglia' | 'lavoro' | 'macchina' | 'ignota'
 function portaDi(testo: string): Porta {
