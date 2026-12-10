@@ -419,3 +419,45 @@ I compiti si eseguono **in fila, dall'1 al 12**, uno alla volta nella stessa cop
 - L'avviso all'autore di un contenuto fermo parte **una volta**, al momento in cui si ferma; se quel giro cade proprio lì, restano il gruppo «Ferme» e il log.
 - Nelle viste dello staff un contenuto uscito resta ordinato per data di caricamento; per le famiglie vale la data di uscita.
 - Lo stesso video ricaricato con un orario diverso è un caricamento nuovo.
+
+## Coda per la PR di pulizia (dalla revisione finale del 10/12/2026)
+
+Si aggiunge a quanto scritto in «Dopo i compiti»: fotografie rigenerate, voce tolta da `MIGRAZIONI_ATTESE_AL_MERGE`, advisors a
+zero errori, «DB migrate (CI)», `e2e/gallery-programmata.spec.ts`, PRD da 🟡 a ✅. Niente di ciò che segue cambia che cosa una
+famiglia vede o quando viene avvisata.
+
+**Server**
+
+- Il giorno dell'avviso va fissato al giorno di `pubblicata_il`. Oggi è il giorno in cui parte l'annuncio: un ritentativo a
+  cavallo della mezzanotte può duplicare l'avviso.
+- Una riga che il rilascio o l'annuncio non riescono mai a chiudere produce un errore al minuto nei log: serve un tetto ai
+  tentativi.
+- Su un contenuto di un anno chiuso «Cambia orario» e «Pubblica subito» rispondono «non sono tuoi»: va detto il motivo vero.
+- L'avviso a chi ha caricato un contenuto rimasto fermo non si ritenta se il server cade fra il rilascio e l'avviso.
+- Video programmati: l'esito a chi carica non porta il numero dei bambini usciti dalla sede; orario e giorno di competenza
+  insieme danno un 400 senza `codice`.
+- Il tetto di 45 secondi vale solo per gli annunci, non per rilascio e avvisi agli autori; mancano i test sui tetti.
+
+**Schermate**
+
+- Comandi dei gruppi alti 36 px (i campi dello stesso lavoro sono a 44).
+- Dopo un'azione dalle «Ferme» il fuoco può finire dietro il dialogo.
+- Oltre 500 contenuti l'elenco si tronca senza dirlo.
+- Le intestazioni dei gruppi non si aggiornano a mezzanotte; le miniature delle «Ferme» scadono dopo dieci minuti.
+- Senza rete la sezione mostra un allarme rosso a ogni apertura.
+- Dialoghi con etichette non uniformi; mezzanotte della segreteria con la pagina aperta (basta dire di ricaricare).
+- In un lotto misto «Programmati: escono…» sparisce anche per i video davvero programmati.
+- `ricarica` e coda offline al cambio di sede o di docente.
+- PRD, riga «All'uscita»: dire anche dei bambini «in arrivo» e che l'avviso alle classi non è filtrato.
+
+**Test da aggiungere**
+
+- Secondo blocco da 100 del cambio orario che fallisce; esito misto; `onCambiate` dopo zero eliminazioni.
+- `politicaModifica` con `pubblicata_il`; 503 su colonna assente nel cambio orario.
+- Ora ripetuta di ottobre e confine esatto dei 60 giorni.
+
+**Da decidere col titolare**
+
+- Una scheda aperta prima del rilascio manda subito le foto programmate messe in coda da un'altra scheda (solo il giorno del
+  rilascio): far ricaricare le schede vecchie?
+- «Pubblica N file» e «Programma N contenuti»: stessa parola nei due bottoni?
