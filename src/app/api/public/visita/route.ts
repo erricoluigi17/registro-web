@@ -99,12 +99,18 @@ export const POST = withRoute('public/visita:POST', async (request: Request) => 
   const evento = randomUUID()
   const ora = new Date()
 
-  const supabase = await createAdminClient()
-  const sedi = await sediReali(supabase, OP)
-  const sede = sedi.error ? null : sedeDaSlug(sedi, d.sede)
+  let sede: Awaited<ReturnType<typeof sedeDaSlug>> = null
   let crm: EsitoCrm = 'non-registrata'
-  if (sede) crm = await registraNelCrm(supabase, d, sede.id, evento, ora)
-  else logEvento('visita', 'error', { operazione: OP, esito: 'sede-non-trovata', tipo: d.sede })
+  try {
+    const supabase = await createAdminClient()
+    const sedi = await sediReali(supabase, OP)
+    sede = sedi.error ? null : sedeDaSlug(sedi, d.sede)
+    if (sede) crm = await registraNelCrm(supabase, d, sede.id, evento, ora)
+    else logEvento('visita', 'error', { operazione: OP, esito: 'sede-non-trovata', tipo: d.sede })
+  } catch (err) {
+    // Configurazione mancante o rete giù: la richiesta non deve morire qui, la posta è il ripiego.
+    logEvento('visita', 'error', { operazione: OP, esito: 'crm-eccezione' }, err)
+  }
 
   const nomeSede = sede?.nome ?? (d.sede === 'prova' ? 'Sede di prova' : `Kidville ${COMUNE_SEDE[d.sede]}`)
   if (crm === 'non-registrata') {

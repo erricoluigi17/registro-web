@@ -14,15 +14,19 @@ const h = vi.hoisted(() => ({
   lette: [] as string[],
   rpc: vi.fn(),
   email: vi.fn(),
+  clientRotto: false,
   tetto: { ok: true, remaining: 9, retryAfterMs: 0 },
   dopo: [] as (() => unknown)[],
   log: [] as { evento: string; livello: string; campi: Record<string, unknown> }[],
 }))
 
 vi.mock('@/lib/supabase/server-client', () => ({
-  createAdminClient: async () => creaFintoSupabase(h.db as DBFinto, h.lette, {
+  createAdminClient: async () => {
+    if (h.clientRotto) throw new Error('Your project URL and Key are required')
+    return creaFintoSupabase(h.db as DBFinto, h.lette, {
     errori: h.errori as Record<string, ErrorePostgrest>, rpc: { crm_sito_richiesta: h.rpc },
-  }),
+  })
+  },
 }))
 vi.mock('@/lib/email/send', () => ({ sendEmailDetailed: h.email }))
 vi.mock('@/lib/security/rate-limit', () => ({
@@ -84,6 +88,7 @@ beforeEach(() => {
   h.dopo = []
   h.log = []
   h.tetto = { ok: true, remaining: 9, retryAfterMs: 0 }
+  h.clientRotto = false
   h.rpc.mockReset().mockResolvedValue({ data: { scheda_id: SCHEDA, creata: true }, error: null })
   h.email.mockReset().mockResolvedValue({ ok: true, error: null })
 })
@@ -183,6 +188,15 @@ describe('POST /api/public/visita · quando il CRM non risponde la richiesta non
     expect(h.email.mock.calls[0][0].text).toContain('da inserire a mano')
     expect(dove(r)).toMatch(/^\/visita\/grazie\?/)
     expect(h.log).toContainEqual(expect.objectContaining({ livello: 'warn', campi: expect.objectContaining({ esito: 'ambiguita-contatto' }) }))
+  })
+
+  it('il client del database non si crea nemmeno (configurazione mancante): mail subito, grazie, mai un 500', async () => {
+    h.clientRotto = true
+    const r = await invia(BUONO)
+    expect(r.status).toBe(303)
+    expect(dove(r)).toMatch(/^\/visita\/grazie\?sede=cesa&per=nido&r=/)
+    expect(h.email.mock.calls[0][0].text).toContain('da inserire a mano')
+    expect(h.log).toContainEqual(expect.objectContaining({ livello: 'error', campi: expect.objectContaining({ esito: 'crm-eccezione' }) }))
   })
 
   it('sede non trovata nel database: niente scrittura, mail subito', async () => {
