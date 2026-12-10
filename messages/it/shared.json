@@ -936,5 +936,6 @@
   "galleriaProgrammateEliminatiParziale": "{fatti, plural, =0 {Nessun contenuto eliminato} one {Eliminato # contenuto} other {Eliminati # contenuti}} su {totale}: l’eliminazione si è fermata.",
   "galleriaProgrammateNonDisponibile": "La programmazione non è disponibile in questo momento. Riprova fra poco.",
   "galleriaProgrammateErroreLettura": "Non riesco a leggere i contenuti programmati in questo momento. Riprova fra poco.",
-  "galleriaProgrammateErroreAzione": "Non è stato possibile completare l’operazione sui contenuti programmati. Riprova fra poco."
+  "galleriaProgrammateErroreAzione": "Non è stato possibile completare l’operazione sui contenuti programmati. Riprova fra poco.",
+  "galleriaProgrammateVuoto": "Nessun contenuto programmato."
 }

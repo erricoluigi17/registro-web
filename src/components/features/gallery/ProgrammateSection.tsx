@@ -24,7 +24,8 @@ import { ProgrammateFerme, type RigaProgrammata } from '@/components/features/ga
  * · «Cambia orario» e «Pubblica subito» passano da `PATCH /api/gallery/programmate` con TUTTI gli id del gruppo (a blocchi
  *   da 100: il server non ne accetta di più); «Elimina» chiama `DELETE /api/gallery?id=` un id alla volta, e al primo
  *   rifiuto si ferma e dice quanti ne ha eliminati. Pubblicare ed eliminare chiedono SEMPRE conferma.
- * · Zero programmate → non disegna niente (resta solo la regione degli esiti, vuota e invisibile).
+ * · Zero programmate → non disegna niente (resta solo la regione degli esiti, vuota e invisibile), salvo `mostraVuoto`:
+ *   allora, a lettura riuscita, scrive «Nessun contenuto programmato.» (vista della segreteria).
  *
  * ── DOPO UN'AZIONE SI RILEGGE SEMPRE, ANCHE SE È ANDATA MALE ─────────────────
  * Un 500 della PATCH può arrivare A METÀ elenco: alcuni id sono già cambiati. Per questo, dopo QUALUNQUE risposta non ok
@@ -47,6 +48,12 @@ export interface ProgrammateSectionProps {
   ricarica: number
   /** Dopo un'azione che ha cambiato qualcosa: chi sta intorno (la griglia) rilegge a sua volta. */
   onCambiate?: () => void
+  /**
+   * Con zero contenuti scrive «Nessun contenuto programmato.» (a lettura riuscita) invece di non disegnare niente. Lo vuole la
+   * segreteria, dove «Programmate» è un'intera vista e una sezione invisibile lascerebbe la pagina bianca. Per l'insegnante
+   * (la sezione sta sopra la griglia) resta spento.
+   */
+  mostraVuoto?: boolean
 }
 
 const PAGINA = 100
@@ -84,7 +91,7 @@ function raggruppa(righe: RigaProgrammata[]): Gruppo[] {
     .map(([minuto, gruppo]) => ({ chiave: `g-${minuto}`, istante: new Date(minuto).toISOString(), righe: gruppo }))
 }
 
-export function ProgrammateSection({ query, ricarica, onCambiate }: ProgrammateSectionProps) {
+export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = false }: ProgrammateSectionProps) {
   const t = useTranslations('shared')
   const locale = useLocale()
   const { userId } = useSessionIdentity()
@@ -104,6 +111,8 @@ export function ProgrammateSection({ query, ricarica, onCambiate }: ProgrammateS
   const fuocoDaRidareRef = useRef(false)
 
   const [righe, setRighe] = useState<RigaProgrammata[]>([])
+  /** Almeno una lettura è riuscita per questo perimetro: solo allora «nessun contenuto» è un fatto e non un'attesa. */
+  const [letto, setLetto] = useState(false)
   const [errore, setErrore] = useState<Errore | null>(null)
   const [avvisi, setAvvisi] = useState<string[]>([])
   const [azione, setAzione] = useState<Azione | null>(null)
@@ -118,6 +127,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate }: ProgrammateS
   if (query !== queryVista) {
     setQueryVista(query)
     setRighe([])
+    setLetto(false)
     setErrore(null)
     setAvvisi([])
     setAzione(null)
@@ -145,6 +155,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate }: ProgrammateS
       if (mia !== richiestaRef.current) return
       // Una riga senza orario e non ferma non ha un posto nella sezione (e non va contata nel titolo).
       setRighe(tutte.slice(0, TETTO).filter((r) => r.programmata_per || r.trattenuta_il))
+      setLetto(true)
       // La lettura riuscita toglie solo l'errore di lettura: l'errore di un'azione è appena stato dato, e deve restare.
       setErrore((prima) => (prima === 'lettura' ? null : prima))
       // Niente più contenuti fermi: il dialogo «Apri e correggi» si chiude, e non riapparirà da solo se ne arrivano altri.
@@ -310,6 +321,12 @@ export function ProgrammateSection({ query, ricarica, onCambiate }: ProgrammateS
       {testoErrore && (
         <p role="alert" className="mb-3 rounded-input bg-kidville-error-soft px-3 py-2.5 font-maven text-[13px] text-kidville-error-strong">
           {testoErrore}
+        </p>
+      )}
+
+      {mostraVuoto && letto && righe.length === 0 && testoErrore === null && (
+        <p className="rounded-3xl border border-kidville-line bg-white p-5 font-maven text-sm text-kidville-sub shadow-sm">
+          {t('galleriaProgrammateVuoto')}
         </p>
       )}
 

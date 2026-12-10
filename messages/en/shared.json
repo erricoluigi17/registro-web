@@ -936,5 +936,6 @@
   "galleriaProgrammateEliminatiParziale": "{fatti, plural, =0 {No items deleted} one {# item deleted} other {# items deleted}} out of {totale}: the deletion stopped.",
   "galleriaProgrammateNonDisponibile": "Scheduling is not available right now. Please try again shortly.",
   "galleriaProgrammateErroreLettura": "Unable to read the scheduled items right now. Please try again shortly.",
-  "galleriaProgrammateErroreAzione": "The operation on the scheduled items could not be completed. Please try again shortly."
+  "galleriaProgrammateErroreAzione": "The operation on the scheduled items could not be completed. Please try again shortly.",
+  "galleriaProgrammateVuoto": "No scheduled items."
 }

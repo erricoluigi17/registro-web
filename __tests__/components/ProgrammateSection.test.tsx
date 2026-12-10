@@ -168,6 +168,30 @@ describe('lettura', () => {
     expect(screen.queryByRole('heading')).toBeNull()
   })
 
+  it('zero programmate con `mostraVuoto`: dice «Nessun contenuto programmato.» solo a lettura finita', async () => {
+    server = nuovoServer([])
+    const { container } = render(<ProgrammateSection query="scope=sede&scuolaId=sede-finta" ricarica={0} mostraVuoto />)
+    // Prima che la lettura finisca non si può dire «nessuno»: sarebbe un'affermazione senza dati.
+    expect(container.textContent).toBe('')
+    expect(await screen.findByText(itShared.galleriaProgrammateVuoto)).toBeInTheDocument()
+    expect(itShared.galleriaProgrammateVuoto).toBe('Nessun contenuto programmato.')
+    expect(screen.queryByRole('heading')).toBeNull()
+  })
+
+  it('con `mostraVuoto` e una lettura FALLITA non dice «nessun contenuto»: dice l’errore', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => risposta(500, { error: 'guasto' })))
+    render(<ProgrammateSection query="scope=sede&scuolaId=sede-finta" ricarica={0} mostraVuoto />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(itShared.galleriaProgrammateErroreLettura)
+    expect(screen.queryByText(itShared.galleriaProgrammateVuoto)).toBeNull()
+  })
+
+  it('con `mostraVuoto` e dei contenuti: nessuna scritta di vuoto', async () => {
+    server = nuovoServer([riga(VEN_16)])
+    render(<ProgrammateSection query="scope=sede&scuolaId=sede-finta" ricarica={0} mostraVuoto />)
+    await screen.findByRole('heading', { level: 2 })
+    expect(screen.queryByText(itShared.galleriaProgrammateVuoto)).toBeNull()
+  })
+
   it('quando `ricarica` cambia, rilegge', async () => {
     const { rerender } = await monta([riga(VEN_16)])
     expect(gets()).toHaveLength(1)
