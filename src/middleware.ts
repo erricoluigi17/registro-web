@@ -309,6 +309,13 @@ export async function middleware(request: NextRequest) {
     return conRequestId();
   }
 
+  // La pagina delle visite (`/visita`, `/visita/grazie`, dal 10/12/2026) è pubblica, statica e senza sessione: chi
+  // arriva da un annuncio non ha un account. Niente client Supabase, niente chiavi di firma: la prima risposta su un
+  // telefono lento non deve aspettare un controllo che qui non decide niente. Prova: `middleware-visita.test.ts`.
+  if (pathname === '/visita' || pathname.startsWith('/visita/')) {
+    return conRequestId();
+  }
+
   let response = conRequestId();
 
   // Un budget SOLO, condiviso fra il JWKS e la verifica: ciò che conta non è che ogni singola
