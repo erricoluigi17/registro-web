@@ -292,6 +292,18 @@ const GATE_A_TOKEN: Record<string, RegExp> = {
   'video-uploads/rinnovo:POST': /\btokenRinnovoDaRichiesta\s*\(/,
 }
 
+/**
+ * R4 (2026-12-10) — LE PORTE ANONIME DI SOLA SCRITTURA CONSUMANO IL TETTO PRIMA DEL CORPO.
+ *
+ * Una porta senza nessuna credenziale (né sessione né token) ha un solo presidio che viene prima di tutto: il tetto
+ * per IP. Se il corpo si legge prima, chiunque oltre la soglia fa comunque bufferizzare e analizzare al server ciò che
+ * vuole. Stessa forma di R3, con la lettura del tetto al posto di quella del token; una voce senza più la sua
+ * `rateLimit(` nel sorgente rende rosso il lock invece di spegnerlo. Nasce con la pagina delle visite.
+ */
+const TETTO_PRIMA_DEL_CORPO: Record<string, RegExp> = {
+  'public/visita:POST': /\brateLimit\s*\(/,
+}
+
 export interface CorpoPrimaDelToken { handler: string; riga: number; motivo: 'corpo-prima-del-token' | 'corpo-senza-token' }
 
 /**
@@ -404,6 +416,20 @@ describe('lock architettura · il corpo si legge dopo il gate, e con la primitiv
         'bufferizzare e deserializzare a chiunque ciò che vuole prima di sapere se ha una credenziale. ' +
         'Sposta la lettura del token sopra, o non leggere il corpo.',
     ).toEqual([])
+  })
+
+  it('R4 · nelle porte anonime di sola scrittura il tetto per IP si consuma PRIMA del corpo', () => {
+    expect(Object.keys(TETTO_PRIMA_DEL_CORPO).length).toBeGreaterThan(0)
+    const fuori: string[] = []
+    for (const [chiave, lettura] of Object.entries(TETTO_PRIMA_DEL_CORPO)) {
+      const rotta = chiave.slice(0, chiave.lastIndexOf(':'))
+      const file = path.join(API_ROOT, rotta, 'route.ts')
+      expect(fs.existsSync(file), `${chiave}: la rotta non esiste più, la voce è morta`).toBe(true)
+      const src = fs.readFileSync(file, 'utf8')
+      expect(lettura.test(mascheraSorgente(src).senzaCommenti), `${chiave}: il tetto non si trova più nel sorgente`).toBe(true)
+      for (const f of corpoPrimaDelToken(src, lettura)) fuori.push(`${rotta}:${f.handler} (${f.motivo}) ← ${rel(file)}:${f.riga}`)
+    }
+    expect(fuori, 'Il corpo si legge prima del tetto per IP: sposta `rateLimit` sopra la lettura del corpo.').toEqual([])
   })
 
   it('le allowlist non contengono voci morte', () => {

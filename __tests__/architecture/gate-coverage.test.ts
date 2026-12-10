@@ -498,6 +498,14 @@ const PUBBLICHE: Record<string, string> = {
 
     // ── GDPR: la cancellazione si chiede PROPRIO quando non si ha più l'app ───
     'public/cancellazione-account:POST': "richiesta di cancellazione via magic-link: la risposta è SEMPRE identica (anti-enumerazione delle email), nessun dato esce, tetto per IP. Un gate qui renderebbe l'oblio irraggiungibile a chi ha già disinstallato",
+
+    // ── Pagina delle visite (iscrizioni 2027-28, 10/12/2026) ─────────────────
+    // Chi lascia il numero arriva da un annuncio e non ha un account: è la porta d'ingresso della vendita.
+    // COSA OTTIENE UN ANONIMO CHE PASSA: niente da leggere. Può solo SCRIVERE una richiesta di visita (una scheda del
+    // CRM con origine «sito», o un evento sulla scheda che ha già quel numero), e la risposta è un 303 verso una pagina
+    // statica con sede, età e un identificativo casuale. Il rischio è il rumore (schede finte), non la lettura.
+    'public/visita:POST':
+        "modulo pubblico della pagina delle visite: chi chiede la visita non ha un account. L'anonimo può solo SCRIVERE una richiesta (scheda CRM con origine «sito» o evento sulla scheda già nota) e riceve un 303 verso una pagina statica: nessuna lettura, nessun dato in risposta. Perimetro: tetto 10 invii/10 min per IP consumato PRIMA di leggere il corpo + esca `sito_web` + zod (sede fra le tre vere o `prova`, età coerente con la sede, numero riconosciuto da `normalizzaTelefono`) + sede cercata per nome fra quelle reali e attive (nessun uuid dal client) + avviso alla segreteria a ogni invio, così una richiesta finta si vede il giorno stesso",
     'public/cancellazione-account/conferma:POST': 'conferma della cancellazione: il gate è un ticket firmato HMAC, con scadenza e a uso singolo (anti-replay). L\'email è FIRMATA nel ticket, non arriva dal client',
 
     // ── Nessun dato da proteggere ───────────────────────────────────────────
@@ -948,12 +956,17 @@ describe('coverage-lock dei gate di autenticazione', () => {
         // di configurazione che la segreteria ha già deciso di mostrare alle famiglie. Nessuna riga di bambini, famiglie
         // o pagamenti (lo verifica `__tests__/api/iscrizione-info-anno.test.ts`). Fratello di `iscrizione/anni:GET`:
         // stesso tetto per IP, stessa validazione della sede contro `sediReali`, anno rifiutato (422) se non offerto.
+        // 🔺 24 → 25 il 2026-12-10, una SALITA: `public/visita:POST` (il modulo della pagina delle visite, piano
+        // approvato dal titolare il 09/12/2026). Mi sono fermato, e la domanda è «cosa ottiene un anonimo che passa?»:
+        // niente da leggere. Può scrivere una richiesta di visita (scheda CRM «sito» o evento sulla scheda già nota) e
+        // riceve un 303 verso una pagina statica. Tetto per IP prima del corpo (lo tiene fermo `corpo-letto-dopo-il-gate`),
+        // esca, zod, sede per nome fra le reali, avviso alla segreteria a ogni invio (`__tests__/api/public-visita.test.ts`).
         expect(
             Object.keys(PUBBLICHE).length,
             'Il numero di handler senza gate è cambiato. Se è SALITO, fermati: hai appena ' +
             'tolto un pezzo di questo lock, e questo test esiste perché la cosa passi sotto ' +
             'gli occhi di qualcuno invece che in silenzio.',
-        ).toBe(24)
+        ).toBe(25)
     })
 
     it('la motivazione di `iscrizione/insegnanti/upload:POST` dichiara il tetto VERO', () => {

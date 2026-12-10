@@ -1,0 +1,133 @@
+import { randomUUID } from 'node:crypto'
+import { after } from 'next/server'
+import { normalizzaTelefono } from '@/lib/crm/contatti'
+import { sendEmailDetailed } from '@/lib/email/send'
+import { COMUNE_SEDE } from '@/lib/landing/contenuti'
+import { DESTINATARIO_AVVISO, testoAvviso, type EsitoCrm } from '@/lib/landing/avviso'
+import { consensoMeta, cookieDi, gettoneMeta, inviaLeadMeta } from '@/lib/landing/meta'
+import {
+  campiDelModulo, datiRichiesta, indirizzoGrazie, indirizzoModuloErrore, indirizzoNonRiuscito, richiestaVisitaSchema,
+  sedeDaSlug, type RichiestaVisita,
+} from '@/lib/landing/richiesta'
+import { logEvento } from '@/lib/logging/logger'
+import { clientIp, rateLimit } from '@/lib/security/rate-limit'
+import { sediReali } from '@/lib/scuole/reali'
+import { createAdminClient } from '@/lib/supabase/server-client'
+import { parseData, parseMultipart } from '@/lib/validation/http'
+import { withRoute } from '@/lib/logging/with-route'
+
+/**
+ * `POST /api/public/visita` · il modulo della pagina delle visite (`/visita`, piano del 09/12/2026).
+ *
+ * Porta anonima: chi lascia il numero non ha un account. Il perimetro è il tetto per IP (consumato PRIMA di leggere il
+ * corpo), l'esca `sito_web`, lo schema zod (sede fra quelle vere e coerente con l'età, numero riconosciuto da
+ * `normalizzaTelefono`) e la sede cercata per nome fra le sedi reali. Chi passa può solo SCRIVERE una richiesta: non
+ * legge niente, e la risposta è un indirizzo di pagina.
+ *
+ * Risponde SEMPRE con un 303 verso una pagina, mai JSON: il modulo lo posta il browser anche senza JavaScript, e una
+ * risposta che non è una pagina sarebbe un vicolo cieco sul telefono di un genitore.
+ *  · scheda nel CRM o posta partita → `/visita/grazie?sede&per&r` (r: identificativo casuale, anche per il Pixel);
+ *  · niente di registrato e posta fallita → `/visita/grazie#non-riuscito` (WhatsApp e numero);
+ *  · dati da correggere → `/visita?sede&per#modulo-errore`.
+ *
+ * Il CRM si scrive con `crm_sito_richiesta` (migrazione 20261210092500): scheda nuova con origine e `creato_via` «sito»,
+ * oppure la richiesta aggiunta alla storia della scheda che ha già quel numero. Gli agenti di vendita la leggono da
+ * `GET /api/crm/ai/contatti/nuovi`. Sul database della CI la funzione non c'è (`PGRST202`): la richiesta resta salva
+ * nella posta alla segreteria, e la famiglia vede comunque la pagina di grazie.
+ */
+const OP = 'public/visita:POST'
+const TETTO = { limit: 10, windowMs: 10 * 60_000 }
+
+const vaiA = (indirizzo: string) => new Response(null, { status: 303, headers: { location: indirizzo, 'cache-control': 'no-store' } })
+
+/** Il CRM, con l'esito già classificato e il log scritto. Non lancia. */
+async function registraNelCrm(
+  supabase: Awaited<ReturnType<typeof createAdminClient>>, d: RichiestaVisita, scuolaId: string, evento: string, ora: Date,
+): Promise<EsitoCrm> {
+  const { data, error } = await supabase.rpc('crm_sito_richiesta', {
+    p_scuola_id: scuolaId,
+    p_telefono: d.cellulare,
+    p_telefono_norm: normalizzaTelefono(d.cellulare),
+    p_genitore_nome: d.nome,
+    p_dati: datiRichiesta(d, evento, ora),
+  })
+  if (!error) return (data as { creata?: boolean } | null)?.creata ? 'nuova' : 'esistente'
+  if (error.code === 'PGRST202') {
+    // La migrazione non è applicata: in produzione è un guasto (la richiesta è solo nella posta), in CI è atteso.
+    logEvento('visita', 'error', { operazione: OP, esito: 'crm-non-installato', error_code: error.code, scuola_id: scuolaId })
+  } else if (/AMBIGUITA_CONTATTO/.test(error.message ?? '')) {
+    logEvento('visita', 'warn', { operazione: OP, esito: 'ambiguita-contatto', scuola_id: scuolaId })
+  } else {
+    logEvento('visita', 'error', { operazione: OP, esito: 'crm-non-riuscito', error_code: error.code ?? null, scuola_id: scuolaId })
+  }
+  return 'non-registrata'
+}
+
+async function avvisaSegreteria(d: RichiestaVisita, sede: string, crm: EsitoCrm, ora: Date, evento: string): Promise<boolean> {
+  const { subject, text } = testoAvviso({
+    sede, eta: d.per, nome: d.nome, cellulare: d.cellulare, crm, quando: ora, campagna: d.utm_campaign,
+  })
+  const esito = await sendEmailDetailed({ to: [DESTINATARIO_AVVISO], subject, text, chiaveIdempotenza: `visita-${evento}` })
+  if (!esito.ok) logEvento('visita', 'error', { operazione: OP, esito: 'avviso-non-partito', stato: crm })
+  return esito.ok
+}
+
+export const POST = withRoute('public/visita:POST', async (request: Request) => {
+  // Il tetto PRIMA del corpo: un anonimo non deve far leggere al server niente, oltre la soglia.
+  const tetto = await rateLimit(`visita:${clientIp(request)}`, TETTO)
+  if (!tetto.ok) {
+    logEvento('visita', 'warn', { operazione: OP, esito: 'tetto-superato' })
+    return vaiA(indirizzoNonRiuscito())
+  }
+
+  const corpo = await parseMultipart(request)
+  if ('response' in corpo) return corpo.response
+  const grezzo = campiDelModulo(corpo.data)
+
+  // L'esca: la riempie solo un programma. Gli si risponde come a tutti, senza scrivere niente.
+  if ((grezzo.sito_web ?? '').trim() !== '') {
+    logEvento('visita', 'warn', { operazione: OP, esito: 'esca' })
+    return vaiA(indirizzoGrazie('cesa', 'nido', randomUUID()))
+  }
+
+  const v = parseData(richiestaVisitaSchema, grezzo)
+  if ('response' in v) {
+    logEvento('visita', 'info', { operazione: OP, esito: 'dati-non-validi' })
+    return vaiA(indirizzoModuloErrore(grezzo.sede, grezzo.per))
+  }
+  const d = v.data
+  const evento = randomUUID()
+  const ora = new Date()
+
+  const supabase = await createAdminClient()
+  const sedi = await sediReali(supabase, OP)
+  const sede = sedi.error ? null : sedeDaSlug(sedi, d.sede)
+  let crm: EsitoCrm = 'non-registrata'
+  if (sede) crm = await registraNelCrm(supabase, d, sede.id, evento, ora)
+  else logEvento('visita', 'error', { operazione: OP, esito: 'sede-non-trovata', tipo: d.sede })
+
+  const nomeSede = sede?.nome ?? (d.sede === 'prova' ? 'Sede di prova' : `Kidville ${COMUNE_SEDE[d.sede]}`)
+  if (crm === 'non-registrata') {
+    // Il CRM non l'ha presa: la posta è l'unica copia, e si aspetta di sapere se è partita.
+    if (!(await avvisaSegreteria(d, nomeSede, crm, ora, evento))) {
+      logEvento('visita', 'error', { operazione: OP, esito: 'richiesta-persa', grado: d.per, scuola_id: sede?.id ?? null })
+      return vaiA(indirizzoNonRiuscito(d.sede, d.per))
+    }
+  } else {
+    after(() => avvisaSegreteria(d, nomeSede, crm, ora, evento))
+  }
+
+  const gettone = gettoneMeta()
+  if (gettone && consensoMeta(request)) {
+    const fbc = cookieDi(request, '_fbc') ?? (d.fbclid ? `fb.1.${ora.getTime()}.${d.fbclid}` : null)
+    after(() => inviaLeadMeta({
+      eventId: evento, telefonoNorm: normalizzaTelefono(d.cellulare) as string, sede: d.sede, eta: d.per, quando: ora,
+      url: new URL('/visita', request.url).toString(), ip: clientIp(request), userAgent: request.headers.get('user-agent'),
+      fbp: cookieDi(request, '_fbp'), fbc,
+    }, gettone))
+  }
+
+  // Il battito: la sola prova che la pagina riceve richieste (nessuna schermata si riempie a vista).
+  logEvento('visita', 'info', { operazione: OP, esito: 'richiesta-ricevuta', stato: crm, grado: d.per, scuola_id: sede?.id ?? null })
+  return vaiA(indirizzoGrazie(d.sede, d.per, evento))
+})
