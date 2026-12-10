@@ -151,6 +151,9 @@ function risposta(q: (typeof h.query)[number]): Risposta {
       // Il cestino: con `eliminato_il IS NULL` nella query una riga cestinata non torna, come in PostgREST.
       const soloVive = q.filtri.some((f) => f.m === 'is' && f.c === 'eliminato_il' && f.v === null)
       if (soloVive && h.media && h.media.eliminato_il != null) return { data: null, error: null }
+      // Le programmate: con `programmata_per IS NULL` nella query (`soloVive`) una riga non ancora uscita non torna.
+      const soloUscite = q.filtri.some((f) => f.m === 'is' && f.c === 'programmata_per' && f.v === null)
+      if (soloUscite && h.media && h.media.programmata_per != null) return { data: null, error: null }
       return { data: h.media, error: null }
     }
     default:
@@ -1013,6 +1016,19 @@ describe('il recupero di un processo morto dopo la RPC (#45)', () => {
 
     const lettura = h.query.find((q) => q.tabella === 'galleria_media_v2')
     expect(lettura?.filtri).toEqual(expect.arrayContaining([{ m: 'is', c: 'eliminato_il', v: null }]))
+  })
+
+  it('la riga di un video PROGRAMMATO si ritrova: il recupero non filtra «già uscita»', async () => {
+    // `leggiMediaPubblicato` passa da `leggiViveAncheProgrammate`. Con `leggiVive` la riga, che ha ancora
+    // `programmata_per`, non tornerebbe e il recupero la darebbe per sparita.
+    h.media = { ...MEDIA, programmata_per: '2027-01-15T07:00:00Z' }
+
+    await pubblica()
+
+    const lettura = h.query.find((q) => q.tabella === 'galleria_media_v2')
+    expect(lettura?.filtri.some((f) => f.c === 'programmata_per')).toBe(false)
+    expect(lettura?.filtri).toEqual(expect.arrayContaining([{ m: 'is', c: 'eliminato_il', v: null }]))
+    expect(logDi('recupero-media-assente')).toHaveLength(0)
   })
 
   it('un video che l’insegnante ha già messo nel CESTINO non si annuncia alle famiglie: l’insegnante lo sa, nessun contenuto da mostrare', async () => {

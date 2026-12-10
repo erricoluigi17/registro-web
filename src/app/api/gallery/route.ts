@@ -40,7 +40,7 @@ import { colonnaSedeAssente, degradoSedeLecito } from '@/lib/forms/degrado-sede'
 // CI). Riscriverle qui a mano — un `.is('eliminato_il', null)` per ogni lettura —
 // sarebbe la sesta copia di una condizione di visibilità in una rotta che ne ha
 // già perse due per strada (il filtro di sede nella POST, poi nel PATCH).
-import { ancheNelCestino, colonnaCestinoAssente, soloNelCestino, soloVive } from '@/lib/gallery/cestino';
+import { ancheNelCestino, colonnaCestinoAssente, soloNelCestino, soloVive, viveAncheProgrammate } from '@/lib/gallery/cestino';
 import { logScrittura } from '@/lib/audit/scrittura';
 import { withRoute } from '@/lib/logging/with-route';
 import { logErrore, logEvento } from '@/lib/logging/logger';
@@ -1141,20 +1141,23 @@ async function alunniTaggatiNeiMieiMediaVivi(
     // generica di ordine superiore con il vincolo ricorsivo `Q extends
     // Filtrabile<Q>`, e su un `PostgrestFilterBuilder` reale TypeScript ci
     // risponde **TS2589 «Type instantiation is excessively deep»**. Misurato, non
-    // supposto — ed è lo stesso motivo per cui `soloVive` qui sotto riceve il
+    // supposto — ed è lo stesso motivo per cui `viveAncheProgrammate` qui sotto riceve il
     // parametro di tipo `QueryTagVivi` scritto a mano: su `select('*')` l'inferenza
     // regge (`buildMedia`), su `select('tag_students').eq(…).not(…)` no.
     // ⚠️ Il tipo si dichiara con un CAST sull'argomento, non con `soloVive<…>(…)`:
     // il riconoscitore del lock legge il nome della funzione a ritroso da `(` e su
-    // `soloVive<QueryTagVivi>(` trova `>`, non `soloVive` — cioè la query risulta
+    // `viveAncheProgrammate<QueryTagVivi>(` trova `>`, non il nome — cioè la query risulta
     // NON dichiarata. Con l'inferenza dall'argomento il nome resta attaccato alla
     // parentesi e la garanzia è identica.
-    let res: EsitoTagVivi = await soloVive(
+    // `viveAncheProgrammate` e non `soloVive`: si deducono le classi di una docente dai
+    // SUOI media, non da ciò che le famiglie vedono (il comportamento è quello di sempre).
+    let res: EsitoTagVivi = await viveAncheProgrammate(
         supabase
             .from('galleria_media_v2')
             .select('tag_students')
             .eq('uploaded_by', userId)
             .not('tag_students', 'is', null) as unknown as QueryTagVivi,
+        'le classi di una docente si deducono da ciò che ha caricato lei: un contenuto ancora programmato è già suo e non deve farle perdere la classe taggata',
     );
     // DB E2E della CI non migrato: le colonne del cestino non esistono (42703).
     // Qui si degrada senza guard di sede perché questa lettura non isola niente —
@@ -1418,15 +1421,17 @@ export const DELETE = withRoute('gallery:DELETE', async (request: Request) => {
         // modo silenzioso in cui una foto verrebbe distrutta più tardi del dovuto,
         // o ripristinata da chi non l'aveva buttata.
         //
-        // La condizione la mette `soloVive`, che è la stessa funzione usata dalle
-        // letture: scritta a mano (`.is('eliminato_il', null)`) sarebbe una sesta
+        // La condizione la mette `viveAncheProgrammate` (fra le funzioni del cestino,
+        // quella che filtra solo `eliminato_il IS NULL`: una programmata si elimina
+        // come le altre): scritta a mano (`.is('eliminato_il', null)`) sarebbe una sesta
         // copia della regola, e la sesta copia è quella che un giorno si dimentica.
         const oraCestino = new Date().toISOString();
-        const cestinaRes = await soloVive(
+        const cestinaRes = await viveAncheProgrammate(
             supabase
                 .from('galleria_media_v2')
                 .update({ eliminato_il: oraCestino, eliminato_da: userId })
                 .eq('id', id),
+            'un contenuto programmato si deve poter eliminare prima della sua uscita: la condizione resta quella di sempre, cioe non ancora nel cestino',
         ).select('id');
 
         // DB E2E della CI non migrato: le colonne del cestino non ci sono

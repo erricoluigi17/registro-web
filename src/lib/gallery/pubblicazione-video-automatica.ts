@@ -70,7 +70,7 @@ import { profiloStaffRevocato, type AppRole } from '@/lib/auth/predicati-ruolo'
 import { scuoleDiUtente } from '@/lib/auth/scope'
 import { aBlocchi, ID_PER_QUERY } from '@/lib/db/blocchi'
 import { colonnaSedeAssente, degradoSedeLecito } from '@/lib/forms/degrado-sede'
-import { leggiVive } from '@/lib/gallery/cestino'
+import { leggiViveAncheProgrammate } from '@/lib/gallery/cestino'
 import { logEvento, type Valore } from '@/lib/logging/logger'
 import type { CodiceEsitoVideo } from '@/lib/media/video/contratto'
 import {
@@ -554,10 +554,11 @@ async function leggiMediaPubblicato(
   ownerId: string,
 ): Promise<Letto<MediaPubblicato | null>> {
   try {
-    // SOLO LE RIGHE VIVE (`leggiVive`, il lock del cestino lo pretende per ogni lettura di questa tabella): un video che
-    // l'insegnante ha già messo nel cestino non è visibile a nessuno, e annunciarlo alle famiglie sarebbe annunciare un
-    // contenuto che non c'è. `leggiVive` sopravvive anche al database E2E non migrato, che `eliminato_il` non ce l'ha.
-    const { data, error } = await leggiVive(
+    // SOLO LE RIGHE NON NEL CESTINO (`leggiViveAncheProgrammate`, il lock del cestino lo pretende per ogni lettura di questa
+    // tabella): un video che l'insegnante ha già messo nel cestino non è visibile a nessuno, e annunciarlo alle famiglie
+    // sarebbe annunciare un contenuto che non c'è. ANCHE LE PROGRAMMATE: il recupero di un video programmato deve ritrovare
+    // la sua riga. Sopravvive anche al database E2E non migrato, che `eliminato_il` non ce l'ha.
+    const { data, error } = await leggiViveAncheProgrammate(
       (vive) =>
         vive(
           ctx.supabase
@@ -568,6 +569,7 @@ async function leggiMediaPubblicato(
             .eq('scuola_id', scuolaId),
         ).maybeSingle(),
       ctx.operazione,
+      'il recupero di un video programmato deve ritrovare la sua riga: la riga esiste già, con la data di uscita, anche se le famiglie non la vedono ancora',
     )
     if (error) return { ok: false, codice: 'MEDIA_NON_LETTO', errore: error }
     if (!data) {

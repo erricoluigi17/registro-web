@@ -3,11 +3,11 @@ import type { CategoriaStorico } from '../catalogo'
 import { ErroreStorico } from '../db'
 import { registraAccessoVigilanza } from '@/lib/chat/vigilanza-audit'
 import { normalizzaAllegatoChat } from '@/lib/chat/allegati'
-import { soloVive } from '@/lib/gallery/cestino'
+import { soloVive, viveAncheProgrammate } from '@/lib/gallery/cestino'
 import { BUCKET_AVVISI_ALLEGATI } from '@/lib/allegati/storage'
 import { logEvento } from '@/lib/logging/logger'
 import { postVisibileAiFigli, type PostTarget, type FiglioTarget } from '@/lib/news/target'
-import { aggiungiAllegato, allegato, ammessa, dataCompetenza, filtroPeriodoCompetenza, giorno, lista, nelPeriodo, nome, perIds, periodo, periodoCompetenza, sezione, testo, tutte, type Riga } from './servizi-comuni'
+import { aggiungiAllegato, allegato, ammessa, dataCompetenza, filtroPeriodoCompetenza, giorno, lista, nelPeriodo, nome, perIds, periodo, periodoCompetenza, sezione, testo, tutte, type Query, type Riga } from './servizi-comuni'
 
 function fileAvviso(valore: unknown): string | null {
   const v = testo(valore).trim()
@@ -114,7 +114,20 @@ export async function raccogliComunicazioni(ctx: ContestoStorico, categoria: Cat
   }
   if (categoria === 'comunicazioni_galleria') {
     const s = sezione(categoria, [['alunno', 'Alunno'], ['data', 'Data evento'], ['registrata', 'Caricamento reale'], ['riferimento', 'Riferimento media'], ['didascalia', 'Didascalia'], ['tipo', 'Tipo'], ['originale', 'Originale']])
-    const media = ctx.alunni.length ? await tutte(ctx, 'galleria_media_v2', 'id,scuola_id,tag_students,caption,file_url,file_type,created_at,giorno_competenza,eliminato_il,file_rimosso_il', q => periodoCompetenza(soloVive(q.eq('scuola_id', ctx.richiesta.scuolaId).is('file_rimosso_il', null).overlaps('tag_students', ctx.alunni.map(a => a.id))), ctx, 'created_at')) : []
+    // «Viva» vuol dire non nel cestino E già uscita: un contenuto programmato non è stato comunicato a nessuno, quindi non entra
+    // nell'esportazione. Su un database senza `programmata_per` (il DB E2E della CI) `tutte` lancia `STORICI_NON_DISPONIBILI`
+    // (la colonna mancante non si distingue da lì): si ripete la lettura col solo filtro del cestino, perché senza la colonna non
+    // può esistere niente di programmato. Ogni altro errore resta quello di sempre.
+    const leggiMedia = (filtroVive: (q: Query) => Query) => tutte(ctx, 'galleria_media_v2', 'id,scuola_id,tag_students,caption,file_url,file_type,created_at,giorno_competenza,eliminato_il,file_rimosso_il', q => periodoCompetenza(filtroVive(q.eq('scuola_id', ctx.richiesta.scuolaId).is('file_rimosso_il', null).overlaps('tag_students', ctx.alunni.map(a => a.id))), ctx, 'created_at'))
+    let media: Riga[] = []
+    if (ctx.alunni.length) {
+      try { media = await leggiMedia(q => soloVive(q)) }
+      catch (errore) {
+        if (!(errore instanceof ErroreStorico) || errore.codice !== 'STORICI_NON_DISPONIBILI') throw errore
+        logEvento('galleria', 'warn', { operazione: 'storici:comunicazioni_galleria', esito: 'degrado-programmate-colonna-assente' })
+        media = await leggiMedia(q => viveAncheProgrammate(q, 'ripiego su un database senza la colonna programmata_per: senza la colonna non puo esistere niente di programmato'))
+      }
+    }
     for (const r of media) for (const id of lista(r.tag_students).filter(id => ammessa(ctx, id, dataCompetenza(r, 'created_at')))) {
       const video = r.file_type === 'video', formato = video ? formatoVideo(r.file_url) : null
       const riferimento = `${video ? 'Video' : 'Media'} galleria ${testo(r.id)}`

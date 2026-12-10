@@ -201,6 +201,36 @@ describe('adattatori dei servizi storici', () => {
     expect(s?.allegati[0]).toMatchObject({ bucket: 'gallery', percorso: 'uploads/foto.jpg', alunnoId: A })
   })
 
+  it('galleria: un contenuto PROGRAMMATO (non ancora uscito) non è stato comunicato a nessuno e resta fuori', async () => {
+    const base = { scuola_id: SCUOLA, created_at: '2026-01-12T10:00:00Z', tag_students: [A], caption: 'Disegno fittizio', file_type: 'foto', file_url: 'uploads/foto.jpg', eliminato_il: null, file_rimosso_il: null }
+    const { ctx } = contesto({ galleria_media_v2: [{ ...base, id: 'uscito' }, { ...base, id: 'programmato', programmata_per: '2027-01-15T07:00:00Z' }] })
+    const s = await raccogliServizio(ctx, 'comunicazioni_galleria')
+    expect(s?.righe).toHaveLength(1)
+    expect(s?.righe[0]).toMatchObject({ riferimento: 'Media galleria uscito' })
+  })
+
+  it('galleria: su un database SENZA la colonna `programmata_per` ripete la lettura col solo filtro del cestino', async () => {
+    const base = { scuola_id: SCUOLA, created_at: '2026-01-12T10:00:00Z', tag_students: [A], caption: 'Disegno fittizio', file_type: 'foto', file_url: 'uploads/foto.jpg', eliminato_il: null, file_rimosso_il: null }
+    const guasti: Record<string, { code: string; message: string }> = { galleria_media_v2: { code: '42703', message: 'column galleria_media_v2.programmata_per does not exist' } }
+    const { ctx, letture } = contesto({ galleria_media_v2: [{ ...base, id: 'ok' }] }, { guasti })
+    // La colonna manca solo alla PRIMA lettura: dalla seconda (senza il filtro nuovo) il database risponde.
+    const originale = ctx.db.from.bind(ctx.db)
+    let chiamate = 0
+    ;(ctx.db as { from: unknown }).from = (tabella: string) => {
+      if (tabella === 'galleria_media_v2' && ++chiamate === 2) delete guasti.galleria_media_v2
+      return originale(tabella)
+    }
+    const s = await raccogliServizio(ctx, 'comunicazioni_galleria')
+    expect(s?.righe).toHaveLength(1)
+    expect(letture.filter(l => l.tabella === 'galleria_media_v2')).toHaveLength(2)
+  })
+
+  it('galleria: un errore che NON è «colonna assente» resta quello di sempre, senza ripiego', async () => {
+    const { ctx, letture } = contesto({}, { guasti: { galleria_media_v2: { code: '42501', message: 'Permesso negato' } } })
+    await expect(raccogliServizio(ctx, 'comunicazioni_galleria')).rejects.toMatchObject({ codice: 'LETTURA_FALLITA' })
+    expect(letture.filter(l => l.tabella === 'galleria_media_v2')).toHaveLength(1)
+  })
+
   it.each([
     ['uploads/filmato.mp4', 'video/mp4', 'mp4'],
     ['uploads/filmato.webm', 'video/webm', 'webm'],

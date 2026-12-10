@@ -103,10 +103,10 @@ describe('cestino galleria — i 30 giorni e la soglia', () => {
 })
 
 describe('cestino galleria — i tre versi', () => {
-    it('soloVive filtra `eliminato_il IS NULL`, e nient’altro', () => {
+    it('soloVive filtra `eliminato_il IS NULL` e `programmata_per IS NULL`, e nient’altro', () => {
         const q = vuoto()
         expect(soloVive(q)).toBe(q) // la catena si conserva: `is` ritorna `this`
-        expect(q.filtri).toEqual([['is', 'eliminato_il', null]])
+        expect(q.filtri).toEqual([['is', 'eliminato_il', null], ['is', 'programmata_per', null]])
     })
 
     it('soloNelCestino pretende DUE condizioni: nel cestino, e ancora ripristinabile', () => {
@@ -188,7 +188,11 @@ describe('cestino galleria — leggiVive: il filtro, e il degrado che non è un 
 
         expect(esito.data).toEqual([{ id: 'a' }])
         expect(costruiti).toHaveLength(1)
-        expect(costruiti[0].filtri).toEqual([['select', 'id'], ['is', 'eliminato_il', null]])
+        expect(costruiti[0].filtri).toEqual([
+            ['select', 'id'],
+            ['is', 'eliminato_il', null],
+            ['is', 'programmata_per', null],
+        ])
         // Nessun log nel caso felice: una riga per ogni lettura di galleria
         // accecherebbe il canale, e 100 righe di log sono 10 richieste viste.
         expect(logEvento).not.toHaveBeenCalled()
@@ -207,6 +211,7 @@ describe('cestino galleria — leggiVive: il filtro, e il degrado che non è un 
         expect(costruiti[0].filtri).toEqual([
             ['eq', 'id', 'a'],
             ['is', 'eliminato_il', null],
+            ['is', 'programmata_per', null],
             ['maybeSingle'],
         ])
     })
@@ -233,7 +238,10 @@ describe('cestino galleria — leggiVive: il filtro, e il degrado che non è un 
         expect(costruiti).toHaveLength(2)
         expect(costruiti[0]).not.toBe(costruiti[1])
         expect(costruiti[0].filtri).toContainEqual(['is', 'eliminato_il', null])
-        expect(costruiti[1].filtri).toEqual([['select', 'id']])
+        // Il primo ritentativo toglie SOLO il filtro nuovo (le programmate): non si sa
+        // quale colonna manchi, e senza `programmata_per` non può esistere niente di
+        // programmato. Il dettaglio dei tre scalini è in `gallery-cestino-programmate`.
+        expect(costruiti[1].filtri).toEqual([['select', 'id'], ['is', 'eliminato_il', null]])
 
         expect(logEvento).toHaveBeenCalledTimes(1)
         const [evento, livello, campi] = logEvento.mock.calls[0]
@@ -244,7 +252,7 @@ describe('cestino galleria — leggiVive: il filtro, e il degrado che non è un 
         expect(livello).toBe('warn')
         expect(campi).toMatchObject({
             operazione: 'prova:GET',
-            esito: 'degrado-cestino-colonna-assente',
+            esito: 'degrado-programmate-colonna-assente',
             error_code: '42703',
         })
     })
@@ -275,7 +283,7 @@ describe('cestino galleria — leggiVive: il filtro, e il degrado che non è un 
         expect(logEvento).not.toHaveBeenCalled()
     })
 
-    it('non ritenta due volte: se anche la seconda lettura fallisce, l’errore torna intatto', async () => {
+    it('non scende oltre un errore che non è «colonna assente»: l’errore torna intatto', async () => {
         let giri = 0
         const esito = await leggiVive((vive) => {
             giri++
@@ -286,8 +294,8 @@ describe('cestino galleria — leggiVive: il filtro, e il degrado che non è un 
             return vive(q.select('id'))
         }, 'prova:GET')
 
-        // Due tentativi, non tre: un ciclo che non termina è peggio di un 500,
-        // perché quello almeno si vede.
+        // Due tentativi, non tre: il terzo scalino (senza filtri) scatta solo su un
+        // secondo «colonna assente», mai su un permesso negato.
         expect(giri).toBe(2)
         // E non si inghiotte niente: PostgREST non lancia, e chi chiama resta
         // quello che decide se fermarsi.
