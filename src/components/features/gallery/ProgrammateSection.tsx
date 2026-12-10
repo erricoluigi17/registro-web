@@ -93,6 +93,12 @@ export function ProgrammateSection({ query, ricarica, onCambiate }: ProgrammateS
   const titoloRef = useRef<HTMLHeadingElement>(null)
   // L'ultima lettura vince: una risposta lenta di una richiesta superata non deve sovrascrivere quella nuova.
   const richiestaRef = useRef(0)
+  // Il perimetro (la classe) in cui siamo: sale a ogni cambio di `query`. Un'azione ricorda quello in cui è partita, e se alla
+  // fine è cambiato NON tocca più lo stato della sezione (che adesso parla di un'altra classe).
+  const perimetroRef = useRef(0)
+  useEffect(() => {
+    perimetroRef.current += 1
+  }, [query])
   const fuocoDaRidareRef = useRef(false)
 
   const [righe, setRighe] = useState<RigaProgrammata[]>([])
@@ -190,7 +196,9 @@ export function ProgrammateSection({ query, ricarica, onCambiate }: ProgrammateS
   }
 
   /** Chiude l'azione, rilegge, e ridà il fuoco se il comando di partenza è sparito. */
-  async function concludi(avvisiFinali: string[], erroreFinale: Errore | null): Promise<void> {
+  async function concludi(perimetro: number, avvisiFinali: string[], erroreFinale: Errore | null): Promise<void> {
+    // Perimetro cambiato mentre l'azione era in volo: lo stato è della classe nuova, non si tocca (né rilettura, né fuoco).
+    if (perimetro !== perimetroRef.current) return
     setAvvisi(avvisiFinali)
     setErrore(erroreFinale)
     fuocoDaRidareRef.current = true
@@ -201,13 +209,14 @@ export function ProgrammateSection({ query, ricarica, onCambiate }: ProgrammateS
 
   async function mandaPatch(a: Azione, istante?: string): Promise<void> {
     if (!userId) return
+    const perimetro = perimetroRef.current
     setOccupato(a.chiave)
     setAvvisi([])
     setErrore(null)
     const esiti: { id: string; esito: EsitoId }[] = []
     let erroreTesto: string | null = null
     // Il server accetta 100 id per volta.
-    for (let i = 0; i < a.ids.length && erroreTesto === null; i += PAGINA) {
+    for (let i = 0; i < a.ids.length && erroreTesto === null && perimetro === perimetroRef.current; i += PAGINA) {
       try {
         const res = await fetch('/api/gallery/programmate', {
           method: 'PATCH',
@@ -235,19 +244,22 @@ export function ProgrammateSection({ query, ricarica, onCambiate }: ProgrammateS
     if (riuscite > 0) avv.push(t(a.tipo === 'orario' ? 'galleriaProgrammateEsitoOrario' : 'galleriaProgrammateEsitoPubblicati', { count: riuscite }))
     if (esiti.some((e) => e.esito === 'ferma-liberatoria')) avv.push(t('galleriaProgrammateMancaLiberatoria'))
     if (esiti.some((e) => e.esito === 'non-autorizzata')) avv.push(t('galleriaProgrammateNonTuoi'))
-    await concludi(avv, erroreTesto === null ? null : { testo: erroreTesto })
+    await concludi(perimetro, avv, erroreTesto === null ? null : { testo: erroreTesto })
     // Anche dopo un errore: un guasto a metà elenco può avere già pubblicato qualcosa, e la griglia deve saperlo.
     onCambiate?.()
   }
 
   async function elimina(a: Azione): Promise<void> {
     if (!userId) return
+    const perimetro = perimetroRef.current
     setOccupato(a.chiave)
     setAvvisi([])
     setErrore(null)
     let fatti = 0
     let motivo: string | null = null
     for (const id of a.ids) {
+      // Cambiata la classe a metà: si smette di eliminare i contenuti di una classe che nessuno sta più guardando.
+      if (perimetro !== perimetroRef.current) break
       try {
         const res = await fetch(`/api/gallery?id=${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'x-user-id': userId } })
         // 404: il contenuto non c'è già più, cioè l'esito voluto.
@@ -265,7 +277,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate }: ProgrammateS
     }
     const avv = fatti > 0 && motivo === null ? [t('galleriaProgrammateEsitoEliminati', { count: fatti })] : []
     const err: Errore | null = motivo === null ? null : { testo: `${t('galleriaProgrammateEliminatiParziale', { fatti, totale: a.ids.length })} ${motivo}` }
-    await concludi(avv, err)
+    await concludi(perimetro, avv, err)
     if (fatti > 0) onCambiate?.()
   }
 

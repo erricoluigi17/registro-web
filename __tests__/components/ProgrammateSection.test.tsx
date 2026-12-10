@@ -220,6 +220,89 @@ describe('cambio di perimetro', () => {
   })
 })
 
+describe('un\u2019azione in volo mentre cambia la classe', () => {
+  const riga2A = () => [riga(VEN_16), riga(VEN_16)]
+  const righeB = () => [riga(DOMANI_16), riga(DOMANI_16), riga(DOMANI_16)]
+  type Sospesa = { url: string; init?: RequestInit; rispondi: (r: Response) => void }
+
+  /** GET per classe; PATCH e DELETE restano in sospeso finché il test non risponde. */
+  function serverPerClasse(perClasse: Record<string, Riga[]>) {
+    const sospese: Sospesa[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      chiamate.push({ url, init })
+      if (init?.method === 'PATCH' || init?.method === 'DELETE') {
+        return new Promise<Response>((rispondi) => sospese.push({ url, init, rispondi }))
+      }
+      const q = new URL(url, 'http://x').searchParams
+      return Promise.resolve(risposta(200, { media: perClasse[q.get('classe') as string] ?? [], total: (perClasse[q.get('classe') as string] ?? []).length, limit: 100, offset: 0 }))
+    }))
+    return sospese
+  }
+  const pronte = async (nome: string) => screen.findByRole('heading', { level: 2, name: nome })
+
+  it('la PATCH di A risponde dopo che B è a schermo: restano solo i gruppi di B, nessun avviso di A, nessuna lettura in più', async () => {
+    const sospese = serverPerClasse({ '2A': riga2A(), '3B': righeB() })
+    const { rerender } = render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    await pronte('Programmate (2)')
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pubblica subito' }))
+    await waitFor(() => expect(sospese).toHaveLength(1))
+
+    rerender(<ProgrammateSection query="classe=3B" ricarica={0} />)
+    await pronte('Programmate (3)')
+    const lettureA = () => gets().filter((c) => c.url.includes('classe=2A')).length
+    const prima = lettureA()
+    await act(async () => { sospese[0].rispondi(risposta(200, { esiti: [{ id: 'x', esito: 'pubblicata' }] })) })
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.getByRole('heading', { level: 2, name: 'Programmate (3)' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(lettureA()).toBe(prima)
+    expect(screen.getByRole('button', { name: /Cambia orario di domani/ })).not.toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('«Elimina» di tre id in A, la classe passa a B dopo il primo DELETE: il secondo e il terzo non partono', async () => {
+    const sospese = serverPerClasse({ '2A': [riga(VEN_16), riga(VEN_16), riga(VEN_16)], '3B': righeB() })
+    const { rerender } = render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    await pronte('Programmate (3)')
+    fireEvent.click(screen.getByRole('button', { name: /Elimina i contenuti di/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Elimina' }))
+    await waitFor(() => expect(sospese).toHaveLength(1))
+
+    rerender(<ProgrammateSection query="classe=3B" ricarica={0} />)
+    await pronte('Programmate (3)')
+    await act(async () => { sospese[0].rispondi(risposta(200, { success: true })) })
+    await new Promise((r) => setTimeout(r, 30))
+    expect(deletes()).toHaveLength(1)
+    expect(sospese).toHaveLength(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('')
+    expect(screen.getByRole('heading', { level: 2, name: 'Programmate (3)' })).toBeInTheDocument()
+  })
+
+  it('un\u2019azione avviata in B non viene sbloccata dalla fine di quella di A', async () => {
+    const sospese = serverPerClasse({ '2A': riga2A(), '3B': righeB() })
+    const { rerender } = render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    await pronte('Programmate (2)')
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pubblica subito' }))
+    await waitFor(() => expect(sospese).toHaveLength(1))
+
+    rerender(<ProgrammateSection query="classe=3B" ricarica={0} />)
+    await pronte('Programmate (3)')
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pubblica subito' }))
+    await waitFor(() => expect(sospese).toHaveLength(2))
+
+    await act(async () => { sospese[0].rispondi(risposta(200, { esiti: [] })) })
+    await new Promise((r) => setTimeout(r, 30))
+    // L'azione di B è ancora in volo: il suo comando resta occupato.
+    // (il dialogo di B è ancora aperto: la sezione sta sotto, inerte, e si cerca anche fra i nascosti.)
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Pubblica subito i contenuti/, hidden: true })).toHaveAttribute('aria-disabled', 'true')
+  })
+})
+
 describe('gruppi', () => {
   it('titolo col totale; un gruppo per minuto in ordine di orario; foto e video con i plurali', async () => {
     await monta(bozzetto())
