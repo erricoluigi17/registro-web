@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { leggiRigheCronEsiti, valutaCronEsiti } from '@/lib/health/cron-esiti'
+import { funzione, normalizzato, permessi as permessiDi } from './sql-da-migrazioni'
 
 /**
  * LE DUE RPC DELLA SALUTE (sessione 7 della seconda serie) PROVATE SU UN POSTGRES VERO.
@@ -660,5 +661,155 @@ describe('dopo la sessione 8: storici-stampe chiama il server solo con la coda p
         await vuoto.exec(DOPO_LA_8)
         expect(await codiceErrore(vuoto, 'SELECT * FROM public.salute_cron_esiti()')).toBe('P0001')
         await vuoto.close()
+    })
+})
+
+describe('dopo il giro della galleria programmata: galleria-programmate è il secondo job «a coda vuota»', () => {
+    // 20261210194105_galleria_programmata_cron.sql riscrive salute_cron_esiti() con l'elenco
+    // `ARRAY['storici-stampe','galleria-programmate']`: anche `galleria_programmate_tick` chiama il server
+    // solo con lavoro, quindi a galleria ferma l'ultima chiamata chiusa invecchia mentre il giro SQL riesce
+    // ogni minuto. Qui la migrazione della 7, poi la 8, poi questa, due volte; gli istanti sono relativi
+    // a now() come nel blocco della sessione 8.
+    const DELLA_8 = migrazione('_storici_tick_solo_con_lavoro.sql')
+    const DELLA_GALLERIA = migrazione('_galleria_programmata_cron.sql')
+
+    interface Riga {
+        job: string
+        stato: 'succeeded' | 'failed'
+        chiamataMinutiFa?: number
+        esito: 'ok' | 'errore-http' | 'errore-rete' | 'timeout' | 'esito-ignoto'
+        apertaMinutiFa?: number
+    }
+
+    async function banco(righe: Riga[]): Promise<PGlite> {
+        const b = await nuovoDb()
+        await b.exec(DELLA_8)
+        // La migrazione della galleria chiama anche il blocco del job e la funzione del giro: sul banco
+        // non c'è pg_cron (lo schema `cron` qui ha solo la tabella), quindi il blocco `DO` si ferma da sé.
+        await b.exec(DELLA_GALLERIA)
+        await b.exec(DELLA_GALLERIA) // idempotenza
+        await b.exec(`INSERT INTO cron.job (schedule, command, jobname, active)
+                      VALUES ('4,14,24,34,44,54 * * * *', 'select 1', 'cron-esiti', true)`)
+        await b.exec(`INSERT INTO public.cron_ultimo_esito
+                        (job, http, ultima_esecuzione_il, ultima_esecuzione_stato, ultimo_ok_il)
+                      VALUES ('cron-esiti', false, now() - interval '6 minutes', 'succeeded', now() - interval '6 minutes')`)
+        for (const r of righe) {
+            const chiamata = r.chiamataMinutiFa ?? 120
+            await b.query(`INSERT INTO cron.job (schedule, command, jobname, active) VALUES ('* * * * *', 'select 1', $1, true)`, [r.job])
+            await b.query(
+                `INSERT INTO public.cron_ultimo_esito
+                   (job, http, ultima_chiamata_il, ultima_chiamata_esito, ultima_esecuzione_il, ultima_esecuzione_stato, ultimo_ok_il)
+                 VALUES ($1, true, now() - make_interval(mins => $2::int), $3, now() - interval '1 minute', $4,
+                         now() - make_interval(mins => CASE WHEN $3 = 'ok' THEN $2::int ELSE 180 END))`,
+                [r.job, chiamata, r.esito, r.stato],
+            )
+            if (r.apertaMinutiFa !== undefined) {
+                await b.query(
+                    `INSERT INTO public.cron_chiamate (job, richiesta_id, percorso, timeout_ms, inviata_il)
+                     VALUES ($1, 7, '/api/x', 60000, now() - make_interval(mins => $2::int))`,
+                    [r.job, r.apertaMinutiFa],
+                )
+            }
+        }
+        return b
+    }
+
+    async function vivoMinutiFa(b: PGlite): Promise<Record<string, number | null>> {
+        const { rows } = await b.query<{ job: string; minuti: number | null }>(`
+          SELECT job, round(extract(epoch FROM now() - vivo_il) / 60)::int AS minuti
+            FROM public.salute_cron_esiti() WHERE job <> 'cron-esiti'`)
+        return Object.fromEntries(rows.map((r) => [r.job, r.minuti]))
+    }
+
+    it('(a) galleria ferma da 2 ore, ultima chiamata ok 2 ore fa, giro SQL riuscito 1 minuto fa: vivo, e la salute dice ok', async () => {
+        const b = await banco([{ job: 'galleria-programmate', stato: 'succeeded', esito: 'ok' }])
+        expect(await vivoMinutiFa(b)).toEqual({ 'galleria-programmate': 1 })
+        expect(await decisione(b, Date.now())).toEqual({ esito: 'ok', dettaglio: '2 job attivi' })
+        await b.close()
+    })
+
+    it('(b) controllo negativo: un job HTTP fuori dall’elenco, nella stessa situazione, resta senza esito buono; storici-stampe resta nell’elenco', async () => {
+        const b = await banco([
+            { job: 'galleria-programmate', stato: 'succeeded', esito: 'ok' },
+            { job: 'storici-stampe', stato: 'succeeded', esito: 'ok' },
+            { job: 'altro-http', stato: 'succeeded', esito: 'ok' },
+        ])
+        expect(await vivoMinutiFa(b)).toEqual({ 'altro-http': 120, 'galleria-programmate': 1, 'storici-stampe': 1 })
+        expect(await decisione(b, Date.now())).toEqual({
+            esito: 'degradato',
+            dettaglio: '4 job attivi; senza un esito buono entro la finestra: altro-http',
+        })
+        await b.close()
+    })
+
+    it('(c) un giro SQL FALLITO di galleria-programmate non lo rende vivo', async () => {
+        const b = await banco([{ job: 'galleria-programmate', stato: 'failed', esito: 'ok' }])
+        expect(await vivoMinutiFa(b)).toEqual({ 'galleria-programmate': 120 })
+        expect(await decisione(b, Date.now())).toEqual({
+            esito: 'degradato',
+            dettaglio: '2 job attivi; senza un esito buono entro la finestra: galleria-programmate',
+        })
+        await b.close()
+    })
+
+    it('(d) una chiamata aperta da più di 30 minuti (pg_net fermo) non lo rende vivo; una aperta da 10 sì', async () => {
+        const ferma = await banco([{ job: 'galleria-programmate', stato: 'succeeded', esito: 'ok', apertaMinutiFa: 45 }])
+        expect(await vivoMinutiFa(ferma)).toEqual({ 'galleria-programmate': 120 })
+        expect((await decisione(ferma, Date.now())).esito).toBe('degradato')
+        await ferma.close()
+
+        const inVolo = await banco([{ job: 'galleria-programmate', stato: 'succeeded', esito: 'ok', apertaMinutiFa: 10 }])
+        expect(await vivoMinutiFa(inVolo)).toEqual({ 'galleria-programmate': 1 })
+        expect((await decisione(inVolo, Date.now())).esito).toBe('ok')
+        await inVolo.close()
+    })
+
+    it('(e) c’è lavoro e il server respinge ogni chiamata: il giro SQL che accoda e basta non copre il rifiuto; il timeout sì', async () => {
+        const b = await banco([{ job: 'galleria-programmate', stato: 'succeeded', esito: 'errore-http', chiamataMinutiFa: 5 }])
+        expect(await vivoMinutiFa(b)).toEqual({ 'galleria-programmate': 180 })
+        expect(await decisione(b, Date.now())).toEqual({
+            esito: 'degradato',
+            dettaglio: '2 job attivi; senza un esito buono entro la finestra: galleria-programmate',
+        })
+        await b.close()
+
+        for (const esito of ['errore-rete', 'esito-ignoto'] as const) {
+            const c = await banco([{ job: 'galleria-programmate', stato: 'succeeded', esito }])
+            expect(await vivoMinutiFa(c), esito).toEqual({ 'galleria-programmate': 180 })
+            await c.close()
+        }
+        const t = await banco([{ job: 'galleria-programmate', stato: 'succeeded', esito: 'timeout' }])
+        expect(await vivoMinutiFa(t)).toEqual({ 'galleria-programmate': 1 })
+        await t.close()
+    })
+
+    it('la copia è fedele: annullata la sola sostituzione dell’elenco, la funzione è identica a quella della sessione 8, permessi compresi', () => {
+        const vecchia = funzione(DELLA_8, 'salute_cron_esiti')
+        const nuova = funzione(DELLA_GALLERIA, 'salute_cron_esiti')
+        expect(nuova).toContain("ARRAY['storici-stampe','galleria-programmate']::text[]")
+        // Le righe sono confrontate senza commenti né righe vuote (i commenti spiegano l'elenco, ed è ciò che cambia).
+        const tornata = normalizzato(nuova).replace("ARRAY['storici-stampe','galleria-programmate']::text[]", "ARRAY['storici-stampe']::text[]")
+        expect(tornata).toBe(normalizzato(vecchia))
+        const vecchi = permessiDi(DELLA_8, 'salute_cron_esiti')
+        expect(vecchi).toContain('service_role')
+        expect(permessiDi(DELLA_GALLERIA, 'salute_cron_esiti')).toBe(vecchi)
+    })
+
+    it('la migrazione tiene firma, SECURITY DEFINER, STABLE, search_path vuoto e permessi', async () => {
+        const b = await banco([])
+        const { rows } = await b.query<{ n: number; prosecdef: boolean; provolatile: string; proconfig: string[] | null }>(`
+          SELECT count(*) OVER () AS n, prosecdef, provolatile, proconfig FROM pg_proc WHERE proname = 'salute_cron_esiti'`)
+        expect(rows).toHaveLength(1)
+        expect([Number(rows[0].n), rows[0].prosecdef, rows[0].provolatile]).toEqual([1, true, 's'])
+        expect(rows[0].proconfig?.[0]).toMatch(/^search_path=(""|)$/)
+        const permessi = await b.query(`
+          SELECT r AS ruolo, has_function_privilege(r, 'public.salute_cron_esiti()', 'EXECUTE') AS esegue
+            FROM unnest(ARRAY['anon', 'authenticated', 'service_role']) AS r ORDER BY r`)
+        expect(permessi.rows).toEqual([
+            { ruolo: 'anon', esegue: false },
+            { ruolo: 'authenticated', esegue: false },
+            { ruolo: 'service_role', esegue: true },
+        ])
+        await b.close()
     })
 })
