@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
-import { funzione, funzioneConPermessi, migrazione, senzaCommentiSql } from '../lib/sql-da-migrazioni'
+import { funzione, funzioneConPermessi, migrazione, senzaCommentiSql, sezione as sezioneDi } from '../lib/sql-da-migrazioni'
 
 /**
  * GALLERIA · PUBBLICAZIONE PROGRAMMATA · Task 1 (database).
@@ -38,15 +38,8 @@ const COLONNE_NUOVE = ['programmata_per', 'pubblicata_il', 'annuncio_il', 'tratt
 let db: PGlite
 let testo: string
 
-/** La SEZIONE n del file: dalla sua riga `-- ═══ SEZIONE n ·` fino alla riga della sezione dopo. */
-function sezione(n: number): string {
-  const righe = testo.split('\n')
-  const inizio = righe.findIndex((r) => r.startsWith(`-- ═══ SEZIONE ${n} ·`))
-  if (inizio < 0) throw new Error(`SEZIONE ${n} non trovata nella migrazione`)
-  let fine = righe.findIndex((r, i) => i > inizio && /^-- ═══ SEZIONE \d+ ·/.test(r))
-  if (fine < 0) fine = righe.length
-  return righe.slice(inizio, fine).join('\n')
-}
+/** La SEZIONE n del file della migrazione. */
+const sezione = (n: number) => sezioneDi(testo, n)
 
 const RUOLI = `
   CREATE ROLE anon NOLOGIN;
