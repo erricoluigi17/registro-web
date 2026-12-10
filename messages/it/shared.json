@@ -889,5 +889,15 @@
   "erroreRigaNonValida": "Questa operazione non è ammessa per questo bambino così com’è ora. Ricarica la pagina e guarda la sua riga.",
   "erroreDocenteNonValido": "Questa persona non può avere la classe: scegli un docente di questa sede.",
   "erroreAlunnoSenzaIscrizione": "Questo bambino non ha un’iscrizione nell’anno in corso, quindi non si può riportare fra gli iscritti da qui. Se è uscito col passaggio d’anno, usa «Conferma tardiva» nella pagina «Passaggio d’anno». Se invece il passaggio è stato annullato e riconfermato e la «Conferma tardiva» non trova la sua riga, serve una nuova iscrizione.",
-  "erroreSezioneInChiusura": "Questa classe è nell’anno che si sta chiudendo: solo la Direzione e la segreteria possono correggerla."
+  "erroreSezioneInChiusura": "Questa classe è nell’anno che si sta chiudendo: solo la Direzione e la segreteria possono correggerla.",
+  "galleriaQuandoTitolo": "Quando pubblicare",
+  "galleriaQuandoSubito": "Subito",
+  "galleriaQuandoProgramma": "Programma",
+  "galleriaQuandoGiorno": "Giorno",
+  "galleriaQuandoOra": "Ora",
+  "galleriaQuandoEscono": "{giorno, select, oggi {Escono oggi alle {ora}.} domani {Escono domani alle {ora}.} other {Escono {data} alle {ora}.}} Fino ad allora le famiglie non li vedono.",
+  "galleriaQuandoNelPassato": "Scegli un orario futuro.",
+  "galleriaQuandoTroppoLontano": "Puoi programmare al massimo {giorni, plural, one {# giorno} other {# giorni}} avanti.",
+  "galleriaQuandoIncompleto": "Scegli giorno e ora.",
+  "galleriaQuandoDisabilitata": "Con una data di competenza passata i contenuti escono subito."
 }

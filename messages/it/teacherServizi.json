@@ -333,5 +333,10 @@
   "anagraficaRiprova": "Riprova",
   "anagraficaErroreSessione": "La sessione è scaduta: accedi di nuovo.",
   "anagraficaAccedi": "Accedi",
-  "galleryAnnoPassatoAiuto": "Le foto si possono solo consultare: non si caricano né si modificano."
+  "galleryAnnoPassatoAiuto": "Le foto si possono solo consultare: non si caricano né si modificano.",
+  "galleryProgramma": "Programma {count, plural, one {# contenuto} other {# contenuti}}",
+  "galleryProgrammatiEsito": "{giorno, select, oggi {Programmati: escono oggi alle {ora}.} domani {Programmati: escono domani alle {ora}.} other {Programmati: escono {data} alle {ora}.}}",
+  "galleryProgrammatiInCoda": "{inCoda, plural, one {# foto è ancora in coda} other {# foto sono ancora in coda}}: verranno programmate appena torni online.",
+  "galleryNonProgrammateTitolo": "Programmazione non riuscita",
+  "galleryNonProgrammate": "Il sistema non ha potuto programmare: i contenuti sono stati pubblicati subito."
 }

@@ -1,16 +1,18 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Upload, Tag, WifiOff, X } from 'lucide-react';
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
 import { Btn } from '@/components/ui/Btn';
+import { Modal } from '@/components/ui/Modal';
 import { MediaGrid, MediaItem } from '@/components/features/gallery/MediaGrid';
 import { erroreElimina, statoDaRigetto } from '@/components/features/gallery/DialogoEliminaMedia';
 import { MediaUploader } from '@/components/features/gallery/MediaUploader';
 import { AnteprimaMedia } from '@/components/features/gallery/AnteprimaMedia';
 import { StudentTagger } from '@/components/features/gallery/StudentTagger';
+import { QuandoPubblicare, orarioValido } from '@/components/features/gallery/QuandoPubblicare';
 import { VideoInLavorazione } from '@/components/features/gallery/VideoInLavorazione';
 import { CodaFoto } from '@/components/features/gallery/CodaFoto';
 import { useVideoGalleria, type EsitoAvvio } from '@/components/features/gallery/use-video-galleria';
@@ -26,6 +28,8 @@ import { scartaPreparatiNativi } from '@/lib/gallery/selettore-nativo';
 import { durataVideoDalFile, sedeDelCaricamento, sediDalCookie } from '@/lib/gallery/video-galleria-flusso';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
 import { CompetenzaServizio } from '@/components/features/CompetenzaServizio';
+import { cifreRomaDaIstante, orarioProposto } from '@/lib/gallery/orario-programmato';
+import { quandoRelativo } from '@/lib/i18n/quando-relativo';
 import { oggiRoma } from '@/lib/storici/retroattivita';
 import { fetchEducatorSections, nomeConAnno, sezioniDallaRisposta, type SezioneDocente } from '@/lib/sezioni/educator-sections-cache';
 import { useSessionIdentity } from '@/lib/auth/use-session-identity';
@@ -80,6 +84,7 @@ function TeacherGalleryContent() {
     // per un gesto solo.
     const tShared = useTranslations('shared');
     const tPresenze = useTranslations('teacherPresenze');
+    const locale = useLocale();
     const { userId: teacherId } = useSessionIdentity();
     const formato = useFormatoGuscio();
 
@@ -152,6 +157,13 @@ function TeacherGalleryContent() {
         setAvvisi(prec => [...prec.filter(a => a.testo !== testo), { id, tono: 'errore', testo }]);
     }, []);
     const svuotaAvvisi = useCallback(() => setAvvisi([]), []);
+    // ── QUANDO PUBBLICARE: «Subito» (come sempre) o «Programma» (giorno e ora, ISO come `DateTimeField`).
+    // Vale per TUTTE le foto e i video di un caricamento e, a caricamento concluso, torna a «Subito».
+    const [modoPubblica, setModoPubblica] = useState<'subito' | 'programma'>('subito');
+    const [istanteProgrammato, setIstanteProgrammato] = useState('');
+    // Il server ha pubblicato SUBITO ciò che l'insegnante aveva programmato (è più vecchio del client): le famiglie lo vedono
+    // già, e l'unico modo che l'insegnante ha per saperlo è questo dialogo, che resta finché non lo chiude.
+    const [nonProgrammateAperto, setNonProgrammateAperto] = useState(false);
     // Un avviso fuori dallo schermo non esiste: la pagina dei bambini è lunga, e il pulsante
     // «Pubblica» sta in fondo. Quando arriva qualcosa lo si porta in vista (jsdom non ha
     // `scrollIntoView`, e un browser vecchio nemmeno: chi non ce l'ha resta dov'è).
@@ -161,6 +173,9 @@ function TeacherGalleryContent() {
     const [userRole, setUserRole] = useState<string>('educator');
     const [giornoCompetenza, setGiornoCompetenza] = useState(oggiRoma);
     const competenzaStaff = ['admin', 'coordinator', 'segreteria'].includes(userRole) ? giornoCompetenza : undefined;
+    // Una data di competenza già scelta dalla segreteria e diversa da oggi: quei contenuti escono subito, e il server rifiuta
+    // programmazione e competenza insieme. «Programma» si spegne, e dice perché (il selettore sta nel passo dei file).
+    const programmaDisabilitato = competenzaStaff !== undefined && giornoCompetenza !== oggiRoma();
     // SSR-safe (niente hydration mismatch né setState-in-effect).
     const isOnline = useOnlineStatus();
 
@@ -302,7 +317,8 @@ function TeacherGalleryContent() {
     const sincronizzaCoda = useCallback(async () => {
         if (!teacherId || !sedeVideo) return;
         try {
-            await syncPendingGalleryMedia({ ownerId: teacherId, schoolId: sedeVideo, isCurrent: ambitoCorrente });
+            const esito = await syncPendingGalleryMedia({ ownerId: teacherId, schoolId: sedeVideo, isCurrent: ambitoCorrente });
+            if ((esito?.nonProgrammate ?? 0) > 0) setNonProgrammateAperto(true);
             if (!ambitoCorrente()) return;
             await aggiornaCoda();
             if (isOnline) await loadMedia();
@@ -621,6 +637,14 @@ function TeacherGalleryContent() {
      */
     const handleConfirmUpload = async () => {
         if (!teacherId || uploading) return;
+        // La scelta del momento in cui si preme: lo stato può cambiare mentre il giro scorre l'elenco.
+        const programmata = modoPubblica === 'programma' && !programmaDisabilitato;
+        if (programmata && !orarioValido(istanteProgrammato)) return;
+        const istanteScelto = programmata ? istanteProgrammato : '';
+        // Cifre di Roma (`AAAA-MM-GGTHH:MM`): il formato che la coda delle foto e l'apertura del video si aspettano.
+        const programmataPer = programmata ? cifreRomaDaIstante(istanteScelto) : undefined;
+        // Programmazione e data di competenza non viaggiano mai insieme: il server risponde 400.
+        const giornoDiCompetenza = programmata ? undefined : competenzaStaff;
         svuotaAvvisi();
         // Un video nativo è sempre un video: le foto sono i soli `File` che non lo sono.
         if (uploadedFiles.some(f => f.file !== null && !f.file.type.startsWith('video/')) && !sedeVideo) {
@@ -634,6 +658,7 @@ function TeacherGalleryContent() {
         let fotoAccodate = 0;
         let videoAvviati = 0;
         let videoNativiAvviati = 0;
+        let nonProgrammate = 0;
         /**
          * Il rifiuto di UN video — TUS o nativo, il trattamento è lo stesso: il file resta nell'elenco (non entra in
          * `completati`) e la schermata resta al passo dei bambini. I NOMI dei bambini senza liberatoria stanno a schermo e
@@ -671,7 +696,8 @@ function TeacherGalleryContent() {
                         tag: f.is_broadcast ? [] : f.tag_students,
                         broadcast: f.is_broadcast,
                         durataSecondi: f.nativo.durataSecondi,
-                        giornoCompetenza: competenzaStaff,
+                        giornoCompetenza: giornoDiCompetenza,
+                        programmataPer,
                     });
                     if (!avvio.ok) {
                         if (registraRifiutoVideo(avvio, f.nativo.nome)) break;
@@ -693,7 +719,8 @@ function TeacherGalleryContent() {
                         tag: f.is_broadcast ? [] : f.tag_students,
                         broadcast: f.is_broadcast,
                         durataSecondi: durata,
-                        giornoCompetenza: competenzaStaff,
+                        giornoCompetenza: giornoDiCompetenza,
+                        programmataPer,
                     });
                     if (!avvio.ok) {
                         if (registraRifiutoVideo(avvio, f.file.name)) break;
@@ -721,7 +748,8 @@ function TeacherGalleryContent() {
                     const id = crypto.randomUUID();
                     await accodaFotoGalleria({
                         id, uploaded_by: teacherId, scuola_id: sedeVideo,
-                        giorno_competenza: competenzaStaff,
+                        giorno_competenza: giornoDiCompetenza,
+                        ...(programmataPer ? { programmata_per: programmataPer } : {}),
                         caption: f.file.name,
                         tag_students: f.is_broadcast ? [] : f.tag_students,
                         is_broadcast: f.is_broadcast,
@@ -742,7 +770,11 @@ function TeacherGalleryContent() {
                 }
             }
             if (fotoAccodate > 0 && isOnline && sedeVideo) {
-                try { await syncPendingGalleryMedia({ ownerId: teacherId, schoolId: sedeVideo, isCurrent: ambitoCorrente }); }
+                try {
+                    const esito = await syncPendingGalleryMedia({ ownerId: teacherId, schoolId: sedeVideo, isCurrent: ambitoCorrente });
+                    // I mock di pagina fanno risolvere il drain con `undefined`: l'esito si legge con tolleranza.
+                    nonProgrammate = esito?.nonProgrammate ?? 0;
+                }
                 catch { logClient({ livello: 'error', evento: 'offline', messaggio: 'gallery-coda-drain-fallito', route: '/teacher/gallery' }); }
             }
             if (fotoAccodate > 0 && !ambitoCorrente()) return;
@@ -754,7 +786,10 @@ function TeacherGalleryContent() {
             }
             const inCoda = rows.filter(row => accodati.has(row.id)).length;
             const pubblicate = Math.max(0, fotoAccodate - inCoda);
-            if (fotoAccodate > 0) avvisiDelGiro.push({ tono: 'ok', testo: t('galleryCodaEsito', { pubblicate, inCoda }) });
+            // Con una programmazione «pubblicate» sarebbe falso: quelle uscite dal telefono sono PROGRAMMATE, e dirlo spetta al
+            // «Programmati: escono…» in fondo. Resta da dire solo di quelle ancora in coda (offline).
+            if (fotoAccodate > 0 && !programmata) avvisiDelGiro.push({ tono: 'ok', testo: t('galleryCodaEsito', { pubblicate, inCoda }) });
+            if (fotoAccodate > 0 && programmata && inCoda > 0) avvisiDelGiro.push({ tono: 'ok', testo: t('galleryProgrammatiInCoda', { inCoda }) });
             // «Il caricamento continua finché resti in Galleria»: con TUS dire «puoi chiudere l'app»
             // sarebbe falso. Uscendo dalla Galleria (o chiudendo l'app) il trasferimento si ferma al
             // blocco successivo e riprende da solo al rientro.
@@ -764,6 +799,13 @@ function TeacherGalleryContent() {
             if (videoNativiAvviati > 0) {
                 avvisiDelGiro.push({ tono: 'ok', testo: t('galleryVideoAvviatoNativo', { count: videoNativiAvviati }) });
             }
+            // «Programmati: escono…» solo per ciò che il server ha davvero programmato: se ha risposto che non conosceva la
+            // programmazione (`nonProgrammate`), quei contenuti sono già visibili e la frase sarebbe falsa — parla il dialogo.
+            if (programmata && nonProgrammate === 0 && pubblicate + videoAvviati + videoNativiAvviati > 0) {
+                const quando = quandoRelativo(istanteScelto, new Date().getTime(), locale);
+                if (quando) avvisiDelGiro.push({ tono: 'ok', testo: t('galleryProgrammatiEsito', { giorno: quando.giorno, ora: quando.ora, data: quando.data }) });
+            }
+            if (nonProgrammate > 0) setNonProgrammateAperto(true);
             mostraAvvisi(avvisiDelGiro);
             if (isOnline && (fotoAccodate > 0 || videoAvviati > 0 || videoNativiAvviati > 0)) await loadMedia();
         } catch (error) {
@@ -775,6 +817,9 @@ function TeacherGalleryContent() {
                 setUploadedFiles(rimanenti);
                 setActiveFileIndex(0);
                 setStep(rimanenti.length > 0 ? 'tag' : 'gallery');
+                // Fatto tutto, la scelta torna a «Subito». Se qualcosa è rimasto (un video rifiutato, una foto non salvata) NON
+                // si azzera: ripremere «Pubblica» per quei file farebbe uscire SUBITO ciò che l'insegnante voleva programmare.
+                if (rimanenti.length === 0) { setModoPubblica('subito'); setIstanteProgrammato(''); }
             }
             setUploading(false);
         }
@@ -1045,7 +1090,7 @@ function TeacherGalleryContent() {
                         <h2 className="font-barlow font-bold text-base text-kidville-green uppercase tracking-wide mb-4">
                             {t('galleryStep1')}
                         </h2>
-                        {competenzaStaff && <CompetenzaServizio value={giornoCompetenza} onChange={setGiornoCompetenza} />}
+                        {competenzaStaff && modoPubblica === 'subito' && <CompetenzaServizio value={giornoCompetenza} onChange={setGiornoCompetenza} />}
                         <MediaUploader onUpload={handleUploadFiles} />
                     </motion.div>
                 )}
@@ -1216,21 +1261,53 @@ function TeacherGalleryContent() {
                             )}
                         </div>
 
+                        <QuandoPubblicare
+                            modo={modoPubblica}
+                            onModo={(m) => {
+                                setModoPubblica(m);
+                                // All'ingresso in «Programma» si propone un orario (oggi 16:00, o domani se è tardi): chi ne ha già
+                                // uno ancora buono lo ritrova.
+                                if (m === 'programma' && !orarioValido(istanteProgrammato)) setIstanteProgrammato(orarioProposto());
+                            }}
+                            istante={istanteProgrammato}
+                            onIstante={setIstanteProgrammato}
+                            programmaDisabilitato={programmaDisabilitato}
+                        />
+
                         {/* Confirm button */}
                         <button 
                             onClick={handleConfirmUpload} 
-                            disabled={uploading || uploadedFiles.some(f => !f.is_broadcast && f.tag_students.length === 0)}
+                            disabled={uploading || uploadedFiles.some(f => !f.is_broadcast && f.tag_students.length === 0)
+                                || (modoPubblica === 'programma' && !orarioValido(istanteProgrammato))}
                             className="w-full py-3.5 rounded-2xl bg-kidville-green text-kidville-yellow font-barlow font-black text-lg uppercase tracking-wide hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-kidville-green/20"
                         >
                             {/* Una sola etichetta: da V11 questo bottone non aspetta più
                                 nessuna conversione — apre gli intenti, elabora le foto e
                                 lascia. L'attesa lunga sta nella scheda dei video. */}
                             {uploading ? <><div className="w-5 h-5 border-2 border-kidville-yellow/40 border-t-kidville-yellow rounded-full animate-spin" /> {t('galleryCaricamentoUpload')}</>
-                                : <><Upload size={16} strokeWidth={1.5} /> {t('galleryPubblica', { count: uploadedFiles.length })}</>}
+                                : <><Upload size={16} strokeWidth={1.5} /> {modoPubblica === 'programma'
+                                    ? t('galleryProgramma', { count: uploadedFiles.length })
+                                    : t('galleryPubblica', { count: uploadedFiles.length })}</>}
                         </button>
                     </motion.div>
                 )}
             </AnimatePresence>
+
+            {/* L'AVVISO BLOCCANTE: il server ha pubblicato SUBITO ciò che era stato programmato. Non è un esito che si può lasciar
+                scorrere in una regione viva: le famiglie vedono già quei contenuti, e l'insegnante deve averlo letto. */}
+            <Modal
+                open={nonProgrammateAperto}
+                onClose={() => setNonProgrammateAperto(false)}
+                title={t('galleryNonProgrammateTitolo')}
+                closeOnBackdrop={false}
+                className="w-full max-w-md rounded-card bg-kidville-white p-5"
+            >
+                <h2 className="font-barlow text-lg font-black uppercase text-kidville-green">{t('galleryNonProgrammateTitolo')}</h2>
+                <p className="mt-3 font-maven text-sm text-kidville-ink">{t('galleryNonProgrammate')}</p>
+                <div className="mt-5 flex justify-end">
+                    <Btn variant="primary" onClick={() => setNonProgrammateAperto(false)}>{tShared('chiudi')}</Btn>
+                </div>
+            </Modal>
         </div>
     );
 }

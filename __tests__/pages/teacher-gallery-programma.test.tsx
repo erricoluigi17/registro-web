@@ -1,0 +1,424 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+
+import itShared from '../../messages/it/shared.json'
+import itServizi from '../../messages/it/teacherServizi.json'
+import { SEDE_A } from '../fixtures/sedi'
+
+/**
+ * LA GALLERIA DELL'INSEGNANTE: «QUANDO PUBBLICARE» (compito 10 di «Galleria — pubblicazione programmata»).
+ *
+ * Nel passo dei bambini, sopra «Pubblica», l'insegnante sceglie «Subito» (come sempre) o «Programma» (giorno e ora). La
+ * scelta vale per TUTTE le foto e i video del caricamento, e dopo la conferma torna a «Subito». Quello che si prova qui è
+ * quello che parte davvero:
+ *
+ *  · le foto: `accodaFotoGalleria` riceve `programmata_per` in cifre di Roma e NON `giorno_competenza`;
+ *  · i video: l'apertura riceve `programmata_per` e NON `giorno_competenza` (il server rifiuterebbe i due insieme);
+ *  · con «Subito» gli argomenti sono quelli di prima;
+ *  · se il drain dice che qualcosa non è stato programmato (server più vecchio del client) l'avviso è BLOCCANTE: quei
+ *    contenuti sono già visibili alle famiglie, e l'insegnante deve saperlo.
+ *
+ * «Adesso» è fisso: mercoledì 16/12/2026, 10:00 a Roma. Prima delle 15:00, quindi l'orario proposto è oggi alle 16:00.
+ */
+
+const h = vi.hoisted(() => ({
+  logClient: vi.fn(),
+  accoda: vi.fn(),
+  carica: vi.fn(),
+  pota: vi.fn(),
+  annulla: vi.fn(),
+  concludi: vi.fn(),
+  accodaFoto: vi.fn(),
+  listaFoto: vi.fn(),
+  elaboraFoto: vi.fn(),
+  sync: vi.fn(),
+  righeArchivio: [] as Array<Record<string, unknown>>,
+}))
+
+vi.mock('@/lib/logging/client', () => ({
+  logClient: h.logClient,
+  nomeErrore: (e: unknown) => (e instanceof Error ? e.constructor.name : 'Sconosciuto'),
+}))
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(''),
+  useParams: () => ({}),
+  usePathname: () => '/teacher/gallery',
+}))
+vi.mock('@/lib/auth/use-session-identity', () => ({
+  useSessionIdentity: () => ({ userId: DOCENTE, role: 'educator', ready: true }),
+}))
+vi.mock('@/lib/native/camera', () => ({
+  fotocameraNativaDisponibile: vi.fn(() => false),
+  scegliFotoNativa: vi.fn(async () => []),
+}))
+vi.mock('@/lib/media/processing', async (originale) => ({
+  ...(await originale<typeof import('@/lib/media/processing')>()),
+  processImageWithWatermark: h.elaboraFoto,
+}))
+vi.mock('@/lib/gallery/coda-foto', async (originale) => ({
+  ...(await originale<typeof import('@/lib/gallery/coda-foto')>()),
+  accodaFotoGalleria: h.accodaFoto,
+  listaFotoInCoda: h.listaFoto,
+}))
+vi.mock('@/lib/offline/syncEngine', () => ({
+  saveLocalGalleryMedia: vi.fn(async () => undefined),
+  syncPendingGalleryMedia: h.sync,
+}))
+vi.mock('@/lib/offline/db', () => ({}))
+vi.mock('@/lib/gallery/video-galleria-flusso', async (originale) => ({
+  ...(await originale<typeof import('@/lib/gallery/video-galleria-flusso')>()),
+  durataVideoDalFile: vi.fn(async () => null),
+}))
+vi.mock('@/lib/media/video/upload', () => ({
+  creaArchivioCaricamenti: vi.fn(async () => archivioFinto()),
+  accodaCaricamentoVideo: h.accoda,
+  caricaVideo: h.carica,
+  potaArchivioCaricamenti: h.pota,
+  annullaCaricamentoVideo: h.annulla,
+  concludiCaricamentoVideo: h.concludi,
+}))
+
+import TeacherGalleryPage from '@/app/(dashboard)/teacher/gallery/page'
+import { cifreRomaDaIstante, orarioProposto } from '@/lib/gallery/orario-programmato'
+
+const DOCENTE = 'aaaa1111-0000-4000-8000-000000000001'
+const SEZIONE = 'TEST Infanzia'
+const ADA = { id: 'bbbb2222-0000-4000-8000-000000000002', nome: 'Ada', cognome: 'Bianchi', consenso_privacy: true }
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const ADESSO = new Date('2026-12-16T09:00:00.000Z')
+/** L'orario che la schermata propone da sola: oggi alle 16:00 di Roma. */
+const PROPOSTO = '2026-12-16T16:00'
+
+function archivioFinto() {
+  return {
+    leggi: async (jobId: string) => h.righeArchivio.find((r) => r.jobId === jobId),
+    elenca: async () => h.righeArchivio,
+    scrivi: async (riga: Record<string, unknown>) => { h.righeArchivio.push(riga) },
+    aggiorna: async (jobId: string, mod: object) => Object.assign(h.righeArchivio.find((r) => r.jobId === jobId) ?? {}, mod),
+    elimina: async (jobId: string) => { h.righeArchivio = h.righeArchivio.filter((r) => r.jobId !== jobId) },
+    leggiByte: async () => new Blob(['x']),
+    scriviByte: async () => undefined,
+    eliminaByte: async () => undefined,
+  }
+}
+
+const COORDINATE = {
+  protocollo: 'tus',
+  endpoint: 'https://esempio.supabase.co/storage/v1/upload/resumable/sign',
+  bucket: 'video_originals',
+  percorso: `${DOCENTE}/abc.mp4`,
+  contentType: 'video/mp4',
+  dimensioneBloccoByte: 6 * 1024 * 1024,
+}
+
+interface Chiamata { url: string; init?: RequestInit }
+let chiamate: Chiamata[] = []
+let ruolo = 'educator'
+let aperture = 0
+
+const json = (corpo: unknown, stato = 200) =>
+  ({ ok: stato >= 200 && stato < 300, status: stato, json: async () => corpo }) as unknown as Response
+
+function rispostaApertura(n: number) {
+  return json(
+    {
+      intentId: uuid(200 + n),
+      revisione: 1,
+      canale: 'gallery',
+      intent: { status: 'confirmed' },
+      scadenzaCaricamentoIl: '2026-12-16T12:00:00.000Z',
+      job: [{ jobId: uuid(100 + n), chiaveIdempotenza: `g-${n}`, caricamento: COORDINATE, firma: 'firma-finta', status: 'awaiting_upload', needs_upload: true, expires_at: new Date(Date.now() + 7_200_000).toISOString() }],
+    },
+    201,
+  )
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(ADESSO)
+  vi.clearAllMocks()
+  localStorage.clear()
+  chiamate = []
+  aperture = 0
+  ruolo = 'educator'
+  h.righeArchivio = []
+  h.pota.mockResolvedValue(0)
+  h.concludi.mockResolvedValue(undefined)
+  h.accoda.mockImplementation(async (_dip: unknown, ingresso: Record<string, unknown> & { jobId: string; file: File }) => {
+    const riga = { ...ingresso, stato: 'da_caricare', dimensioneByte: ingresso.file.size, mime: ingresso.file.type, nome: ingresso.file.name, offsetByte: 0, creatoIl: '2026-12-16T09:00:00.000Z' }
+    h.righeArchivio.push(riga)
+    return { ok: true, riga }
+  })
+  h.carica.mockImplementation(async (_dip: unknown, jobId: string) => ({ esito: 'caricato', jobId, byteCaricati: 1234 }))
+  h.elaboraFoto.mockImplementation(async (f: File) => f)
+  h.accodaFoto.mockResolvedValue(undefined)
+  h.listaFoto.mockResolvedValue([])
+  h.sync.mockResolvedValue({ nonProgrammate: 0 })
+
+  vi.stubGlobal('alert', vi.fn())
+  vi.stubGlobal('confirm', vi.fn(() => true))
+  let n = 0
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => `blob:anteprima-${++n}`, revokeObjectURL: vi.fn() }))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const u = String(url)
+      chiamate.push({ url: u, init })
+      if (u.includes('/api/educator-sections')) return json({ sectionNames: [SEZIONE] })
+      if (u.includes('/api/diary/students')) return json([ADA])
+      if (u.includes('/api/me')) return json({ ruolo, scuola_id: SEDE_A })
+      if (u.endsWith('/api/video-uploads') && init?.method === 'POST') {
+        aperture += 1
+        return rispostaApertura(aperture)
+      }
+      if (u.startsWith('/api/video-uploads?')) return json({ voci: [] })
+      if (u.includes('/api/video-uploads/')) {
+        return json({
+          intentId: uuid(201), revisione: 3, canale: 'gallery', statoIntent: 'confirmed', aggiornatoIl: '2026-12-16T09:00:00.000Z',
+          job: [{ jobId: uuid(101), intentId: uuid(201), canale: 'gallery', stato: 'queued', avanzamento: 25, codice: null, riprovaAutomatica: false, aggiornatoIl: '2026-12-16T09:00:00.000Z' }],
+        })
+      }
+      if (u.includes('/api/gallery')) return init?.method === 'POST' ? json({ id: 'media-1' }, 201) : json({ media: [], total: 0 })
+      return json({})
+    }),
+  )
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+const video = (nome = 'recita.mp4') => new File(['x'], nome, { type: 'video/mp4' })
+const foto = (nome = 'gita.jpg') => new File(['x'], nome, { type: 'image/jpeg' })
+
+async function scegliFile(v: ReturnType<typeof render>, ...files: File[]) {
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(itServizi.galleryCarica) }))
+  await waitFor(() => expect(v.container.querySelector('input[type="file"]')).toBeTruthy())
+  fireEvent.change(v.container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files } })
+}
+
+/** Porta la schermata al passo «tag» con i file dati, e tagga Ada (e «Applica» agli altri). */
+async function finoAlTag(...files: File[]) {
+  const v = render(<TeacherGalleryPage />)
+  await scegliFile(v, ...files)
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(itShared.galleryModificaTag) }))
+  await waitFor(() => expect(screen.getByText(`${ADA.nome} ${ADA.cognome}`)).toBeInTheDocument())
+  fireEvent.click(screen.getByText(`${ADA.nome} ${ADA.cognome}`))
+  if (files.length > 1) fireEvent.click(screen.getByRole('button', { name: /Applica/ }))
+  return v
+}
+
+const radio = (nome: string) => screen.getByRole('radio', { name: nome })
+const scegliProgramma = () => fireEvent.click(radio(itShared.galleriaQuandoProgramma))
+const bottoneProgramma = (n: number) =>
+  screen.getByRole('button', { name: n === 1 ? 'Programma 1 contenuto' : `Programma ${n} contenuti` })
+const bottonePubblica = () => screen.getByRole('button', { name: /^Pubblica/ })
+const avvisi = () => screen.getByTestId('avvisi-invio')
+const aperturaVideo = (n = 0) => {
+  const c = chiamate.filter((x) => x.url.endsWith('/api/video-uploads') && x.init?.method === 'POST')[n]
+  return c?.init?.body ? (JSON.parse(String(c.init.body)) as Record<string, unknown>) : null
+}
+
+describe('la scelta «Quando pubblicare» nel passo dei bambini', () => {
+  it('parte da «Subito»: il bottone dice «Pubblica» e giorno e ora non ci sono', async () => {
+    await finoAlTag(foto())
+    expect(screen.getByRole('radiogroup', { name: itShared.galleriaQuandoTitolo })).toBeInTheDocument()
+    expect(radio(itShared.galleriaQuandoSubito)).toBeChecked()
+    expect(bottonePubblica()).toBeEnabled()
+    expect(screen.queryByLabelText(itShared.galleriaQuandoOra)).toBeNull()
+  })
+
+  it('scegliendo «Programma» l’orario di partenza è `orarioProposto()` (oggi alle 16:00)', async () => {
+    await finoAlTag(foto())
+    scegliProgramma()
+    expect(cifreRomaDaIstante(orarioProposto())).toBe(PROPOSTO)
+    expect((screen.getByLabelText(itShared.galleriaQuandoOra) as HTMLInputElement).value).toBe('16:00')
+    expect(screen.getByText('Escono oggi alle 16:00. Fino ad allora le famiglie non li vedono.')).toBeInTheDocument()
+  })
+
+  it('dopo le 15:00 a Roma l’orario proposto è domani alle 16:00', async () => {
+    vi.setSystemTime(new Date('2026-12-16T15:30:00.000Z')) // 16:30 a Roma
+    await finoAlTag(foto())
+    scegliProgramma()
+    expect(screen.getByText('Escono domani alle 16:00. Fino ad allora le famiglie non li vedono.')).toBeInTheDocument()
+  })
+
+  it('il bottone dice «Programma N contenuti» (plurale ICU) e «Programma 1 contenuto» al singolare', async () => {
+    const v = await finoAlTag(foto())
+    scegliProgramma()
+    expect(bottoneProgramma(1)).toBeEnabled()
+    v.unmount()
+    await finoAlTag(foto('a.jpg'), video('b.mp4'))
+    scegliProgramma()
+    expect(bottoneProgramma(2)).toBeEnabled()
+  })
+
+  it('con un orario non valido il bottone è spento e dice perché; tornando a un orario buono si riaccende', async () => {
+    await finoAlTag(foto())
+    scegliProgramma()
+    fireEvent.change(screen.getByLabelText(itShared.galleriaQuandoOra), { target: { value: '09:00' } }) // già passato
+    expect(screen.getByText('Scegli un orario futuro.')).toBeInTheDocument()
+    expect(bottoneProgramma(1)).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(itShared.galleriaQuandoOra), { target: { value: '18:00' } })
+    expect(bottoneProgramma(1)).toBeEnabled()
+  })
+
+  it('tornando a «Subito» il bottone torna «Pubblica» e giorno e ora spariscono', async () => {
+    await finoAlTag(foto())
+    scegliProgramma()
+    fireEvent.click(radio(itShared.galleriaQuandoSubito))
+    expect(bottonePubblica()).toBeEnabled()
+    expect(screen.queryByLabelText(itShared.galleriaQuandoOra)).toBeNull()
+  })
+})
+
+describe('«Programma»: quello che parte', () => {
+  it('la foto entra in coda con `programmata_per` in cifre di Roma e SENZA `giorno_competenza`', async () => {
+    await finoAlTag(foto())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(1))
+    await waitFor(() => expect(h.accodaFoto).toHaveBeenCalledTimes(1))
+    const riga = h.accodaFoto.mock.calls[0][0] as Record<string, unknown>
+    expect(riga.programmata_per).toBe(PROPOSTO)
+    expect(riga.giorno_competenza).toBeUndefined()
+    expect(riga.tag_students).toEqual([ADA.id])
+  })
+
+  it('il video apre l’intento con `programmata_per` e SENZA `giorno_competenza`', async () => {
+    await finoAlTag(video())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(1))
+    await waitFor(() => expect(aperturaVideo()).not.toBeNull())
+    const apertura = aperturaVideo()!
+    expect(apertura.programmata_per).toBe(PROPOSTO)
+    expect(apertura).not.toHaveProperty('giorno_competenza')
+  })
+
+  it('la scelta vale per TUTTI i contenuti del caricamento: la foto e il video escono allo stesso orario', async () => {
+    await finoAlTag(foto(), video())
+    scegliProgramma()
+    fireEvent.change(screen.getByLabelText(itShared.galleriaQuandoOra), { target: { value: '18:30' } })
+    fireEvent.click(bottoneProgramma(2))
+    await waitFor(() => expect(h.accodaFoto).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(aperturaVideo()).not.toBeNull())
+    expect((h.accodaFoto.mock.calls[0][0] as Record<string, unknown>).programmata_per).toBe('2026-12-16T18:30')
+    expect(aperturaVideo()!.programmata_per).toBe('2026-12-16T18:30')
+  })
+
+  it('a caricamento riuscito l’avviso dice «Programmati: escono <giorno e ora>.»', async () => {
+    await finoAlTag(foto())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(1))
+    expect(await within(avvisi()).findByText('Programmati: escono oggi alle 16:00.')).toBeInTheDocument()
+  })
+
+  it('dopo la conferma la scelta torna a «Subito»', async () => {
+    const v = await finoAlTag(foto())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(1))
+    await within(avvisi()).findByText(/Programmati/)
+    // Un secondo caricamento: la scelta di prima non c'è più.
+    await scegliFile(v, foto('seconda.jpg'))
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(itShared.galleryModificaTag) }))
+    await waitFor(() => expect(screen.getByRole('radiogroup', { name: itShared.galleriaQuandoTitolo })).toBeInTheDocument())
+    expect(radio(itShared.galleriaQuandoSubito)).toBeChecked()
+    expect(radio(itShared.galleriaQuandoProgramma)).not.toBeChecked()
+  })
+})
+
+describe('«Subito»: gli argomenti sono quelli di oggi', () => {
+  it('la foto non porta `programmata_per`, il video nemmeno', async () => {
+    await finoAlTag(foto(), video())
+    fireEvent.click(bottonePubblica())
+    await waitFor(() => expect(h.accodaFoto).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(aperturaVideo()).not.toBeNull())
+    expect(h.accodaFoto.mock.calls[0][0]).not.toHaveProperty('programmata_per', expect.anything())
+    expect((h.accodaFoto.mock.calls[0][0] as Record<string, unknown>).programmata_per).toBeUndefined()
+    expect(aperturaVideo()).not.toHaveProperty('programmata_per')
+  })
+
+  it('la segreteria con la data di competenza di oggi: «Subito» manda `giorno_competenza` come prima', async () => {
+    ruolo = 'segreteria'
+    await finoAlTag(foto(), video())
+    fireEvent.click(bottonePubblica())
+    await waitFor(() => expect(h.accodaFoto).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(aperturaVideo()).not.toBeNull())
+    expect((h.accodaFoto.mock.calls[0][0] as Record<string, unknown>).giorno_competenza).toBe('2026-12-16')
+    expect(aperturaVideo()!.giorno_competenza).toBe('2026-12-16')
+  })
+})
+
+describe('la segreteria: programmazione e data di competenza non si mescolano', () => {
+  it('con «Programma» non si manda la data di competenza, né per la foto né per il video', async () => {
+    ruolo = 'segreteria'
+    await finoAlTag(foto(), video())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(2))
+    await waitFor(() => expect(h.accodaFoto).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(aperturaVideo()).not.toBeNull())
+    const riga = h.accodaFoto.mock.calls[0][0] as Record<string, unknown>
+    expect(riga.programmata_per).toBe(PROPOSTO)
+    expect(riga.giorno_competenza).toBeUndefined()
+    expect(aperturaVideo()!.programmata_per).toBe(PROPOSTO)
+    expect(aperturaVideo()).not.toHaveProperty('giorno_competenza')
+  })
+
+  it('con una data di competenza passata «Programma» è spenta e spiega perché', async () => {
+    ruolo = 'segreteria'
+    const v = render(<TeacherGalleryPage />)
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(itServizi.galleryCarica) }))
+    const data = await screen.findByLabelText('Data di competenza')
+    fireEvent.change(data, { target: { value: '2026-12-10' } })
+    await waitFor(() => expect(v.container.querySelector('input[type="file"]')).toBeTruthy())
+    fireEvent.change(v.container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [foto()] } })
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(itShared.galleryModificaTag) }))
+    await waitFor(() => expect(screen.getByText(`${ADA.nome} ${ADA.cognome}`)).toBeInTheDocument())
+    expect(radio(itShared.galleriaQuandoProgramma)).toBeDisabled()
+    expect(screen.getByText('Con una data di competenza passata i contenuti escono subito.')).toBeInTheDocument()
+    expect(radio(itShared.galleriaQuandoSubito)).toBeChecked()
+  })
+
+  it('con «Programma» scelto il selettore della data di competenza non si mostra; tornando a «Subito» ricompare', async () => {
+    ruolo = 'segreteria'
+    const v = await finoAlTag(foto())
+    scegliProgramma()
+    // Il selettore sta nel passo di scelta dei file: si guarda tornandoci dal passo dei bambini.
+    expect(v.container.querySelector('input[type="date"][max]')).toBeNull()
+    fireEvent.click(radio(itShared.galleriaQuandoSubito))
+    expect(radio(itShared.galleriaQuandoSubito)).toBeChecked()
+  })
+})
+
+describe('se il server non ha programmato', () => {
+  it('l’avviso è bloccante: un dialogo con il testo, da chiudere', async () => {
+    h.sync.mockResolvedValue({ nonProgrammate: 1 })
+    await finoAlTag(foto())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(1))
+    const dialogo = await screen.findByRole('dialog')
+    expect(within(dialogo).getByText('Il sistema non ha potuto programmare: i contenuti sono stati pubblicati subito.')).toBeInTheDocument()
+    // Non è l'esito allegro: «Programmati: escono…» sarebbe falso.
+    expect(screen.queryByText(/Programmati: escono/)).toBeNull()
+    fireEvent.click(within(dialogo).getByRole('button', { name: itShared.chiudi }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('un esito del drain senza oggetto (i mock vecchi) non rompe niente e non apre il dialogo', async () => {
+    h.sync.mockResolvedValue(undefined)
+    await finoAlTag(foto())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(1))
+    await within(avvisi()).findByText(/Programmati/)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('con «Subito» un `nonProgrammate` non c’è e non si dice niente', async () => {
+    await finoAlTag(foto())
+    fireEvent.click(bottonePubblica())
+    await waitFor(() => expect(h.sync).toHaveBeenCalled())
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})

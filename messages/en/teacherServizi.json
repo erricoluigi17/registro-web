@@ -333,5 +333,10 @@
   "anagraficaRiprova": "Try again",
   "anagraficaErroreSessione": "Your session has expired: please sign in again.",
   "anagraficaAccedi": "Sign in",
-  "galleryAnnoPassatoAiuto": "Photos are view-only: they cannot be uploaded or changed."
+  "galleryAnnoPassatoAiuto": "Photos are view-only: they cannot be uploaded or changed.",
+  "galleryProgramma": "Schedule {count, plural, one {# item} other {# items}}",
+  "galleryProgrammatiEsito": "{giorno, select, oggi {Scheduled: they go out today at {ora}.} domani {Scheduled: they go out tomorrow at {ora}.} other {Scheduled: they go out {data} at {ora}.}}",
+  "galleryProgrammatiInCoda": "{inCoda, plural, one {# photo is still queued} other {# photos are still queued}}: they will be scheduled as soon as you are back online.",
+  "galleryNonProgrammateTitolo": "Scheduling failed",
+  "galleryNonProgrammate": "The system could not schedule them: the content was published immediately."
 }
