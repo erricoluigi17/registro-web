@@ -153,7 +153,10 @@ const LETTURE: Record<string, Voce> = {
   'src/app/api/diary/students/route.ts::diary/students:GET': ['no-già', 'sezione'],
   'src/app/api/documenti-firmati/route.ts::documenti-firmati:GET': ['no-già', 'stato-di-default'],
   'src/app/api/educator-sections/route.ts::sezioniDaiMediaTaggati': ['no-già', 'ids'],
-  'src/app/api/gallery/route.ts::gallery:DELETE': ['no-già', 'ids'],
+  // 2026-12 (Galleria programmata, Task 9): le due letture di `alunni` del DELETE (le classi della docente e quelle dei bambini
+  // taggati, per decidere se può eliminare) sono SPOSTATE, non nate, in `titoloAGestireMedia`: stessa classificazione, stesso motivo
+  // (si parte da id già noti, mai da un elenco di bambini).
+  'src/lib/gallery/titolo-su-media.ts::titoloAGestireMedia': ['no-già', 'ids'],
   'src/app/api/gallery/route.ts::gallery:GET': ['no-già', 'sezione'],
   'src/app/api/gallery/route.ts::gallery:PATCH': ['no-già', 'ids'],
   'src/app/api/locker/inventory/route.ts::locker/inventory:GET': ['no-già', 'stato'],

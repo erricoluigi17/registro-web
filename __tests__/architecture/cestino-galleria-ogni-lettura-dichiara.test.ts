@@ -426,6 +426,11 @@ const COPERTI_ATTESI: Record<string, number> = {
     // (un `update` che tocca solo una riga viva e senza timbro). Se una delle due sparisce o ne nasce una terza, il numero si
     // aggiorna QUI, a mano, col motivo.
     'src/lib/gallery/programmate.ts': 2,
+    // 2026-12 (Galleria programmata, Task 9): la regola «chi può eliminare questo media» è uscita da `gallery/route.ts` ed è
+    // andata in `titolo-su-media.ts`, che la usano anche le azioni sui programmati. Le DUE letture dichiarate sono quelle di
+    // `alunniTaggatiNeiMieiMediaVivi` (i tag dei media di una docente: `viveAncheProgrammate`, e il ritentativo `ancheNelCestino`
+    // su un database senza le colonne del cestino). Non sono nate: sono SPOSTATE, e `gallery/route.ts` ne ha due di meno.
+    'src/lib/gallery/titolo-su-media.ts': 2,
 }
 
 /**

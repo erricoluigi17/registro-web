@@ -2447,6 +2447,12 @@ export const CODICI_ERRORE = {
      */
     GALLERIA_MEDIA_NON_TROVATO: 'erroreGalleriaMediaNonTrovato',
     /**
+     * 403 — chi opera non ha titolo su questo media: né l'ha caricato, né riguarda le sue classi
+     * (`@/lib/gallery/titolo-su-media`, la regola di «chi può eliminare» che DELETE e le azioni sui
+     * contenuti programmati si dividono).
+     */
+    GALLERIA_MEDIA_NON_AUTORIZZATO: 'erroreGalleriaMediaNonAutorizzato',
+    /**
      * 409 — la foto non si può riportare in galleria (`gallery/ripristina:POST`), e
      * i due stati che lo impediscono sono entrambi qui dentro.
      *

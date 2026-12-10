@@ -42,6 +42,8 @@ import { colonnaSedeAssente, degradoSedeLecito } from '@/lib/forms/degrado-sede'
 // sarebbe la sesta copia di una condizione di visibilità in una rotta che ne ha
 // già perse due per strada (il filtro di sede nella POST, poi nel PATCH).
 import { ancheNelCestino, colonnaCestinoAssente, soloNelCestino, soloProgrammate, soloVive, viveAncheProgrammate } from '@/lib/gallery/cestino';
+// Chi può eliminare un media, e gli alunni dei media vivi di un docente: la regola sta in `titolo-su-media`, la stessa delle azioni sui programmati.
+import { alunniTaggatiNeiMieiMediaVivi, titoloAGestireMedia } from '@/lib/gallery/titolo-su-media';
 import { logScrittura } from '@/lib/audit/scrittura';
 import { withRoute } from '@/lib/logging/with-route';
 import { logErrore, logEvento } from '@/lib/logging/logger';
@@ -1218,112 +1220,6 @@ export const POST = withRoute('gallery:POST', async (request: Request) => {
     }
 });
 
-/**
- * Il minimo che `soloVive` chiede a una query, scritto a mano.
- *
- * `soloVive<Q extends Filtrabile<Q>>` è un vincolo RICORSIVO, e applicarlo al tipo
- * di un `PostgrestFilterBuilder` costruito con `select('tag_students').eq(…).not(…)`
- * fa rispondere a TypeScript **TS2589 «Type instantiation is excessively deep and
- * possibly infinite»**: misurato, non supposto. Con `select('*')` l'inferenza regge
- * (vedi `buildMedia`), qui no. Il parametro di tipo esplicito la interrompe senza
- * togliere niente al controllo che conta: `is`, `not` e `lt` ci sono, e il risultato
- * ha la forma che questo file legge davvero.
- */
-type EsitoTagVivi = {
-    data: Array<{ tag_students: string[] | null }> | null;
-    error: { code?: string } | null;
-};
-interface QueryTagVivi extends PromiseLike<EsitoTagVivi> {
-    is(colonna: string, valore: boolean | null): QueryTagVivi;
-    not(colonna: string, operatore: string, valore: unknown): QueryTagVivi;
-    lt(colonna: string, valore: unknown): QueryTagVivi;
-}
-
-/**
- * Gli alunni che questo docente ha taggato nei propri media — SOLO quelli VIVI.
- *
- * È la lettura da cui DELETE e PATCH deducono «quali sono le classi di questa
- * maestra», e da lì se può toccare il media di un'altra. Filtrarla col cestino
- * non è un dettaglio di coerenza: una foto eliminata è una foto che la scuola ha
- * deciso di non avere più, e continuare a dedurne dei PERMESSI significa che un
- * tag sbagliato — cancellato proprio per quello — resta a concedere accessi per
- * sempre. Nei 30 giorni del cestino la riga c'è ancora, quindi senza questo
- * filtro il comportamento non cambierebbe di un giorno: cambierebbe per sempre,
- * perché la purga cancella la riga ma non il permesso già concesso nel frattempo.
- *
- * Stava scritta due volte, identica, in due handler: ora è una funzione, come il
- * gate dei tag (`assertTagStudentsInScope`) dopo che la sua copia nella POST ha
- * lasciato il PATCH scoperto per tre giorni.
- *
- * ⚠️ E CONTROLLA `{ error }`, che prima nessuna delle due copie faceva.
- * PostgREST non lancia: un guasto di lettura usciva come `data: null`, cioè
- * «questo docente non ha classi», cioè un **403 senza una riga di log** — il
- * silenzio che non distingue «non ne ha titolo» da «non sono riuscito a
- * chiederlo».
- */
-async function alunniTaggatiNeiMieiMediaVivi(
-    supabase: Awaited<ReturnType<typeof createAdminClient>>,
-    userId: string,
-    operazione: string,
-): Promise<string[]> {
-    // Si RICOSTRUISCE, non si riusa: `is()` ritorna `this`, quindi il primo
-    // tentativo ha già mutato il builder e il filtro è già dentro l'URL. È la
-    // stessa ragione per cui `buildMedia` qui sopra nomina la tabella tre volte.
-    //
-    // ⚠️ Qui NON si usa `leggiVive` di `@/lib/gallery/cestino`, che fa esattamente
-    // questo ritentativo — e non per scelta di stile: il suo tipo
-    // (`<T>(costruisci: (vive: FiltroVive) => PromiseLike<T>)`) combina una
-    // generica di ordine superiore con il vincolo ricorsivo `Q extends
-    // Filtrabile<Q>`, e su un `PostgrestFilterBuilder` reale TypeScript ci
-    // risponde **TS2589 «Type instantiation is excessively deep»**. Misurato, non
-    // supposto — ed è lo stesso motivo per cui `viveAncheProgrammate` qui sotto riceve il
-    // parametro di tipo `QueryTagVivi` scritto a mano: su `select('*')` l'inferenza
-    // regge (`buildMedia`), su `select('tag_students').eq(…).not(…)` no.
-    // ⚠️ Il tipo si dichiara con un CAST sull'argomento, non con `soloVive<…>(…)`:
-    // il riconoscitore del lock legge il nome della funzione a ritroso da `(` e su
-    // `viveAncheProgrammate<QueryTagVivi>(` trova `>`, non il nome — cioè la query risulta
-    // NON dichiarata. Con l'inferenza dall'argomento il nome resta attaccato alla
-    // parentesi e la garanzia è identica.
-    // `viveAncheProgrammate` e non `soloVive`: si deducono le classi di una docente dai
-    // SUOI media, non da ciò che le famiglie vedono (il comportamento è quello di sempre).
-    let res: EsitoTagVivi = await viveAncheProgrammate(
-        supabase
-            .from('galleria_media_v2')
-            .select('tag_students')
-            .eq('uploaded_by', userId)
-            .not('tag_students', 'is', null) as unknown as QueryTagVivi,
-        'le classi di una docente si deducono da ciò che ha caricato lei: un contenuto ancora programmato è già suo e non deve farle perdere la classe taggata',
-    );
-    // DB E2E della CI non migrato: le colonne del cestino non esistono (42703).
-    // Qui si degrada senza guard di sede perché questa lettura non isola niente —
-    // è l'elenco dei tag di CHI CHIEDE, non di un plesso — ma `warn`, perché su un
-    // impianto migrato vorrebbe dire che un media cestinato concede ancora permessi.
-    if (colonnaCestinoAssente(res.error)) {
-        logEvento('galleria', 'warn', {
-            operazione,
-            esito: 'degrado-cestino-colonna-assente',
-        });
-        res = await ancheNelCestino(
-            supabase
-                .from('galleria_media_v2')
-                .select('tag_students')
-                .eq('uploaded_by', userId)
-                .not('tag_students', 'is', null),
-            'ritentativo senza filtro dopo un 42703: su un database senza le colonne del cestino non esiste nessuna riga cestinata da escludere',
-        );
-    }
-    if (res.error) {
-        logEvento('galleria', 'warn', {
-            operazione,
-            esito: 'classi-docente-illeggibili',
-        }, res.error);
-        return [];
-    }
-    return ((res.data ?? []) as Array<{ tag_students: string[] | null }>)
-        .flatMap((m) => m.tag_students ?? [])
-        .filter(Boolean);
-}
-
 // DELETE /api/gallery?id=xxx&userId=yyy
 // ─── NON CANCELLA PIÙ: METTE NEL CESTINO (2026-09-11) ────────────────────────
 // `Elimina` nasconde la foto SUBITO a tutti — genitori compresi, per la policy
@@ -1390,135 +1286,13 @@ export const DELETE = withRoute('gallery:DELETE', async (request: Request) => {
             return NextResponse.json({ error: 'Media non trovato' }, { status: 404 });
         }
 
-        // Isolamento per sede, PRIMA di qualunque valutazione dei permessi.
-        // L'autorizzazione qui sotto si basa sull'INTERSEZIONE DEI NOMI di classe
-        // fra il media e le classi del docente: con tre sedi «2 ANNI» esiste sia
-        // ad Aversa sia a Cesa, quindi la maestra di Aversa risultava autorizzata
-        // a modificare (e cancellare) le foto dei bambini di Cesa. Il media ha la
-        // sua `scuola_id`: si confronta quella, e i nomi contano solo dopo.
-        const plessi = await scuoleDiUtente(supabase, auth.user);
-        // `sedeMedia` vive FUORI dal blocco (prima ci stava dentro) perché adesso
-        // serve anche più in basso: è la sede che l'audit registra sulla riga di
-        // `audit_scritture_docente` e che il log di successo scrive. Dedurla una
-        // seconda volta da `auth.user.scuola_id` significherebbe attribuire
-        // l'eliminazione alla sede PRIMARIA di chi opera invece che a quella della
-        // foto — e per un admin di tre plessi sono cose diverse.
-        const sedeMedia = (media as { scuola_id?: string | null }).scuola_id ?? null;
-        {
-            // Sede assente ⇒ si NEGA, come in `assertPagamentoInScope`: una riga
-            // senza plesso non è attribuibile a nessuno. Il test era
-            // `sedeMedia !== null && !plessi.includes(sedeMedia)`, cioè il
-            // contrario del commento che gli stava sopra: con `scuola_id` nullo
-            // la condizione è falsa e il controllo NON scattava per nessuno,
-            // rimandando l'autorizzazione all'intersezione dei nomi di classe —
-            // esattamente il meccanismo che questo blocco esiste per sostituire.
-            if (sedeMedia === null || !plessi.includes(sedeMedia)) {
-                logEvento('galleria', 'warn', {
-                    operazione: 'gallery:DELETE',
-                    esito: sedeMedia === null ? 'media-senza-sede' : 'media-fuori-sede',
-                });
-                return NextResponse.json({ error: 'Media fuori dal tuo plesso' }, { status: 403 });
-            }
-        }
-        // Una foto di un anno `in_chiusura` o `chiuso` non la elimina un docente, neanche chi l'ha caricata (lotto 8).
-        const annoChiusoDelete = await assertRigaDiAnnoScrivibile(supabase, auth.user, media as { anno_id?: string | null; scuola_id?: string | null }, 'gallery:DELETE');
-        if (annoChiusoDelete) return annoChiusoDelete;
-
-        // 2. Recupera il ruolo dell'utente da utenti
-        const { data: utentiRecord, error: errRuolo } = await supabase
-            .from('utenti')
-            .select('ruolo, scuola_id')
-            .eq('id', userId)
-            .maybeSingle();
-        // Le quattro letture di qui in giù DECIDONO l'autorizzazione: un guasto letto come
-        // «nessun ruolo» o «nessuna classe» diventerebbe un 403 «non sei autorizzato» detto a chi
-        // lo è. Si risponde 500, e il media resta com'è.
-        if (errRuolo) return rispostaGuastoDb('gallery:DELETE', 'db:utenti', errRuolo);
-
-        const role = utentiRecord?.ruolo;
-        const userScuolaId = utentiRecord?.scuola_id;
-
-        const isAdmin = ['admin', 'segreteria', 'direzione', 'segretaria'].includes(role ?? '');
-        const isCoordinator = ['coordinator', 'coordinatore'].includes(role ?? '');
-        const isEducator = ['educator', 'maestra'].includes(role ?? '');
-
-        let authorized = false;
-
-        if (isAdmin) {
-            // Admin/Segreteria/Direzione possono eliminare qualsiasi media
-            authorized = true;
-        } else if (isCoordinator) {
-            // I coordinatori possono eliminare i media nel proprio plesso/scuola
-            const { data: uploaderRecord, error: errUploader } = await supabase
-                .from('utenti')
-                .select('scuola_id')
-                .eq('id', media.uploaded_by)
-                .maybeSingle();
-            if (errUploader) return rispostaGuastoDb('gallery:DELETE', 'db:utenti', errUploader);
-
-            if (uploaderRecord?.scuola_id === userScuolaId) {
-                authorized = true;
-            }
-        } else if (isEducator) {
-            // L'insegnante può eliminare se l'ha caricato lui stesso
-            if (media.uploaded_by === userId) {
-                authorized = true;
-            } else {
-                // Oppure se il media riguarda le sue classi
-                // Ricaviamo le sezioni del docente dagli alunni che ha taggato nei suoi media precedenti
-                // (solo dai media VIVI: vedi `alunniTaggatiNeiMieiMediaVivi`).
-                const myTaggedStudentIds = await alunniTaggatiNeiMieiMediaVivi(
-                    supabase, userId, 'gallery:DELETE',
-                );
-
-                let myClassNames: string[] = [];
-
-                if (myTaggedStudentIds.length > 0) {
-                    // `.in('scuola_id', plessi)`: un vecchio tag su un bambino di
-                    // un altro plesso faceva entrare il NOME della SUA classe fra
-                    // «le classi del docente», e da lì autorizzava sull'omonima.
-                    // Stesso presidio già in `educator-sections`.
-                    const { data: myStudents, error: errMieiAlunni } = await supabase
-                        .from('alunni')
-                        .select('classe_sezione')
-                        .in('id', myTaggedStudentIds)
-                        .in('scuola_id', plessi);
-                    if (errMieiAlunni) return rispostaGuastoDb('gallery:DELETE', 'db:alunni', errMieiAlunni);
-
-                    myClassNames = [...new Set(
-                        (myStudents ?? []).map((s: { classe_sezione: string }) => s.classe_sezione).filter(Boolean)
-                    )];
-                }
-
-                // Verifica se la classe del media interseca con quelle del docente
-                const hasClassIntersection = media.target_classes?.some((c: string) => myClassNames.includes(c));
-
-                let hasStudentIntersection = false;
-                if (media.tag_students && media.tag_students.length > 0) {
-                    const { data: taggedStudents, error: errTaggati } = await supabase
-                        .from('alunni')
-                        .select('classe_sezione')
-                        .in('id', media.tag_students)
-                        .in('scuola_id', plessi);
-                    if (errTaggati) return rispostaGuastoDb('gallery:DELETE', 'db:alunni', errTaggati);
-
-                    hasStudentIntersection = taggedStudents?.some(
-                        (s: { classe_sezione: string }) => myClassNames.includes(s.classe_sezione)
-                    ) ?? false;
-                }
-
-                if (hasClassIntersection || hasStudentIntersection) {
-                    authorized = true;
-                }
-            }
-        }
-
-        if (!authorized) {
-            return NextResponse.json(
-                { error: 'Non sei autorizzato a eliminare questo media' },
-                { status: 403 }
-            );
-        }
+        // Chi può eliminare questo media (sede, anno scrivibile, ruolo, classi): la regola sta in
+        // `titoloAGestireMedia`, la stessa che usano «Cambia orario» e «Pubblica subito» dei contenuti programmati.
+        const titolo = await titoloAGestireMedia(supabase, { utente: auth.user, media, operazione: 'gallery:DELETE' });
+        if (!titolo.ok) return titolo.response;
+        // `sedeMedia` serve più in basso: è la sede che l'audit registra sulla riga di `audit_scritture_docente` e che il log di
+        // successo scrive (quella della foto, non la sede primaria di chi opera).
+        const { ruolo: role, sedeMedia } = titolo;
 
         // ─── GIÀ NEL CESTINO? ALLORA È GIÀ FATTO ─────────────────────────────
         //
