@@ -292,16 +292,16 @@ export async function titoloAGestireMedia(supabase: SupabaseClient, args: { /* �
 - [ ] **Step 6:** i test nuovi più `__tests__/api/gallery-ripristina.test.ts __tests__/api/zod-coverage.test.ts __tests__/architecture/logging-coverage.test.ts __tests__/architecture/cestino-galleria-ogni-lettura-dichiara.test.ts __tests__/architecture/isolamento-sede-coverage.test.ts` → verdi.
 - [ ] **Step 7:** commit `feat(galleria): cambia orario e pubblica subito per i contenuti programmati`.
 
-### Task 10 e Task 11: Schermate dell'insegnante
+### Task 10: Schermata dell'insegnante — scegliere quando pubblicare
 
-Due compiti, in fila (toccano la stessa pagina e gli stessi file di messaggi):
+**Files:**
+- Create: `src/components/features/gallery/QuandoPubblicare.tsx`
+- Modify: `src/app/(dashboard)/teacher/gallery/page.tsx` (passo `tag` `:1054-1232`, `handleConfirmUpload` `:622-781`), `messages/{it,en}/shared.json`, `messages/{it,en}/teacherServizi.json`
+- Test: `__tests__/components/QuandoPubblicare.test.tsx`, `__tests__/pages/teacher-gallery-programma.test.tsx` (modello: `__tests__/pages/teacher-gallery-video.test.tsx`)
 
-- **Task 10 — scegliere quando pubblicare.** Create: `src/components/features/gallery/QuandoPubblicare.tsx`. Modify: `src/app/(dashboard)/teacher/gallery/page.tsx` (passo `tag` `:1054-1232`, `handleConfirmUpload` `:622-781`), `messages/{it,en}/shared.json`, `messages/{it,en}/teacherServizi.json`. Test: `__tests__/components/QuandoPubblicare.test.tsx`, `__tests__/pages/teacher-gallery-programma.test.tsx` (modello: `teacher-gallery-video.test.tsx`). Consuma `istanteProgrammato` / `cifreRomaDaIstante` / `orarioProposto` (Task 5), `accodaFotoGalleria` con `programmata_per` e `nonProgrammate` (Task 6), `SceltaVideo.programmataPer` (Task 7). Commit: `feat(galleria): l'insegnante sceglie quando pubblicare`.
-- **Task 11 — la sezione «Programmate».** Create: `src/components/features/gallery/ProgrammateSection.tsx`. Modify: la stessa pagina (passo `gallery` `:1000-1039`), gli stessi file di messaggi. Test: `__tests__/components/ProgrammateSection.test.tsx`, un caso in più in `teacher-gallery-programma.test.tsx` (la sezione compare sopra la griglia con `query = classe=<classe scelta>`). Parla con il server solo via `fetch`: `GET /api/gallery?…&stato=programmate` (Task 4), `PATCH /api/gallery/programmate` (Task 9), `DELETE /api/gallery?id=`. Commit: `feat(galleria): sezione Programmate con cambia orario, pubblica subito, elimina`.
+**Interfaces — Consumes:** `istanteProgrammato`, `cifreRomaDaIstante`, `orarioProposto`, `GIORNI_MASSIMI_PROGRAMMAZIONE` da `src/lib/gallery/orario-programmato.ts` (Task 5); `accodaFotoGalleria` che accetta `programmata_per` e l'esito del drain con `nonProgrammate` (Task 6); `SceltaVideo.programmataPer` (Task 7); `DateTimeField` (`src/components/ui/DateTimeField.tsx`: `value`/`onChange` in ISO, `idData`, `idOra`, `labelledBy`, `etichettaData`, `etichettaOra`; mette da sé le 23:59 solo quando l'ora è vuota, quindi qui gli si passa sempre un valore già completo).
 
-Nei passi qui sotto, ciò che riguarda `QuandoPubblicare` e il caricamento è del Task 10; ciò che riguarda `ProgrammateSection` è del Task 11.
-
-**Interfaces — Produces:**
+**Produces:**
 ```ts
 // QuandoPubblicare.tsx
 export interface QuandoPubblicareProps {
@@ -310,31 +310,78 @@ export interface QuandoPubblicareProps {
   programmaDisabilitato?: boolean                              // data di competenza passata scelta dalla segreteria
 }
 export function orarioValido(istante: string, adesso?: Date): boolean   // futuro e entro 60 giorni
-// ProgrammateSection.tsx
-export interface ProgrammateSectionProps { query: string; ricarica: number; onCambiate?: () => void }
 ```
 
 Quello che il titolare ha approvato (bozzetto del 10/12/2026):
 ```
-Quando pubblicare                      PROGRAMMATE (14)
-( ) Subito   (o) Programma             Ven 18 dic, 16:00
-Giorno        Ora                      11 foto, 1 video
-18/12/2026    16:00                    [Cambia orario]
-                                       [Pubblica subito] [Elimina]
+Quando pubblicare
+( ) Subito   (o) Programma
+Giorno        Ora
+18/12/2026    16:00
+
 Escono ven 18 dic, 16:00.
-Fino ad allora le famiglie             ! Ferme: 2 foto
-non li vedono.                           erano per lun 14, 12:30
-                                         manca una liberatoria
-[ Programma 12 contenuti ]             [Apri e correggi] [Elimina]
+Fino ad allora le famiglie non li vedono.
+
+[ Programma 12 contenuti ]
 ```
 
 - [ ] **Step 1: test che falliscono.**
-  - `QuandoPubblicare`: gruppo di due radio con nome accessibile «Quando pubblicare»; con «Programma» compaiono giorno e ora (`DateTimeField`) e la riga «Escono … Fino ad allora le famiglie non li vedono.»; orario passato → messaggio «Scegli un orario futuro.»; oltre 60 giorni → «Puoi programmare al massimo 60 giorni avanti.»; `programmaDisabilitato` → la seconda radio è disabilitata con la spiegazione;
-  - pagina: scegliendo «Programma» il bottone dice «Programma 2 contenuti» ed è disabilitato con orario non valido; alla conferma `accodaFotoGalleria` riceve `programmata_per` in cifre di Roma e **non** `giorno_competenza`, e il video riceve `programmataPer`; con «Subito» gli argomenti sono quelli di oggi; passando a «Programma» l'orario è quello di `orarioProposto()`; se il drain torna `nonProgrammate > 0` compare l'avviso bloccante «Il sistema non ha potuto programmare: i contenuti sono stati pubblicati subito.»;
-  - `ProgrammateSection`: chiama `GET /api/gallery?<query>&stato=programmate&limit=100&offset=0` e le pagine dopo finché servono (tetto 500); zero risultati → non disegna niente; raggruppa per minuto di `programmata_per` con «11 foto, 1 video»; le righe con `trattenuta_il` vanno nel gruppo «Ferme» col motivo («manca una liberatoria» / «ripristinate dal cestino») e l'orario che avevano; «Cambia orario» apre giorno e ora e manda `PATCH /api/gallery/programmate` con tutti gli id del gruppo; «Pubblica subito» chiede conferma e poi manda la PATCH; `ferma-liberatoria` mostra «Manca ancora una liberatoria: restano ferme.»; «Elimina» chiede conferma e chiama `DELETE /api/gallery?id=` per ogni id; dopo ogni azione ricarica e chiama `onCambiate`; errore di rete → messaggio, niente stato perso; nessuna violazione axe.
-- [ ] **Step 2:** rossi. **Step 3:** implementare. La scelta sta nel passo `tag`, sopra il bottone di conferma. Con una data di competenza diversa da oggi «Programma» è disabilitato. `ProgrammateSection` sta nel passo `gallery`, sopra la griglia, con `query = classe=<classe scelta>`. «Apri e correggi» apre i contenuti fermi uno per uno (anteprima con il visore già usato dalla griglia) con il testo «Manca la liberatoria di almeno un bambino taggato. Quando la segreteria l'ha registrata, scegli Riprova a pubblicare. Oppure elimina e ricarica senza quel bambino.» e i bottoni «Riprova a pubblicare», «Cambia orario», «Elimina». Testi in `shared` (componenti) e `teacherServizi` (pagina), it e en. Date con `quandoRelativo` / `formattaIstante`, mai formattate a mano.
-- [ ] **Step 4:** i test nuovi del compito più `__tests__/pages/teacher-gallery-*.test.tsx __tests__/components/DateTimeField.test.tsx` e i lock di `__tests__/i18n` e `__tests__/a11y` → verdi.
-- [ ] **Step 5:** commit del compito (messaggi qui sopra).
+  - `QuandoPubblicare`: gruppo di due radio con nome accessibile «Quando pubblicare»; con «Subito» giorno e ora non ci sono; con «Programma» compaiono giorno e ora e la riga «Escono <giorno e ora>. Fino ad allora le famiglie non li vedono.»; orario passato → «Scegli un orario futuro.»; oltre 60 giorni → «Puoi programmare al massimo 60 giorni avanti.»; `programmaDisabilitato` → la seconda radio è disabilitata, con la spiegazione «Con una data di competenza passata i contenuti escono subito.»; nessuna violazione axe;
+  - `orarioValido`: falso su stringa vuota, su un minuto fa, su 61 giorni avanti; vero su 60 giorni esatti e su fra un'ora;
+  - pagina: scegliendo «Programma» l'orario di partenza è `orarioProposto()`; il bottone dice «Programma 2 contenuti» (plurale ICU, «Programma 1 contenuto» al singolare) ed è disabilitato con orario non valido; alla conferma `accodaFotoGalleria` riceve `programmata_per` in cifre di Roma (`cifreRomaDaIstante`) e **non** `giorno_competenza`, e il video (`avviaVideo` / `avviaVideoNativo`) riceve `programmataPer` e non `giornoCompetenza`; con «Subito» gli argomenti sono identici a quelli di oggi; se il drain torna `nonProgrammate > 0` compare l'avviso bloccante «Il sistema non ha potuto programmare: i contenuti sono stati pubblicati subito.»; a caricamento programmato riuscito l'avviso dice «Programmati: escono <giorno e ora>.»; dopo la conferma la scelta torna a «Subito».
+- [ ] **Step 2:** rossi.
+- [ ] **Step 3: implementare.** La scelta sta nel passo `tag`, sopra il bottone di conferma. Con una data di competenza diversa da oggi (`giornoCompetenza !== oggi`) «Programma» è disabilitato. Testi dei componenti in `shared`, della pagina in `teacherServizi`, it e en. Date con `formattaIstante` / `quandoRelativo` (`src/i18n/config.ts`, `src/lib/i18n/quando-relativo.ts`), mai formattate a mano.
+- [ ] **Step 4:** i due test nuovi più `__tests__/pages/teacher-gallery-*.test.tsx __tests__/components/DateTimeField.test.tsx` e i lock di `__tests__/i18n` e `__tests__/a11y` → verdi.
+- [ ] **Step 5:** commit `feat(galleria): l'insegnante sceglie quando pubblicare`.
+
+### Task 11: Schermata dell'insegnante — la sezione «Programmate»
+
+**Files:**
+- Create: `src/components/features/gallery/ProgrammateSection.tsx`
+- Modify: `src/app/(dashboard)/teacher/gallery/page.tsx` (passo `gallery` `:1000-1039`), `messages/{it,en}/shared.json`
+- Test: `__tests__/components/ProgrammateSection.test.tsx`, un caso in più in `__tests__/pages/teacher-gallery-programma.test.tsx`
+
+**Interfaces — Consumes** (solo via `fetch`): `GET /api/gallery?<query>&stato=programmate&limit=&offset=` → `{ media, total, limit, offset }`, righe con `id, file_type, file_url, programmata_per, trattenuta_il, trattenuta_motivo ('liberatoria' | 'ripristino' | null), created_at` (Task 4); `PATCH /api/gallery/programmate` con `{ ids, azione: 'cambia_orario' | 'pubblica_subito', programmata_per? }` → `{ esiti: [{ id, esito }] }`, `esito` in `'riprogrammata' | 'pubblicata' | 'ferma-liberatoria' | 'non-programmata' | 'non-trovata' | 'non-autorizzata'` (Task 9); `DELETE /api/gallery?id=<uuid>` (esistente). `orarioValido`, `QuandoPubblicare` non serve: per «Cambia orario» basta `DateTimeField` con `orarioValido` (Task 10) e `cifreRomaDaIstante` (Task 5).
+
+**Produces:**
+```ts
+// ProgrammateSection.tsx
+export interface ProgrammateSectionProps { query: string; ricarica: number; onCambiate?: () => void }
+```
+`query` è la parte di query string che dice il perimetro (`classe=<classe>` per l'insegnante, `scope=sede&scuolaId=<uuid>` per la segreteria); `ricarica` è un contatore: quando cambia, la sezione rilegge.
+
+Quello che il titolare ha approvato (bozzetto del 10/12/2026):
+```
+PROGRAMMATE (14)
+Ven 18 dic, 16:00
+11 foto, 1 video
+[Cambia orario]
+[Pubblica subito] [Elimina]
+
+! Ferme: 2 foto
+  erano per lun 14, 12:30
+  manca una liberatoria
+[Apri e correggi] [Elimina]
+```
+
+- [ ] **Step 1: test che falliscono.**
+  - chiama `GET /api/gallery?<query>&stato=programmate&limit=100&offset=0` e le pagine dopo finché `total` lo chiede (tetto 500 righe); con le intestazioni d'identità che usa la pagina (stesso aiutante di `fetch` della griglia);
+  - zero risultati → non disegna niente (nessun titolo, nessun riquadro vuoto);
+  - titolo «Programmate (14)»; un gruppo per ogni minuto di `programmata_per`, in ordine di orario, con «11 foto, 1 video» (plurali ICU; «1 foto», «1 video»);
+  - le righe con `trattenuta_il` stanno in un gruppo «Ferme» separato, con il motivo («manca una liberatoria» per `liberatoria`, «ripristinate dal cestino» per `ripristino`) e l'orario che avevano;
+  - «Cambia orario» apre giorno e ora (precompilati con l'orario del gruppo); conferma disabilitata se `orarioValido` è falso; alla conferma manda `PATCH /api/gallery/programmate` con **tutti** gli id del gruppo, `azione: 'cambia_orario'` e `programmata_per` in cifre di Roma;
+  - «Pubblica subito» chiede conferma («Pubblicare adesso 12 contenuti? Le famiglie li vedranno e riceveranno un avviso.») e poi manda la PATCH con `azione: 'pubblica_subito'`; se fra gli esiti c'è `ferma-liberatoria` mostra «Manca ancora una liberatoria: restano ferme.»; se c'è `non-autorizzata` mostra «Alcuni contenuti non sono tuoi: non sono stati toccati.»;
+  - «Elimina» chiede conferma («Eliminare 12 contenuti programmati? Finiscono nel cestino.») e chiama `DELETE /api/gallery?id=` per ogni id, uno alla volta; se uno fallisce si ferma, dice quanti ne ha eliminati e rilegge;
+  - «Apri e correggi» (solo sul gruppo «Ferme») apre un dialogo con i contenuti fermi uno per uno (miniatura), il testo «Manca la liberatoria di almeno un bambino taggato. Quando la segreteria l'ha registrata, scegli Riprova a pubblicare. Oppure elimina e ricarica senza quel bambino.» (per `ripristino`: «Questo contenuto è stato ripristinato dal cestino. Scegli quando farlo uscire.») e i bottoni «Riprova a pubblicare» (PATCH `pubblica_subito` su quell'id), «Cambia orario», «Elimina»;
+  - dopo ogni azione riuscita rilegge e chiama `onCambiate`; quando `ricarica` cambia rilegge;
+  - errore di rete o risposta non ok → messaggio d'errore dentro la sezione, i gruppi già mostrati restano; 503 → «La programmazione non è disponibile in questo momento. Riprova fra poco.»;
+  - nessuna violazione axe; i bottoni hanno un nome accessibile che dice anche il gruppo («Cambia orario di ven 18 dic, 16:00»);
+  - pagina: nel passo `gallery` la sezione sta sopra la griglia con `query = classe=<classe scelta>`; dopo un caricamento riuscito `ricarica` aumenta; `onCambiate` rilancia `loadMedia`.
+- [ ] **Step 2:** rossi.
+- [ ] **Step 3: implementare.** Un solo file per la sezione; se supera le 400 righe il dialogo «Apri e correggi» va in `src/components/features/gallery/ProgrammateFerme.tsx`. I dialoghi di conferma usano il componente di dialogo già usato da `DialogoEliminaMedia` (stesso comportamento di fuoco e tastiera). Le miniature usano la stessa via con cui `MediaGrid` ottiene l'URL firmato; per un video basta l'icona. Testi in `shared`, it e en. Date con `formattaIstante` / `quandoRelativo`.
+- [ ] **Step 4:** i test del compito più `__tests__/pages/teacher-gallery-*.test.tsx` e i lock di `__tests__/i18n` e `__tests__/a11y` → verdi.
+- [ ] **Step 5:** commit `feat(galleria): sezione Programmate con cambia orario, pubblica subito, elimina`.
+
 
 ### Task 12: Schermata della segreteria, PRD, gate intero
 
@@ -352,21 +399,9 @@ non li vedono.                           erano per lun 14, 12:30
 
 ---
 
-## Ordine e compiti che possono correre insieme
+## Ordine
 
-I compiti del database (1, 2 e la parte SQL dell'8: migrazione del giro, test del giro, test della salute) toccano solo `supabase/migrations/**`, `__tests__/db/**` e i test `*-sql.test.ts`: possono correre accanto a quelli del codice.
-
-| Giro | Database | Codice |
-|---|---|---|
-| 1 | Task 1 | Task 3 |
-| 2 | Task 2 | Task 4 |
-| 3 | Task 8 · parte SQL | Task 5 |
-| 4 | — | Task 6 ‖ Task 7 |
-| 5 | — | Task 8 · libreria e route ‖ Task 10 |
-| 6 | — | Task 9 ‖ Task 11 |
-| 7 | — | Task 12 |
-
-Chi lavora accanto a un altro nella stessa copia: `git add` solo dei propri file e `git commit -m … -- <percorsi>`; un errore di `tsc` o di `eslint` dentro un file che non è del proprio compito non si corregge e non si aspetta: si segnala nel resoconto.
+I compiti si eseguono **in fila, dall'1 al 12**, uno alla volta nella stessa copia di lavoro: ognuno parte dal commit del precedente e ha la sua revisione prima che cominci il successivo.
 
 ## Dopo i compiti (chi coordina)
 
