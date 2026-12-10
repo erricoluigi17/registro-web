@@ -146,12 +146,13 @@ const C = 'Kidville Cesa'
  * (`scripts/landing-foto.mjs`, `RITAGLI`), e le misure qui sotto sono quelle del ritaglio.
  */
 const F = {
-  festa: foto('kidville-infanzia-festa-del-gelato', 'Bambini di Kidville alla festa del gelato, con la tuta della scuola', 1600, 1000),
-  scienziate: foto('kidville-infanzia-laboratorio-scienze', 'Due bambine col camice da scienziate durante un laboratorio', 1600, 1600),
+  pittura: foto('kidville-infanzia-pittura-cavalletto', 'Bambini con la tuta Kidville dipingono al cavalletto', 1080, 1350),
   lente: foto('kidville-infanzia-scienziata-con-lente', 'Una bambina col camice guarda con la lente d’ingrandimento', 1600, 1600),
   biscotti: foto('kidville-infanzia-biscotti-di-natale', 'Bambini che decorano i biscotti di Natale', 1600, 1600),
-  merenda: foto('kidville-infanzia-merenda', 'Una bambina col fiocco rosso fa merenda con la frutta', 1200, 1200),
-  pittura: foto('kidville-infanzia-pittura-cavalletto', 'Bambini che dipingono al cavalletto', 1200, 1200),
+  notte: foto('kidville-laboratorio-notte-stellata', 'Due bambini con la tuta Kidville rimettono una stella sul tappeto della Notte stellata', 1080, 1080),
+  colori: foto('kidville-laboratorio-colori-insieme', 'Due bambine con la divisa Kidville ridono col pennello in mano', 1200, 1200),
+  zuccherini: foto('kidville-laboratorio-biscotti-zuccherini', 'Un bambino col cappello da elfo mette gli zuccherini sui biscotti', 1200, 1200),
+  impasto: foto('kidville-laboratorio-biscotti-impasto', 'Due mani di bambino impastano i biscotti nella ciotola', 1200, 1200),
   gNanna: foto('kidville-giugliano-nido-stanza-nanna', 'Stanza della nanna con le stelle sul soffitto', 1164, 727, `La stanza della nanna · ${G}`),
   gPsico: foto('kidville-giugliano-nido-psicomotricita', 'Sala di psicomotricità con il percorso morbido', 1600, 1062, `Psicomotricità · ${G}`),
   gPrimaria: foto('kidville-giugliano-primaria-aula', 'Aula della primaria con la lavagna digitale', 1600, 1062, `Aula della primaria · ${G}`),
@@ -195,7 +196,8 @@ export const CONTENUTI: ContenutiVisita = {
   // 2 · Perché scegliere Kidville (verde)
   perche: {
     titolo: 'Perché scegliere Kidville',
-    foto: F.festa,
+    // Scelta dal titolare il 10/12/2026 (provino 8): in 4:5, come l'ha vista.
+    foto: F.pittura,
     punti: [
       { icona: 'inglese', titolo: 'Inglese col madrelingua', testo: 'Dai 3 anni gli insegnanti madrelingua di British Institutes entrano in classe. È compreso, non è un corso a parte.' },
       { icona: 'musica', titolo: 'Musica, danza, teatro e psicomotricità', testo: 'I laboratori sono il cuore della didattica Kidville: si impara con il corpo, la voce e le mani.' },
@@ -224,14 +226,15 @@ export const CONTENUTI: ContenutiVisita = {
     ],
   },
 
-  // 5 · Foto con i bambini (crema). PROVVISORIE: le sceglie il titolare dai provini numerati. Per ora i provini 2-4
-  // (le ritoccate) e due fotogrammi dei reel; il provino 1, la festa, è già la foto di «Perché scegliere Kidville».
+  // 5 · Foto con i bambini (crema), quadrate. Scelte dal titolare il 10/12/2026 (provini 3, 4, 22, 44, 57, 54), con la
+  // riga che ha visto sotto ogni foto, parola per parola.
   fotoBambini: [
-    { foto: F.scienziate, riga: 'Al laboratorio di scienze, col camice.' },
-    { foto: F.lente, riga: 'Da vicino si capisce meglio.' },
-    { foto: F.biscotti, riga: 'I biscotti di Natale, decorati da loro.' },
-    { foto: F.merenda, riga: 'La merenda con la frutta.' },
-    { foto: F.pittura, riga: 'Al cavalletto, come i pittori.' },
+    { foto: F.lente, riga: 'La Giornata della scienza: si guarda tutto con la lente' },
+    { foto: F.biscotti, riga: 'A Natale i biscotti li decorano loro' },
+    { foto: F.notte, riga: 'Sul tappeto della Notte stellata la stella torna al suo posto' },
+    { foto: F.colori, riga: 'Si colora insieme, e intanto si ride' },
+    { foto: F.zuccherini, riga: 'Un pizzico di zuccherini, con due dita' },
+    { foto: F.impasto, riga: 'Le mani in pasta, per davvero' },
   ],
 
   // 6 · Il nostro metodo e la giornata (gialla)

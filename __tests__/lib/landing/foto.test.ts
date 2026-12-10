@@ -59,6 +59,17 @@ describe('foto della pagina /visita', () => {
     expect([width, height]).toEqual([larghezza, altezza])
   })
 
+  it('la foto grande di «Perché scegliere Kidville» è in 4:5, come l’ha scelta il titolare; la fascia è tutta quadrata', () => {
+    // Un 16:10 di quel fotogramma lascerebbe fuori metà di quello che il titolare ha visto (la tela, la mano, il viso).
+    expect(CONTENUTI.perche.foto.larghezza / CONTENUTI.perche.foto.altezza).toBeCloseTo(4 / 5, 3)
+    for (const b of CONTENUTI.fotoBambini) expect(b.foto.larghezza, b.foto.file).toBe(b.foto.altezza)
+  })
+
+  it('le righe sotto le foto dei bambini sono quelle viste dal titolare: niente punto finale', () => {
+    expect(CONTENUTI.fotoBambini).toHaveLength(6)
+    for (const b of CONTENUTI.fotoBambini) expect(b.riga).not.toMatch(/[.]$/)
+  })
+
   it('le immagini del primo schermo sono leggere: logo, Sindaco e casette insieme sotto i 60 KB', () => {
     const peso = ['logo-giallo.webp', 'sindaco.webp', 'casette.webp'].reduce((n, f) => n + statSync(join(PUBBLICA, 'visita', f)).size, 0)
     expect(peso).toBeLessThan(60 * 1024)
