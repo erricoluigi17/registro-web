@@ -632,4 +632,43 @@ describe('galleria programmata · video, trigger, permessi, esenzioni', () => {
       await prova.close()
     }
   })
+  it('15 · il rilascio passa su una riga di un anno CHIUSO, attraverso la guardia vera dell’anno (programmata a cavallo del cambio d’anno)', async () => {
+    const ANNO = '77777777-7777-4777-8777-777777777777'
+    const vecchio = migrazione('_anno_passaggio_da_fare.sql')
+    // L'impalcatura minima per la guardia VERA (le due funzioni sono copiate dal file, non riscritte): le tre tabelle che legge,
+    // la sede della riga (la sola funzione stub: la galleria porta `scuola_id`) e il trigger di `galleria_media_v2`.
+    await db.exec(`
+      ALTER TABLE public.galleria_media_v2 ADD COLUMN IF NOT EXISTS anno_id uuid;
+      CREATE TABLE public.anno_regole (id boolean PRIMARY KEY DEFAULT true, controlli_rigidi boolean NOT NULL DEFAULT false,
+        guardia_attiva boolean NOT NULL DEFAULT true, dichiarato_transitorio boolean NOT NULL DEFAULT false, guardia_osserva boolean NOT NULL DEFAULT false);
+      INSERT INTO public.anno_regole DEFAULT VALUES;
+      CREATE TABLE public.anno_tabelle (tabella text PRIMARY KEY, modo text NOT NULL, colonna_data text, colonna_data_riserva text, via_sede text,
+        madre_tabella text, madre_colonna text, colonna_creazione text, rigida boolean NOT NULL DEFAULT false, segue_data boolean NOT NULL DEFAULT false,
+        guardia text NOT NULL DEFAULT 'piena', riserva_permanente boolean NOT NULL DEFAULT false, sede_facoltativa boolean NOT NULL DEFAULT false);
+      INSERT INTO public.anno_tabelle (tabella, modo, colonna_data, via_sede, colonna_creazione)
+        VALUES ('galleria_media_v2', 'data', 'created_at', 'scuola_id', 'created_at');
+      CREATE TABLE public.anni_sede (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), scuola_id uuid NOT NULL, anno_id uuid NOT NULL, stato text NOT NULL, inizio date);
+      INSERT INTO public.anni_sede (scuola_id, anno_id, stato, inizio) VALUES ('${SEDE}', '${ANNO}', 'chiuso', '2025-09-01');
+      CREATE FUNCTION public.anno_guardia_sede(p_tabella text, p_riga jsonb, p_livello integer DEFAULT 0) RETURNS uuid
+        LANGUAGE sql AS $f$ SELECT (p_riga ->> 'scuola_id')::uuid $f$;
+    `)
+    await db.exec(funzione(vecchio, 'anno_guardia_verifica'))
+    await db.exec(funzione(vecchio, 'anno_assegna_e_verifica'))
+    const id = await inserisci({ programmata: "now() - interval '2 hours'" })
+    await db.query('UPDATE public.galleria_media_v2 SET anno_id = $2 WHERE id = $1', [id, ANNO])
+    await db.exec(`CREATE TRIGGER trg_zz_anno_assegna_e_verifica BEFORE INSERT OR UPDATE OR DELETE ON public.galleria_media_v2
+      FOR EACH ROW EXECUTE FUNCTION public.anno_assegna_e_verifica();`)
+    try {
+      // Controllo che la guardia sia VIVA: una correzione di contenuto sulla stessa riga è rifiutata.
+      await expect(db.query('UPDATE public.galleria_media_v2 SET caption = $2 WHERE id = $1', [id, 'ritocco'])).rejects.toThrow(/ANNO_CHIUSO/)
+      // Il rilascio, che tocca solo le colonne esenti, passa.
+      const esiti = await rilascia(null, false, 10)
+      expect(esiti.map((e) => e.esito)).toEqual(['uscita'])
+      const r = await riga(id)
+      expect(r.programmata_per).toBeNull()
+      expect(messo(r.pubblicata_il)).toBe(true)
+    } finally {
+      await db.exec('DROP TRIGGER trg_zz_anno_assegna_e_verifica ON public.galleria_media_v2')
+    }
+  })
 })
