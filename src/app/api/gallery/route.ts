@@ -40,7 +40,7 @@ import { colonnaSedeAssente, degradoSedeLecito } from '@/lib/forms/degrado-sede'
 // CI). Riscriverle qui a mano — un `.is('eliminato_il', null)` per ogni lettura —
 // sarebbe la sesta copia di una condizione di visibilità in una rotta che ne ha
 // già perse due per strada (il filtro di sede nella POST, poi nel PATCH).
-import { ancheNelCestino, colonnaCestinoAssente, soloNelCestino, soloVive, viveAncheProgrammate } from '@/lib/gallery/cestino';
+import { ancheNelCestino, colonnaCestinoAssente, soloNelCestino, soloProgrammate, soloVive, viveAncheProgrammate } from '@/lib/gallery/cestino';
 import { logScrittura } from '@/lib/audit/scrittura';
 import { withRoute } from '@/lib/logging/with-route';
 import { logErrore, logEvento } from '@/lib/logging/logger';
@@ -87,7 +87,11 @@ const getQuerySchema = z.object({
     // dichiarata in ogni chiamata, e nessuna lettura resta senza filtro per
     // omissione. `z.enum` chiude la porta ai valori inventati: `stato=tutti`
     // è un 400, non un ripiego silenzioso su ciò che fa più comodo.
-    stato: z.enum(['vive', 'cestino']).default('vive'),
+    //
+    // `programmate` (dal 2026-12) è la terza lettura della stessa famiglia: i contenuti caricati e in attesa di
+    // uscire. Li vede solo chi lavora (docente nel suo perimetro di classe, segreteria con `scope=sede`): le
+    // famiglie non hanno nessuna strada per chiederli, vedi la regola nel `superRefine`.
+    stato: z.enum(['vive', 'cestino', 'programmate']).default('vive'),
 });
 
 /**
@@ -146,6 +150,27 @@ const getQuerySchemaCoerente = getQuerySchema.superRefine((q, ctx) => {
             path: ['stato'],
             message: 'stato=cestino si usa solo con scope=sede',
         });
+    }
+    // L'ELENCO «PROGRAMMATE» È DI CHI LAVORA, e la porta è questa regola, prima del gate e del database.
+    //  · `studentId` NO: è il parametro della famiglia (e della tendina del bambino nella vista di sede).
+    //    Un contenuto che non è ancora uscito non si cerca «per bambino», e un genitore — che arriva sempre con
+    //    `studentId`, il suo gate è `requireParentOfStudent` — non deve poter nemmeno formulare la domanda;
+    //  · serve un perimetro: o la classe (docente) o la sede (segreteria). Senza, sarebbe «tutte le programmate».
+    if (q.stato === 'programmate') {
+        if (q.studentId) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['studentId'],
+                message: 'stato=programmate non si usa con studentId',
+            });
+        }
+        if (q.scope !== 'sede' && !q.classe) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['stato'],
+                message: 'stato=programmate richiede la classe o scope=sede',
+            });
+        }
     }
 });
 
@@ -269,6 +294,8 @@ export const GET = withRoute('gallery:GET', async (request: Request) => {
         // `scope === 'sede'`: `vistaCestino` è sempre un sottoinsieme di
         // `vistaSede`, gate e isolamento compresi.
         const vistaCestino = stato === 'cestino';
+        // …e `stato === 'programmate'` implica `classe` oppure `scope=sede`, mai `studentId`.
+        const vistaProgrammate = stato === 'programmate';
         const limit = Math.min(Math.max(parseInt(q.data.limit ?? '30') || 30, 1), 100);
         const offset = Math.max(parseInt(q.data.offset ?? '0') || 0, 0);
 
@@ -525,42 +552,66 @@ export const GET = withRoute('gallery:GET', async (request: Request) => {
 
         // Builder dei media. Due interruttori, e servono ENTRAMBI al degrado del
         // DB E2E della CI, che non è migrato: `conScuola=false` toglie il filtro
-        // di sede (colonna `scuola_id` assente → 42703), `conCestino=false`
-        // toglie il filtro del cestino (colonne `eliminato_il`/`file_rimosso_il`
-        // assenti → 42703). Sono due degradi distinti perché sono due colonne
-        // distinte, e perché sbagliare a indovinare quale manca significa
-        // spegnere un isolamento che invece c'era.
-        const buildMedia = (conScuola: boolean, conCestino: boolean) => {
-            // LE FOTO VIVE, O QUELLE NEL CESTINO: mai le due cose insieme, e mai
-            // per omissione. `soloVive` è ciò che rende «Elimina» immediato in
-            // TUTTE E TRE le modalità di lettura (famiglia, classe, sede) con una
-            // riga sola; la policy RLS della migrazione fa la stessa cosa per chi
-            // legge la tabella senza passare da qui.
+        // di sede (colonna `scuola_id` assente → 42703), `livello` toglie i filtri
+        // nuovi UNO ALLA VOLTA, dal più recente:
+        //   · `'pieno'`              — tutti i filtri (il caso di sempre);
+        //   · `'senza-programmate'`  — niente `programmata_per`, ma cestino e sede restano
+        //                              (la colonna è dell'ultima migrazione, la prima a mancare);
+        //   · `'senza-cestino'`      — niente filtro del cestino né delle programmate
+        //                              (colonne `eliminato_il`/`file_rimosso_il` assenti).
+        // Sono degradi distinti perché sono colonne distinte, e perché sbagliare a
+        // indovinare quale manca significa spegnere un isolamento che invece c'era.
+        const buildMedia = (conScuola: boolean, livello: 'pieno' | 'senza-programmate' | 'senza-cestino') => {
+            // LE FOTO VIVE, O QUELLE NEL CESTINO, O QUELLE IN ATTESA DI USCIRE: mai due
+            // cose insieme, e mai per omissione. `soloVive` è ciò che rende «Elimina»
+            // immediato e le programmate invisibili in TUTTE E TRE le modalità di lettura
+            // (famiglia, classe, sede) con una riga sola; la policy RLS della migrazione fa
+            // la stessa cosa per chi legge la tabella senza passare da qui.
             //
-            // ⚠️ La tabella è nominata TRE VOLTE, e non è una svista da accorpare
+            // ⚠️ La tabella è nominata una volta PER RAMO, e non è una svista da accorpare
             // in un `if` dopo la catena: il lock
             // `__tests__/architecture/cestino-galleria-ogni-lettura-dichiara.test.ts`
             // misura la SINGOLA query, e un filtro applicato «da qualche parte più
             // sotto» è per lui indistinguibile da un filtro dimenticato. Ha
             // ragione: è esattamente così che si perde una lettura su otto.
-            let query = !conCestino
+            // ⚠️ Due booleani e non `livello === '…'` dentro il ternario: il lock di isolamento fra sedi
+            // (`isolamento-sede-coverage`) riconosce la variabile `query` solo se fra il `=` e `supabase`
+            // ci sono soltanto nomi, `!`, `?` e `:`. Un confronto lì in mezzo gli farebbe perdere il filtro
+            // di sede che arriva più sotto per continuazione.
+            const tieniCestino = livello !== 'senza-cestino';
+            const tieniProgrammate = livello === 'pieno';
+            let query = !tieniCestino
                 ? ancheNelCestino(
                     supabase.from('galleria_media_v2').select('*', { count: 'exact' }),
                     'degrado del DB E2E della CI, che non e migrato: le colonne del cestino non esistono e un filtro senza via duscita spegnerebbe la galleria intera invece di mostrare meno',
                 )
                 : vistaCestino
                     ? soloNelCestino(supabase.from('galleria_media_v2').select('*', { count: 'exact' }))
-                    : soloVive(supabase.from('galleria_media_v2').select('*', { count: 'exact' }));
+                    : vistaProgrammate
+                        ? soloProgrammate(supabase.from('galleria_media_v2').select('*', { count: 'exact' }))
+                        : !tieniProgrammate
+                            ? viveAncheProgrammate(
+                                supabase.from('galleria_media_v2').select('*', { count: 'exact' }),
+                                'degrado su un database senza la colonna programmata_per: senza la colonna niente puo essere in attesa di uscire, quindi il solo filtro del cestino e tutto cio che resta da applicare',
+                            )
+                            : soloVive(supabase.from('galleria_media_v2').select('*', { count: 'exact' }));
 
             // L'ORDINE DEL CESTINO È QUELLO DELL'ELIMINAZIONE, non dello scatto.
             // Chi apre il cestino cerca «la foto che ho appena buttato», e su
             // 1318 righe una foto di settembre eliminata oggi finirebbe sotto
             // decine di foto di ottobre eliminate la settimana scorsa.
-            query = vistaCestino && conCestino
+            //
+            // L'ORDINE DELLE PROGRAMMATE È QUELLO DELL'USCITA: la prossima a uscire in cima,
+            // poi, a parità d'ora, la prima caricata. Le viste vive restano per caricamento.
+            query = vistaCestino && livello !== 'senza-cestino'
                 ? query.order('eliminato_il', { ascending: false })
-                : query.order('created_at', { ascending: false });
+                : vistaProgrammate
+                    ? query.order('programmata_per', { ascending: true }).order('created_at', { ascending: true })
+                    : query.order('created_at', { ascending: false });
 
-            if (date) {
+            // `date` è il giorno di caricamento: per le programmate non ha senso (l'elenco è corto
+            // e ordinato per uscita), quindi si ignora invece di restringerlo in silenzio.
+            if (date && !vistaProgrammate) {
                 query = query
                     .gte('created_at', `${date}T00:00:00.000Z`)
                     .lte('created_at', `${date}T23:59:59.999Z`);
@@ -642,53 +693,92 @@ export const GET = withRoute('gallery:GET', async (request: Request) => {
         if (paginaFamiglia?.stato === 'guasto') return rispostaGuastoGiaRegistrato();
         let mediaRes = paginaFamiglia?.stato === 'ok'
             ? { data: paginaFamiglia.media, count: paginaFamiglia.totale, error: null }
-            : await buildMedia(true, true);
+            : await buildMedia(true, 'pieno');
         let cestinoDegradato = false;
         const colonnaAssente = (e: unknown) => {
             const err = e as { code?: string } | null;
             return colonnaCestinoAssente(err) || colonnaSedeAssente(err);
         };
 
+        // ─── GLI SCALINI, in quest'ordine, e ognuno toglie UN filtro solo ──────
+        //  1. il filtro delle PROGRAMMATE (la colonna più nuova, e in produzione l'unica che può mancare
+        //     finché la migrazione non è arrivata): si tengono sede E cestino;
+        //  2. anche quello del cestino, tenendo la sede (il DB E2E della CI non ha né l'uno né l'altro);
+        //  3. solo allora la sede, con la regola storica e il suo guard.
+        // Ogni gradino riparte dalla query COMPLETA di quel livello: il filtro di sede non cade mai prima di quello nuovo.
         if (colonnaAssente(mediaRes.error)) {
-            // Primo sospettato: le colonne del cestino, che sono le più nuove (e
-            // in CI sono quelle che mancano davvero). Si toglie SOLO quel filtro e
-            // si tiene la sede: se la query guarisce, la colonna mancante era
-            // quella — misurato, non dedotto — e l'isolamento di sede non è stato
-            // toccato.
-            const senzaCestino = await buildMedia(true, false);
-            if (!colonnaAssente(senzaCestino.error)) {
-                cestinoDegradato = true;
-                mediaRes = senzaCestino;
-            } else {
-                // Manca (anche) `scuola_id`: da qui in giù è la regola storica,
-                // col suo guard. Si rileggeva SEMPRE senza il filtro di sede: su
-                // un impianto multi-sede è il fail-open peggiore, perché scatta
-                // proprio quando l'isolamento non è disponibile. Vale la stessa
-                // regola della modulistica (`degradoSedeLecito`): si prosegue
-                // senza filtro SOLO se non c'è niente da isolare (al più una sede
-                // reale), altrimenti si NEGA.
-                if (!(await degradoSedeLecito(supabase, 'gallery:GET'))) {
-                    // Configurazione d'isolamento mancante su impianto multi-sede:
-                    // è un incidente, quindi `error`, mai `info`.
-                    logEvento('galleria', 'error', {
-                        operazione: 'gallery:GET',
-                        esito: 'colonna-sede-assente-degrado-negato',
-                    });
-                    return NextResponse.json(
-                        { error: 'Isolamento per sede non disponibile' },
-                        { status: 500 }
-                    );
-                }
-                logEvento('galleria', 'info', {
+            if (vistaProgrammate) {
+                // L'ELENCO DELLE PROGRAMMATE su un impianto senza la colonna è VUOTO, e dirlo è l'unica
+                // risposta vera: senza `programmata_per` non può esistere niente in attesa. Non si scende a
+                // un elenco «senza filtro» (sarebbero le foto vive spacciate per programmate), e non è un
+                // errore: la CI e gli impianti non migrati restano in piedi. `warn`, perché in produzione
+                // la colonna c'è e se manca è un incidente.
+                logEvento('galleria', 'warn', {
                     operazione: 'gallery:GET',
-                    esito: 'degrado-scuola-id-assente',
+                    esito: 'degrado-programmate-colonna-assente',
+                    stato,
                 });
-                mediaRes = await buildMedia(false, true);
-                // …e se anche senza la sede fallisce, allora mancano entrambe: è
-                // esattamente il DB E2E della CI.
-                if (colonnaAssente(mediaRes.error)) {
+                return NextResponse.json({ media: [], total: 0, limit, offset });
+            }
+            // Primo gradino: via il solo filtro delle programmate. Per il cestino non serve (il suo filtro
+            // non nomina `programmata_per`: la stessa query fallirebbe uguale).
+            const senzaProgrammate = vistaCestino ? null : await buildMedia(true, 'senza-programmate');
+            if (senzaProgrammate && !colonnaAssente(senzaProgrammate.error)) {
+                logEvento('galleria', 'warn', {
+                    operazione: 'gallery:GET',
+                    esito: 'degrado-programmate-colonna-assente',
+                    stato,
+                });
+                mediaRes = senzaProgrammate;
+            } else {
+                // Secondo gradino: anche il cestino, tenendo SOLO la sede. Se la query guarisce, la colonna
+                // mancante era quella — misurato, non dedotto — e l'isolamento di sede non è stato toccato.
+                const senzaCestino = await buildMedia(true, 'senza-cestino');
+                if (!colonnaAssente(senzaCestino.error)) {
+                    if (!vistaCestino) {
+                        logEvento('galleria', 'warn', {
+                            operazione: 'gallery:GET',
+                            esito: 'degrado-programmate-colonna-assente',
+                            stato,
+                        });
+                    }
                     cestinoDegradato = true;
-                    mediaRes = await buildMedia(false, false);
+                    mediaRes = senzaCestino;
+                } else {
+                    // Manca (anche) `scuola_id`: da qui in giù è la regola storica,
+                    // col suo guard. Si rileggeva SEMPRE senza il filtro di sede: su
+                    // un impianto multi-sede è il fail-open peggiore, perché scatta
+                    // proprio quando l'isolamento non è disponibile. Vale la stessa
+                    // regola della modulistica (`degradoSedeLecito`): si prosegue
+                    // senza filtro SOLO se non c'è niente da isolare (al più una sede
+                    // reale), altrimenti si NEGA.
+                    if (!(await degradoSedeLecito(supabase, 'gallery:GET'))) {
+                        // Configurazione d'isolamento mancante su impianto multi-sede:
+                        // è un incidente, quindi `error`, mai `info`.
+                        logEvento('galleria', 'error', {
+                            operazione: 'gallery:GET',
+                            esito: 'colonna-sede-assente-degrado-negato',
+                        });
+                        return NextResponse.json(
+                            { error: 'Isolamento per sede non disponibile' },
+                            { status: 500 }
+                        );
+                    }
+                    logEvento('galleria', 'info', {
+                        operazione: 'gallery:GET',
+                        esito: 'degrado-scuola-id-assente',
+                    });
+                    // Senza la sede, ma coi filtri nuovi finché reggono: prima tutti, poi il solo cestino, poi nessuno.
+                    mediaRes = await buildMedia(false, 'pieno');
+                    if (colonnaAssente(mediaRes.error) && !vistaCestino) {
+                        mediaRes = await buildMedia(false, 'senza-programmate');
+                    }
+                    // …e se anche senza la sede fallisce, allora mancano entrambe: è
+                    // esattamente il DB E2E della CI.
+                    if (colonnaAssente(mediaRes.error)) {
+                        cestinoDegradato = true;
+                        mediaRes = await buildMedia(false, 'senza-cestino');
+                    }
                 }
             }
         }
@@ -781,7 +871,7 @@ export const GET = withRoute('gallery:GET', async (request: Request) => {
         // la foto di un minore più a lungo.
         const conLink = await firmaMediaGalleria(supabase, conAlunni, 'gallery:GET');
 
-        if (vistaSede) {
+        if (vistaSede || vistaProgrammate) {
             // Evento critico ⇒ si logga anche il SUCCESSO: questa è la lettura di
             // un plesso INTERO di foto di minori, e senza una riga per il caso
             // buono «nessun log» non distinguerebbe «tutto ok» da «non è mai
@@ -793,7 +883,7 @@ export const GET = withRoute('gallery:GET', async (request: Request) => {
                 // l'elenco di ciò che qualcuno ha deciso di nascondere, e «chi lo
                 // ha aperto e quando» è la sola traccia che ne resta (la riga
                 // dell'eliminazione dice chi ha buttato, non chi ha guardato).
-                esito: vistaCestino ? 'vista-cestino' : 'vista-sede',
+                esito: vistaCestino ? 'vista-cestino' : vistaProgrammate ? 'vista-programmate' : 'vista-sede',
                 stato,
                 sede_id: plessi[0],
                 utente: auth.user.id,
