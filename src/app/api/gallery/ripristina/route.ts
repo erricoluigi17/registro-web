@@ -75,11 +75,20 @@ const bodySchema = z.object({ id: zUuid });
  */
 const COLONNE = 'id, scuola_id, eliminato_il, file_rimosso_il';
 
+/**
+ * Le stesse, più `programmata_per` (Galleria programmata): serve a sapere se il contenuto che torna dal cestino era in attesa
+ * di uscire, e quindi deve restare FERMO invece di uscire (o di restare programmato con un orario che nel frattempo può
+ * essere passato). È un booleano di stato, non un dato di persona: non porta niente di più sensibile di `eliminato_il`.
+ */
+const COLONNE_CON_PROGRAMMATA = `${COLONNE}, programmata_per`;
+
 interface RigaCestino {
     id: string;
     scuola_id: string | null;
     eliminato_il: string | null;
     file_rimosso_il: string | null;
+    /** Assente (`undefined`) su un database senza le colonne delle pubblicazioni programmate. */
+    programmata_per?: string | null;
 }
 
 /**
@@ -141,14 +150,26 @@ export const POST = withRoute('gallery/ripristina:POST', async (request: Request
         // foto VIVA, cioè **404 «Media non trovato»** su una foto che esiste e che
         // la segreteria sta guardando. Il 409 qui sotto esiste proprio per dire
         // «questa non è nel cestino», e per dirlo bisogna poterla leggere.
-        const { data, error: letturaErr } = await ancheNelCestino(
+        let { data, error: letturaErr } = await ancheNelCestino(
             supabase
                 .from('galleria_media_v2')
-                .select(COLONNE)
+                .select(COLONNE_CON_PROGRAMMATA)
                 .eq('id', id),
             'il ripristino deve distinguere «era nel cestino» da «non esiste» e da «il suo file è uscito dallo Storage»: sono tre risposte diverse, e un filtro sul cestino le ridurrebbe tutte e tre a un 404 che mente',
         ).maybeSingle();
-        const media = data as RigaCestino | null;
+        // Un database che ha il cestino ma non le colonne delle pubblicazioni programmate (il DB E2E della CI, non migrato) dice 42703 anche
+        // qui: si rilegge SENZA `programmata_per` e il ripristino va come prima. Se il guasto è l'assenza del cestino stesso, la
+        // seconda lettura lo dice di nuovo e si risponde 501 come sempre.
+        if (colonnaCestinoAssente(letturaErr)) {
+            ({ data, error: letturaErr } = await ancheNelCestino(
+                supabase
+                    .from('galleria_media_v2')
+                    .select(COLONNE)
+                    .eq('id', id),
+                'ritentativo senza `programmata_per` dopo un 42703: su un database senza le colonne programmate nessuna riga è in attesa di uscire, e la domanda resta quella di sempre (in che stato è la riga, cestino compreso)',
+            ).maybeSingle());
+        }
+        const media = data as unknown as RigaCestino | null;
 
         // Il degrado viene PRIMA del controllo dell'errore generico: su un
         // impianto senza le colonne non c'è nessun guasto da segnalare come 500,
@@ -282,10 +303,21 @@ export const POST = withRoute('gallery/ripristina:POST', async (request: Request
         //    query invece che solo nell'`if` venti righe sopra. Un perimetro nel
         //    testo della query non si può perdere spostando un blocco, e questa
         //    rotta scrive su una tabella di foto di minori di tre plessi diversi.
+        // ─── UN CONTENUTO PROGRAMMATO TORNA FERMO, NON PUBBLICATO ─────────────
+        // Se era ancora in attesa di uscire (`programmata_per` valorizzata) il ripristino lo riporta nella galleria di chi l'ha
+        // caricato ma NON lo fa uscire: lo ferma con motivo `ripristino` (`trattenuta_il` + `trattenuta_motivo`, che il vincolo
+        // di coerenza accetta solo con `programmata_per` valorizzata). Esce quando qualcuno sceglie «Pubblica subito» o un nuovo
+        // orario. Anche se l'orario scelto è nel frattempo passato: il giro non guarda le righe fermate, e un contenuto che era
+        // nel cestino non deve uscire da solo al primo minuto utile.
+        const eraProgrammata = (media.programmata_per ?? null) !== null;
         const ripristinoRes = await soloNelCestino(
             supabase
                 .from('galleria_media_v2')
-                .update({ eliminato_il: null, eliminato_da: null })
+                .update(
+                    eraProgrammata
+                        ? { eliminato_il: null, eliminato_da: null, trattenuta_il: new Date().toISOString(), trattenuta_motivo: 'ripristino' }
+                        : { eliminato_il: null, eliminato_da: null },
+                )
                 .eq('id', id)
                 .in('scuola_id', plessi),
         ).select('id');
@@ -341,7 +373,7 @@ export const POST = withRoute('gallery/ripristina:POST', async (request: Request
             azione: 'update',
             scuolaId: sedeMedia,
             valorePrima: { eliminato_il: eliminatoIl },
-            valoreDopo: { eliminato_il: null },
+            valoreDopo: eraProgrammata ? { eliminato_il: null, trattenuta_motivo: 'ripristino' } : { eliminato_il: null },
         });
 
         // ─── IL LOG DI SUCCESSO (AGENTS, regola 5) ────────────────────────────
@@ -381,6 +413,7 @@ export const POST = withRoute('gallery/ripristina:POST', async (request: Request
             sede_id: sedeMedia,
             giorni_nel_cestino: giorniNelCestino,
             ruolo_attore: auth.user.role,
+            fermo_programmata: eraProgrammata,
         });
 
         // ⚠️ UNA FOTO RIPRISTINATA OLTRE I 30 GIORNI È UNA PURGA CHE NON HA GIRATO,

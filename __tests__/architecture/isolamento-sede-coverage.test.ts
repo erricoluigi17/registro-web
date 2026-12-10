@@ -2710,7 +2710,10 @@ describe('coverage-lock isolamento fra sedi', () => {
             // 426 → 427 il 2026-12-10 (Galleria programmata, Task 8): `gallery/programmate/cron` (POST), il giro che fa uscire i contenuti
             // programmati. Protetta dal segreto del cron e senza utente: non riceve né una sede né un id dal chiamante, ogni sede è quella
             // della riga (`scuola_id`) che la funzione SQL e l'annuncio leggono. Misurato rieseguendo il lock: 426 → 427.
-            routeConServiceRole: 427,
+            // 427 → 428 il 2026-12-10 (Galleria programmata, Task 9): `gallery/programmate` (PATCH), CONTROLLATA: legge e scrive per id
+            // dentro le sedi di chi opera (`.in('scuola_id', plessi)` nella lettura e nell'UPDATE) e verifica il titolo di ogni id con
+            // `titoloAGestireMedia`, la regola del DELETE. Misurato rieseguendo il lock: 427 → 428.
+            routeConServiceRole: 428,
             // 441 → 440 il 2026-08-11: è USCITO `admin/adults:POST`, cancellato perché
             // irraggiungibile (nessuna pagina montava la sua scheda) e rotto (scriveva le
             // colonne generate di `utenti`: `428C9` a ogni tentativo, dopo aver già invitato
@@ -3085,7 +3088,8 @@ describe('coverage-lock isolamento fra sedi', () => {
             // 645 → 647 il 2026-11-15 (compito 8): `prenotazioni:GET` e `non-venute:GET`, CONTROLLATI; `handlerEsentati` non cambia (108).
             // Misurato rieseguendo il lock sopra `main` (642 + 5 handler delle porte): 647.
             // 647 → 648 il 2026-12-10 (Galleria programmate, Task 8): `gallery/programmate/cron:POST`, CONTROLLATO; `handlerEsentati` non cambia (108).
-            handlerControllati: 648,
+            // 648 → 649 il 2026-12-10 (Galleria programmata, Task 9): `gallery/programmate:PATCH`, CONTROLLATO; `handlerEsentati` non cambia (107).
+            handlerControllati: 649,
             // 111 → 109 il 2026-07-31: `tasks:GET` e `tasks:POST` non sono più
             // esentati. Questo numero CALA solo quando un debito viene pagato;
             // se sale, qualcuno ha appena tolto un pezzo di questo lock.

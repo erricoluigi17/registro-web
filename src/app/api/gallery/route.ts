@@ -1756,7 +1756,8 @@ export const PATCH = withRoute('gallery:PATCH', async (request: Request) => {
         if (is_broadcast !== undefined) updateData.is_broadcast = is_broadcast;
         if (target_classes !== undefined) updateData.target_classes = target_classes;
         if (caption !== undefined) updateData.caption = caption;
-        const politicaModifica = politicaRettificaServizio(auth.user, media.giorno_competenza ?? media.politica_operazione?.giornoCompetenza ?? media.created_at);
+        // Il giorno di un contenuto programmato è quello dell'USCITA (`pubblicata_il`), non del caricamento: come il trigger di ritiro nel database.
+        const politicaModifica = politicaRettificaServizio(auth.user, media.giorno_competenza ?? media.politica_operazione?.giornoCompetenza ?? media.pubblicata_il ?? media.created_at);
         if (politicaModifica.sopprimiGenitori) updateData.politica_operazione = politicaModifica;
 
         // `ancheNelCestino` e non `soloVive`, ed è la forma che il modulo stesso
@@ -1785,6 +1786,7 @@ export const PATCH = withRoute('gallery:PATCH', async (request: Request) => {
             return NextResponse.json({ error: updateErr.message }, { status: 500 });
         }
 
+        // `media` è la riga intera (`select('*')`): porta anche `pubblicata_il`, che `ritiraNotificheMediaStorico` usa per il giorno dell'uscita.
         await ritiraNotificheMediaStorico(supabase, { attore: auth.user, media: { ...media, scuola_id: sedeMedia }, operazione: 'gallery:PATCH' });
 
         return NextResponse.json(updatedMedia);

@@ -68,6 +68,7 @@ export const SCRITTURE_DOCENTI_SENZA_GATE: Record<string, string> = {
   'app/api/avvisi/upload/rimuovi/route.ts': 'rimuove un allegato dal bucket: nessuna sezione né alunno',
   'app/api/gallery/upload/route.ts': 'scrive un file in `uploads/<userId>/`, senza riga di registro né sezione',
   'app/api/gallery/upload-url/route.ts': 'firma l’URL di upload dello stesso percorso, senza sezione',
+  'app/api/gallery/programmate/route.ts': 'riprogramma o fa uscire un contenuto programmato: il media non ha `section_id`. Chi può è chi può eliminare quel media (`titoloAGestireMedia`: sede, anno scrivibile con `assertRigaDiAnnoScrivibile`, ruolo e classi), la stessa regola del DELETE; nessuna sezione di registro',
   'app/api/gallery/route.ts': 'il media non ha `section_id`: porta `scuola_id`, `tag_students` e `target_classes` (broadcast, riservato alla Direzione). I tag sono già controllati per sede da `assertTagStudentsInScope`; un gate per alunno cambierebbe il comportamento (foto di gruppo con bambini di altre classi). DECISIONE DI PRODOTTO APERTA: vietare i tag di bambini la cui classe è in sola lettura',
   'app/api/panic-alert/route.ts': 'emergenza: un allarme non si blocca in agosto. Scrive il flag `panic_alert` su `presenze`, quindi È una scrittura sul registro, e la ragione è di sicurezza, non tecnica',
   'app/api/news/route.ts': 'l’educator crea solo una bozza o una proposta di notizia: `target_classes` è il pubblico, non un registro di classe',
