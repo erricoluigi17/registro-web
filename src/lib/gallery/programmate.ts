@@ -20,6 +20,13 @@
 // Si mette quando `notificaGenitoriGalleria` risponde un numero, ZERO COMPRESO: nessuna famiglia da avvisare è un
 // esito buono. Solo `null` (la preparazione dell'avviso è fallita) è un guasto: niente timbro, e si ritenta al giro dopo.
 //
+// ─── A CHI VA L'AVVISO: SOLO AI BAMBINI ANCORA NELLA SEDE ──────────────────────
+// I `tag_students` della riga sono quelli del giorno del caricamento; fino all'uscita possono passare 60 giorni e un
+// bambino taggato può aver lasciato la sede. Come per i video «Subito» (`pubblicazione-video-automatica.ts`), l'avviso
+// va ai bambini EFFETTIVI: si riusa `leggiPerimetro`, la stessa funzione, non una regola scritta di nuovo qui. La riga in
+// tabella NON si riscrive: cambia solo a chi va l'avviso. Se non resta nessun bambino e non ci sono classi, nessun avviso
+// (e il timbro si mette lo stesso); se il perimetro non si legge, niente avviso e niente timbro: si ritenta al giro dopo.
+//
 // ─── IL GIORNO DELL'ANNUNCIO È QUELLO DELL'USCITA ──────────────────────────────
 // Non si passa nessuna `politica`: `notificaGenitoriGalleria` usa allora `oggiRoma()`. Un contenuto caricato tre giorni
 // fa e uscito adesso è «di oggi» (è il giorno che raccoglie la raffica di avvisi di una famiglia).
@@ -36,6 +43,7 @@ import { notificaEvento } from '@/lib/notifiche/triggers'
 
 import { soloVive } from '@/lib/gallery/cestino'
 import { notificaGenitoriGalleria } from '@/lib/gallery/notifica-genitori'
+import { leggiPerimetro } from '@/lib/gallery/pubblicazione-video-automatica'
 
 export const OPERAZIONE_GIRO_PROGRAMMATE = 'galleria-programmate'
 /** Quanto attende la push delle famiglie all'uscita: i contenuti programmati per la stessa ora collassano in un avviso. */
@@ -117,15 +125,36 @@ export async function annunciaUscite(
   let falliti = 0
   for (const riga of (data ?? []) as RigaDaAnnunciare[]) {
     if (Date.now() - t0 > TETTO_ANNUNCI_MS) break
-    const destinatari = await notificaGenitoriGalleria(supabase, {
-      scuolaId: riga.scuola_id,
-      uploadedBy: riga.uploaded_by,
-      mediaId: riga.id,
-      tagAlunni: riga.tag_students,
-      classi: riga.target_classes,
-      operazione,
-      bufferMin: MINUTI_BUFFER_USCITA_PROGRAMMATA,
-    })
+
+    // I bambini taggati che sono ancora nella sede (minuscoli e senza doppioni, come per i video).
+    const taggati = [...new Set((riga.tag_students ?? []).map((id) => id.toLowerCase()))]
+    let tagEffettivi = taggati
+    if (taggati.length > 0) {
+      const perimetro = await leggiPerimetro({ supabase, operazione }, riga.scuola_id, taggati)
+      if (!perimetro.ok) {
+        logEvento('galleria', 'error', { operazione, esito: 'annuncio-perimetro-fallito', entita_id: riga.id, codice: perimetro.codice }, perimetro.errore)
+        falliti++
+        continue
+      }
+      tagEffettivi = perimetro.valore.effettivi
+    }
+    const nUsciti = taggati.length - tagEffettivi.length
+    const classi = Array.isArray(riga.target_classes) ? riga.target_classes.filter(Boolean) : []
+
+    // Tutti i taggati hanno lasciato la sede e non ci sono classi: nessuno da avvisare (e NON si ricade sull'avviso a tutta
+    // la sede, che è ciò che `notificaGenitoriGalleria` farebbe con zero bambini e zero classi). Esito buono: si timbra.
+    const nessunoDaAvvisare = taggati.length > 0 && tagEffettivi.length === 0 && classi.length === 0
+    const destinatari = nessunoDaAvvisare
+      ? 0
+      : await notificaGenitoriGalleria(supabase, {
+          scuolaId: riga.scuola_id,
+          uploadedBy: riga.uploaded_by,
+          mediaId: riga.id,
+          tagAlunni: tagEffettivi,
+          classi: riga.target_classes,
+          operazione,
+          bufferMin: MINUTI_BUFFER_USCITA_PROGRAMMATA,
+        })
     // `null` = preparazione dell'avviso fallita (la riga `error` l'ha già scritta la funzione): niente timbro, si ritenta.
     // Un numero, ZERO compreso, è un esito buono: nessuna famiglia da avvisare.
     if (destinatari === null) {
@@ -145,6 +174,7 @@ export async function annunciaUscite(
       falliti++
       continue
     }
+    logEvento('galleria', 'info', { operazione, esito: 'annuncio-uscita-timbrato', entita_id: riga.id, destinatari, n_usciti: nUsciti })
     annunciati++
   }
   return { annunciati, falliti }

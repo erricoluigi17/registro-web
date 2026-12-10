@@ -753,7 +753,7 @@ async function leggiJob(ctx: Contesto): Promise<Letto<RigaJob>> {
   }
 }
 
-type Perimetro = {
+export type Perimetro = {
   /** I bambini scelti che sono ancora nella sede e iscritti: a loro, e solo a loro, il video è mostrato. */
   effettivi: string[]
   /** Quanti fra gli effettivi non hanno la liberatoria fotografica (la regola di `./privacy`: conta dal secondo bambino in poi). */
@@ -771,7 +771,11 @@ type Perimetro = {
  * Il filtro di sede è `scuola_id` dell'intento. Se la colonna non c'è (il database E2E non migrato) si degrada come
  * `assertTagStudentsInScope`: solo quando c'è al più una sede reale, mai in un impianto multi-sede.
  */
-async function leggiPerimetro(ctx: Contesto, scuolaId: string, tag: string[]): Promise<Letto<Perimetro>> {
+export async function leggiPerimetro(
+  ctx: { supabase: SupabaseClient; operazione: string; intentId?: string },
+  scuolaId: string,
+  tag: string[],
+): Promise<Letto<Perimetro>> {
   if (tag.length === 0) return { ok: true, valore: { effettivi: [], senzaLiberatoria: 0 } }
 
   type RigaAlunno = { id: string; stato: string | null; consenso_privacy: boolean | null }
@@ -785,7 +789,13 @@ async function leggiPerimetro(ctx: Contesto, scuolaId: string, tag: string[]): P
         .eq('scuola_id', scuolaId)
       if (colonnaSedeAssente(esito.error)) {
         if (!(await degradoSedeLecito(ctx.supabase, ctx.operazione))) {
-          log(ctx, 'error', { esito: 'perimetro-degrado-negato', sede_id: scuolaId })
+          // `intent_id` c'è solo quando a chiamare è il percorso dei video; l'annuncio all'uscita delle programmate non ne ha.
+          logEvento('galleria', 'error', {
+            operazione: ctx.operazione,
+            ...(ctx.intentId ? { intent_id: ctx.intentId } : {}),
+            esito: 'perimetro-degrado-negato',
+            sede_id: scuolaId,
+          }, undefined, ctx.intentId ? { distingui: ['intent_id'] } : undefined)
           return { ok: false, codice: 'VERIFICA_SEDE_NEGATA' }
         }
         esito = await ctx.supabase.from('alunni').select('id, stato, consenso_privacy').in('id', blocco)

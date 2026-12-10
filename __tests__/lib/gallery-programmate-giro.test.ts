@@ -43,6 +43,7 @@ const M1 = 'aaaaaaaa-0000-4000-8000-000000000001'
 const M2 = 'aaaaaaaa-0000-4000-8000-000000000002'
 const M3 = 'aaaaaaaa-0000-4000-8000-000000000003'
 const ALUNNO = 'bbbbbbbb-0000-4000-8000-000000000001'
+const ALUNNO_USCITO = 'bbbbbbbb-0000-4000-8000-000000000002'
 
 interface Filtro { op: string; args: unknown[] }
 const db = vi.hoisted(() => ({
@@ -54,6 +55,11 @@ const db = vi.hoisted(() => ({
   rpc: [] as { nome: string; args: Record<string, unknown> }[],
   rpcEsito: {} as Record<string, { data: unknown; error: unknown }>,
   ordine: [] as string[],
+  // I bambini «ancora nella sede» (la lettura del perimetro, `alunni`): `null` = nessuno è uscito (tutti i taggati tornano), altrimenti
+  // l'elenco delle righe che la sede restituisce. `erroreAlunni` = la lettura fallisce.
+  alunni: null as null | { id: string; stato: string | null; consenso_privacy: boolean | null }[],
+  erroreAlunni: null as unknown,
+  lettureAlunni: [] as { ids: string[]; scuola: unknown }[],
 }))
 
 function client() {
@@ -64,6 +70,21 @@ function client() {
       return Promise.resolve(db.rpcEsito[nome] ?? { data: null, error: null })
     },
     from(tabella: string) {
+      if (tabella === 'alunni') {
+        let ids: string[] = []
+        let scuola: unknown = null
+        const a: Record<string, unknown> = {}
+        a.select = () => a
+        a.in = (_c: string, v: string[]) => { ids = v; return a }
+        a.eq = (_c: string, v: unknown) => { scuola = v; return a }
+        a.then = (onF: (v: unknown) => unknown, onR?: (e: unknown) => unknown) => {
+          db.lettureAlunni.push({ ids, scuola })
+          db.ordine.push('alunni')
+          const dati = db.alunni ?? ids.map((id) => ({ id, stato: 'iscritto', consenso_privacy: true }))
+          return Promise.resolve({ data: db.erroreAlunni ? null : dati.filter((r) => ids.includes(r.id)), error: db.erroreAlunni }).then(onF, onR)
+        }
+        return a
+      }
       expect(tabella).toBe('galleria_media_v2')
       const filtri: Filtro[] = []
       let modo: 'lettura' | 'timbro' = 'lettura'
@@ -104,6 +125,7 @@ beforeEach(() => {
   dest.genitoriDiScuola.mockReset().mockResolvedValue([])
   db.righe = []; db.letture = []; db.timbri = []; db.rpc = []; db.ordine = []
   db.erroreLettura = null; db.erroreTimbro = null
+  db.alunni = null; db.erroreAlunni = null; db.lettureAlunni = []
   db.rpcEsito = { notifiche_galleria_accoda: { data: 2, error: null } }
 })
 afterEach(() => { vi.useRealTimers() })
@@ -232,6 +254,58 @@ describe('annunciaUscite — avviso e timbro', () => {
     expect(politica.giornoCompetenza).toBe('2026-12-10')
     expect(politica.giornoOperazioneRoma).toBe('2026-12-10')
     expect(db.letture[0].select).not.toContain('created_at')
+  })
+})
+
+describe('annunciaUscite — l’avviso va solo a chi è ancora nella sede (A1)', () => {
+  it('due bambini taggati, uno ha lasciato la sede: l’avviso riceve solo l’altro; la lettura è della sede della riga', async () => {
+    db.righe = [riga(M1, { tag_students: [ALUNNO, ALUNNO_USCITO] })]
+    db.alunni = [{ id: ALUNNO, stato: 'iscritto', consenso_privacy: true }, { id: ALUNNO_USCITO, stato: 'ritirato', consenso_privacy: true }]
+    expect(await annunciaUscite(c(), 'giro-prova')).toEqual({ annunciati: 1, falliti: 0 })
+    expect(dest.genitoriDiAlunni).toHaveBeenCalledWith(expect.anything(), [ALUNNO])
+    expect(db.lettureAlunni[0].scuola).toBe(SEDE)
+    expect(db.timbri).toHaveLength(1)
+    // la riga in tabella non si riscrive: il timbro tocca solo `annuncio_il`
+    expect(Object.keys(db.timbri[0].rec)).toEqual(['annuncio_il'])
+    const ok = log.logEvento.mock.calls.find((x) => x[2]?.esito === 'annuncio-uscita-timbrato')
+    expect(ok?.[2]).toMatchObject({ entita_id: M1, n_usciti: 1 })
+  })
+
+  it('un solo bambino taggato, uscito dalla sede, senza classi: nessun avviso a quella famiglia (né alla sede) e il timbro c’è', async () => {
+    db.righe = [riga(M1, { tag_students: [ALUNNO_USCITO], target_classes: null })]
+    db.alunni = []
+    expect(await annunciaUscite(c(), 'giro-prova')).toEqual({ annunciati: 1, falliti: 0 })
+    expect(dest.genitoriDiAlunni).not.toHaveBeenCalledWith(expect.anything(), expect.arrayContaining([ALUNNO_USCITO]))
+    expect(dest.genitoriDiScuola).not.toHaveBeenCalled()
+    expect(db.rpc.some((x) => x.nome === 'notifiche_galleria_accoda')).toBe(false)
+    expect(db.timbri).toHaveLength(1)
+    expect(db.timbri[0].filtri.map(nome)).toContain(`eq:id,${M1}`)
+  })
+
+  it('tutti i taggati usciti ma con classi bersaglio: l’avviso va alle classi, come oggi', async () => {
+    db.righe = [riga(M1, { tag_students: [ALUNNO_USCITO], target_classes: ['3A'] })]
+    db.alunni = []
+    dest.genitoriDiClassi.mockResolvedValue(['p3'])
+    expect(await annunciaUscite(c(), 'giro-prova')).toEqual({ annunciati: 1, falliti: 0 })
+    expect(dest.genitoriDiClassi).toHaveBeenCalledWith(expect.anything(), SEDE, ['3A'])
+    expect(dest.genitoriDiAlunni).not.toHaveBeenCalled()
+  })
+
+  it('il calcolo del perimetro fallisce: niente avviso, niente timbro, riga `error`, e la riga dopo prosegue', async () => {
+    db.righe = [riga(M1)]
+    db.erroreAlunni = { code: 'XX000', message: 'boom' }
+    expect(await annunciaUscite(c(), 'giro-prova')).toEqual({ annunciati: 0, falliti: 1 })
+    expect(db.rpc.some((x) => x.nome === 'notifiche_galleria_accoda')).toBe(false)
+    expect(db.timbri).toHaveLength(0)
+    const e = log.logEvento.mock.calls.find((x) => x[1] === 'error')
+    expect(e).toBeTruthy()
+    expect(e![2]).toMatchObject({ entita_id: M1 })
+  })
+
+  it('una riga senza bambini taggati non legge `alunni`', async () => {
+    db.righe = [riga(M1, { tag_students: [], target_classes: ['3A'] })]
+    await annunciaUscite(c(), 'giro-prova')
+    expect(db.lettureAlunni).toHaveLength(0)
   })
 })
 
