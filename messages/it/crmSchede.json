@@ -205,7 +205,7 @@
   "rigaNonConfermata": "Appuntamento non confermato",
   "eventoNonContattareSegnato": "Segnata come «non contattare»",
   "eventoNonContattareTolto": "«Non contattare» tolto: la famiglia può essere ricontattata",
-  "eventoRichiestaSito": "Visita chiesta dalla pagina, per {eta, select, nido {il nido} infanzia {l’infanzia} primaria {la primaria} other {un’età non indicata}}",
+  "eventoRichiestaSito": "Visita chiesta dalla pagina{eta, select, nido {, per il nido} infanzia {, per l’infanzia} primaria {, per la primaria} other {}}",
   "campoAiStato": "a che punto è, secondo l’assistente",
   "campoAiRiassunto": "riassunto dell’assistente",
   "campoNonContattare": "«non contattare»"

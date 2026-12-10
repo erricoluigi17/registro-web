@@ -6,7 +6,7 @@ import { creaFintoSupabase, type DBFinto, type ErrorePostgrest, type Riga } from
 /**
  * `POST /api/public/visita` — il modulo della pagina delle visite. Risponde SEMPRE con un 303 verso una pagina (grazie,
  * grazie con l'avviso d'errore, o il modulo con l'avviso dei dati): lo posta un browser, spesso senza JavaScript, e una
- * risposta JSON sul telefono di un genitore sarebbe un vicolo cieco. Dati tutti sintetici.
+ * risposta JSON sul telefono di un genitore sarebbe un vicolo cieco. Dati tutti sintetici (dominio `.invalid`).
  */
 const h = vi.hoisted(() => ({
   db: {} as Record<string, Record<string, unknown>[]>,
@@ -54,12 +54,20 @@ const AVERSA = '90000000-0000-4000-8000-000000000002'
 const CESA = '90000000-0000-4000-8000-000000000003'
 const DEMO = 'e2e00000-0000-4000-8000-0000000000de'
 const SCHEDA = '91000000-0000-4000-8000-000000000001'
-const NOME = 'Nome Prova'
+const NOME = 'Nomeprova'
+const COGNOME = 'Cognomeprova'
 const CELL = '+39 333 000 0001'
 const CELL_NORM = '3330000001'
+const EMAIL = ' Famiglia.Prova@Example.invalid '
+const EMAIL_NORM = 'famiglia.prova@example.invalid'
+const MESSAGGIO = 'Messaggio di prova: vorremmo vedere la sezione.'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-const BUONO = { sede: 'cesa', per: 'nido', nome: NOME, cellulare: CELL, v: VERSIONE_PAGINA, sito_web: '' }
+/** Il modulo come quello dell'anno scorso: nome, cognome, telefono, email, sede, messaggio, privacy. Niente età. */
+const BUONO = {
+  nome: NOME, cognome: COGNOME, telefono: CELL, email: EMAIL, sede: 'cesa', messaggio: MESSAGGIO, privacy: 'si',
+  v: VERSIONE_PAGINA, sito_web: '',
+}
 
 function invia(campi: Record<string, string>, intestazioni: Record<string, string> = {}) {
   return POST(new Request('https://app.invalid/api/public/visita', {
@@ -99,27 +107,49 @@ afterEach(() => {
 })
 
 describe('POST /api/public/visita · la richiesta buona', () => {
-  it('crea la scheda nella sede scelta e porta a grazie con sede, età e un identificativo casuale', async () => {
+  it('crea la scheda nella sede scelta e porta a grazie con la sede e un identificativo casuale', async () => {
     const r = await invia({ ...BUONO, utm_source: 'facebook', utm_campaign: 'campagna-prova', fbclid: 'clic-di-prova' })
     expect(r.status).toBe(303)
     const [percorso, query] = dove(r).split('?')
     expect(percorso).toBe('/visita/grazie')
     const q = new URLSearchParams(query)
-    expect([...q.keys()]).toEqual(['sede', 'per', 'r'])
+    expect([...q.keys()]).toEqual(['sede', 'r'])
     expect(q.get('sede')).toBe('cesa')
-    expect(q.get('per')).toBe('nido')
     expect(q.get('r')).toMatch(UUID)
-    expect(dove(r)).not.toContain('Prova')
+    expect(dove(r)).not.toContain('prova')
     expect(dove(r)).not.toContain('333')
 
     expect(h.rpc).toHaveBeenCalledTimes(1)
     const args = h.rpc.mock.calls[0][0]
-    expect(args).toMatchObject({ p_scuola_id: CESA, p_telefono: CELL, p_telefono_norm: CELL_NORM, p_genitore_nome: NOME })
+    expect(args).toEqual({
+      p_scuola_id: CESA, p_telefono: CELL, p_telefono_norm: CELL_NORM, p_genitore_nome: `${NOME} ${COGNOME}`,
+      p_email: EMAIL.trim(), p_email_norm: EMAIL_NORM, p_messaggio: MESSAGGIO, p_dati: expect.any(Object),
+    })
     expect(args.p_dati).toEqual({
-      eta: 'nido', versione: VERSIONE_PAGINA, evento: q.get('r'),
+      eta: null, versione: VERSIONE_PAGINA, evento: q.get('r'),
       utm: { source: 'facebook', campaign: 'campagna-prova' }, fbclid: 'clic-di-prova',
       consenso: { testo: FRASE_CONSENSO, il: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) },
     })
+  })
+
+  it('l’età del link dell’annuncio (campo nascosto) arriva nella scheda e nell’indirizzo di grazie', async () => {
+    const r = await invia({ ...BUONO, per: 'nido' })
+    expect(dove(r)).toMatch(/^\/visita\/grazie\?sede=cesa&per=nido&r=/)
+    expect(h.rpc.mock.calls[0][0].p_dati.eta).toBe('nido')
+  })
+
+  it.each([
+    { caso: 'un’età che non esiste', per: 'liceo', sede: 'cesa' },
+    { caso: 'la primaria ad Aversa, che non ce l’ha', per: 'primaria', sede: 'aversa' },
+  ])('$caso nel link: la richiesta passa lo stesso, senza età', async ({ per, sede }) => {
+    const r = await invia({ ...BUONO, sede, per })
+    expect(dove(r)).toMatch(new RegExp(`^/visita/grazie\\?sede=${sede}&r=`))
+    expect(h.rpc.mock.calls[0][0].p_dati.eta).toBeNull()
+  })
+
+  it('cognome e messaggio sono facoltativi', async () => {
+    await invia({ ...BUONO, cognome: '', messaggio: '  ' })
+    expect(h.rpc.mock.calls[0][0]).toMatchObject({ p_genitore_nome: NOME, p_messaggio: null })
   })
 
   it('il testo del consenso è quello della pagina, non quello che manda il browser', async () => {
@@ -134,9 +164,9 @@ describe('POST /api/public/visita · la richiesta buona', () => {
     expect(h.email).toHaveBeenCalledTimes(1)
     const posta = h.email.mock.calls[0][0]
     expect(posta.to).toEqual(['info@kidville.it'])
-    expect(posta.subject).toBe('Richiesta di visita dal sito · Kidville Cesa · Nido')
-    expect(posta.text).toContain(NOME)
-    expect(posta.text).toContain(CELL)
+    expect(posta.subject).toBe('Richiesta di visita dal sito · Kidville Cesa')
+    for (const x of [NOME, COGNOME, CELL, EMAIL.trim(), MESSAGGIO]) expect(posta.text).toContain(x)
+    expect(posta.text).not.toContain('Età')
     expect(posta.text).toContain('scheda nuova')
     expect(posta.chiaveIdempotenza).toBe('visita-' + new URLSearchParams(dove(r).split('?')[1]).get('r'))
     expect(posta).not.toHaveProperty('from')
@@ -155,14 +185,13 @@ describe('POST /api/public/visita · la richiesta buona', () => {
     await eseguiDopo()
     expect(h.log).toContainEqual(expect.objectContaining({
       evento: 'visita', livello: 'info',
-      campi: expect.objectContaining({ esito: 'richiesta-ricevuta', stato: 'nuova', grado: 'nido', scuola_id: CESA }),
+      campi: expect.objectContaining({ esito: 'richiesta-ricevuta', stato: 'nuova', grado: null, scuola_id: CESA }),
     }))
-    expect(testoDeiLog()).not.toContain('Prova')
-    expect(testoDeiLog()).not.toContain(CELL_NORM)
+    for (const x of ['prova', CELL_NORM, 'Messaggio']) expect(testoDeiLog().toLowerCase()).not.toContain(x.toLowerCase())
   })
 
   it('il numero scritto in un altro modo è lo stesso numero', async () => {
-    await invia({ ...BUONO, cellulare: '0039 333-000-0001' })
+    await invia({ ...BUONO, telefono: '0039 333-000-0001' })
     expect(h.rpc.mock.calls[0][0].p_telefono_norm).toBe(CELL_NORM)
   })
 
@@ -178,7 +207,7 @@ describe('POST /api/public/visita · quando il CRM non risponde la richiesta non
     const r = await invia(BUONO)
     expect(h.email).toHaveBeenCalledTimes(1)
     expect(h.email.mock.calls[0][0].text).toContain('da inserire a mano')
-    expect(dove(r)).toMatch(/^\/visita\/grazie\?sede=cesa&per=nido&r=/)
+    expect(dove(r)).toMatch(/^\/visita\/grazie\?sede=cesa&r=/)
     expect(h.log).toContainEqual(expect.objectContaining({ evento: 'visita', livello: 'error', campi: expect.objectContaining({ esito: 'crm-non-installato' }) }))
   })
 
@@ -194,7 +223,7 @@ describe('POST /api/public/visita · quando il CRM non risponde la richiesta non
     h.clientRotto = true
     const r = await invia(BUONO)
     expect(r.status).toBe(303)
-    expect(dove(r)).toMatch(/^\/visita\/grazie\?sede=cesa&per=nido&r=/)
+    expect(dove(r)).toMatch(/^\/visita\/grazie\?sede=cesa&r=/)
     expect(h.email.mock.calls[0][0].text).toContain('da inserire a mano')
     expect(h.log).toContainEqual(expect.objectContaining({ livello: 'error', campi: expect.objectContaining({ esito: 'crm-eccezione' }) }))
   })
@@ -212,18 +241,20 @@ describe('POST /api/public/visita · quando il CRM non risponde la richiesta non
     h.email.mockResolvedValue({ ok: false, error: '503' })
     const r = await invia(BUONO)
     expect(r.status).toBe(303)
-    expect(dove(r)).toBe('/visita/grazie?sede=cesa&per=nido#non-riuscito')
+    expect(dove(r)).toBe('/visita/grazie?sede=cesa#non-riuscito')
     expect(h.log).toContainEqual(expect.objectContaining({ livello: 'error', campi: expect.objectContaining({ esito: 'richiesta-persa' }) }))
   })
 })
 
 describe('POST /api/public/visita · dati da rifiutare', () => {
   it.each([
-    { caso: 'numero troppo corto', campi: { ...BUONO, cellulare: '333 12' }, torna: '/visita?sede=cesa&per=nido#modulo-errore' },
-    { caso: 'nome vuoto', campi: { ...BUONO, nome: '   ' }, torna: '/visita?sede=cesa&per=nido#modulo-errore' },
-    { caso: 'Aversa non ha la primaria', campi: { ...BUONO, sede: 'aversa', per: 'primaria' }, torna: '/visita?sede=aversa#modulo-errore' },
-    { caso: 'sede che non esiste', campi: { ...BUONO, sede: 'napoli' }, torna: '/visita?per=nido#modulo-errore' },
-    { caso: 'età che non esiste', campi: { ...BUONO, per: 'liceo' }, torna: '/visita?sede=cesa#modulo-errore' },
+    { caso: 'numero troppo corto', campi: { ...BUONO, telefono: '333 12' }, torna: '/visita?sede=cesa#modulo-errore' },
+    { caso: 'nome vuoto', campi: { ...BUONO, nome: '   ' }, torna: '/visita?sede=cesa#modulo-errore' },
+    { caso: 'email senza chiocciola', campi: { ...BUONO, email: 'famiglia.example.invalid' }, torna: '/visita?sede=cesa#modulo-errore' },
+    { caso: 'email vuota', campi: { ...BUONO, email: '' }, torna: '/visita?sede=cesa#modulo-errore' },
+    { caso: 'casella della privacy non spuntata', campi: { ...BUONO, privacy: '' }, torna: '/visita?sede=cesa#modulo-errore' },
+    { caso: 'sede non scelta', campi: { ...BUONO, sede: '' }, torna: '/visita#modulo-errore' },
+    { caso: 'sede che non esiste, età dal link', campi: { ...BUONO, sede: 'napoli', per: 'nido' }, torna: '/visita?per=nido#modulo-errore' },
   ])('$caso → torna al modulo con l’avviso, senza scrivere niente', async ({ campi, torna }) => {
     const r = await invia(campi)
     expect(r.status).toBe(303)
@@ -281,10 +312,23 @@ describe('POST /api/public/visita · Conversions API di Meta', () => {
     expect(corpo.access_token).toBe(GETTONE)
     expect(corpo.data[0]).toMatchObject({
       event_name: 'Lead', event_id: id, action_source: 'website',
-      user_data: { ph: [createHash('sha256').update('39' + CELL_NORM).digest('hex')], fbp: 'fb.1.1700000000000.123' },
-      custom_data: { sede: 'cesa', eta: 'nido' },
+      user_data: {
+        ph: [createHash('sha256').update('39' + CELL_NORM).digest('hex')],
+        em: [createHash('sha256').update(EMAIL_NORM).digest('hex')],
+        fbp: 'fb.1.1700000000000.123',
+      },
+      custom_data: { sede: 'cesa' },
     })
-    expect(JSON.stringify(corpo)).not.toContain(NOME)
+    for (const x of [NOME, COGNOME, EMAIL_NORM, MESSAGGIO]) expect(JSON.stringify(corpo)).not.toContain(x)
+  })
+
+  it('con l’età nel link, Meta la riceve fra i dati del contatto', async () => {
+    vi.stubEnv('META_CAPI_TOKEN', GETTONE)
+    const rete = reteMeta()
+    await invia({ ...BUONO, per: 'infanzia' }, { cookie: 'kv_consenso=si' })
+    await eseguiDopo()
+    const chiamata = rete.mock.calls.find(([url]) => String(url).includes('graph.facebook.com'))
+    expect(JSON.parse(String(chiamata![1]?.body)).data[0].custom_data).toEqual({ sede: 'cesa', eta: 'infanzia' })
   })
 
   it.each([

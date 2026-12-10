@@ -3,8 +3,9 @@
  *
  * Tetto: 8 KB in tutto (lo misura `__tests__/lib/landing/pagina.test.ts`). Niente librerie, niente file a parte:
  * il telefono che apre la pagina da dentro Instagram deve avere tutto con la prima risposta. Senza JavaScript la pagina
- * funziona lo stesso (il modulo posta da sé); gli script aggiungono solo i passi del modulo, la scelta dal link, il
- * controllo del numero, il pulsante fisso e il conteggio di Meta, che parte SOLO dopo «Accetto».
+ * funziona lo stesso (il modulo posta da sé, la sede si sceglie dal menu); gli script aggiungono la sede e l'età del
+ * link, il controllo del numero, il video al tocco, il pulsante fisso e il conteggio di Meta, che parte SOLO dopo
+ * «Accetto».
  *
  * Sono scritti per i browser dentro le app (niente sintassi recente: `var`, `function`, nessun `?.`).
  */
@@ -35,41 +36,36 @@ export function scriptConsenso(pixelId: string): string {
     `var c=letto();if(c=='si')carica();else if(!c)b.className='biscotti aperto'})(window,document)`
 }
 
-/** Il testo già pronto del messaggio WhatsApp, con sede ed età quando ci sono (lo stesso sulle due pagine). */
+/**
+ * In fondo a `/visita`: la sede del link scelta nel menu (e `prova` aggiunta solo col link di collaudo), l'età del
+ * link nel campo nascosto e nelle linguette della giornata, gli UTM dell'annuncio, il controllo del numero, il video
+ * che parte solo al tocco e il pulsante fisso (dopo il pulsante dell'apertura, mai sopra il modulo).
+ */
+export const SCRIPT_VISITA =
+  `(function(w,d){var h=d.documentElement,Q=new URLSearchParams(location.search),f=d.querySelector('form.kv'),` +
+  `sel=f.querySelector('select[name=sede]'),s0=h.getAttribute('data-sede'),p0=h.getAttribute('data-per');` +
+  `if(s0=='prova'){var o=d.createElement('option');o.value='prova';o.textContent='Sede di prova';sel.appendChild(o)}` +
+  `if(s0)sel.value=s0;if(p0){f.querySelector('input[name=per]').value=p0;var g=d.getElementById('g-'+p0);if(g)g.checked=true}` +
+  `['utm_source','utm_medium','utm_campaign','utm_content','utm_term','fbclid'].forEach(function(k){var v=Q.get(k);` +
+  `if(v){var i=d.createElement('input');i.type='hidden';i.name=k;i.value=v.slice(0,200);f.appendChild(i)}});` +
+  `f.addEventListener('submit',function(e){var c=f.querySelector('input[name=telefono]'),k=c.value.replace(/\\D/g,'');` +
+  `if(k.slice(0,2)=='00')k=k.slice(2);if(k.length>10&&k.slice(0,2)=='39')k=k.slice(2);` +
+  `if(k.length<9){e.preventDefault();c.parentNode.classList.add('sbagliato');c.focus();return}` +
+  `c.parentNode.classList.remove('sbagliato');var b=f.querySelector('button[type=submit]');b.disabled=true;b.textContent='Invio…'});` +
+  `w.addEventListener('pageshow',function(){var b=f.querySelector('button[type=submit]');b.disabled=false;b.textContent=b.getAttribute('data-testo')});` +
+  `[].forEach.call(d.querySelectorAll('a[data-video]'),function(a){a.addEventListener('click',function(e){e.preventDefault();` +
+  `var v=d.createElement('video');v.className='filmato';v.controls=true;v.setAttribute('playsinline','');v.preload='auto';` +
+  `v.poster=a.getAttribute('data-copertina');v.src=a.getAttribute('href');a.parentNode.replaceChild(v,a);` +
+  `v.play()})});` +
+  `var fisso=d.getElementById('pulsante-fisso'),viste={};if('IntersectionObserver' in w){var ob=new IntersectionObserver(function(es){` +
+  `es.forEach(function(x){viste[x.target.id]=x.isIntersecting});fisso.classList.toggle('visibile',viste['bottone-apertura']===false&&!viste.modulo)});` +
+  `['bottone-apertura','modulo'].forEach(function(id){ob.observe(d.getElementById(id))})}})(window,document)`
+
+/** Il testo già pronto del messaggio WhatsApp, con sede ed età quando ci sono. */
 const TESTO_WHATSAPP =
   `var NOMI={giugliano:'Giugliano',aversa:'Aversa',cesa:'Cesa'},ETA={nido:'il nido',infanzia:"l'infanzia",primaria:'la primaria'};` +
   `function testoWa(s,p){return 'Buongiorno, vorrei prenotare una visita a Kidville'+(NOMI[s]?' '+NOMI[s]:'')+(ETA[p]?' per '+ETA[p]:'')+'.'}` +
   `function wa(a,s,p){a.href=a.href.split('?')[0]+'?text='+encodeURIComponent(testoWa(s,p))}`
-
-/** In fondo a `/visita`: passi del modulo, scelta dal link, numero, pulsante fisso, WhatsApp. */
-export const SCRIPT_VISITA =
-  `(function(w,d){var h=d.documentElement,Q=new URLSearchParams(location.search);${TESTO_WHATSAPP}` +
-  `function tutti(s){return[].slice.call(d.querySelectorAll(s))}var F=tutti('form.kv');` +
-  `function val(n){var x=d.querySelector('form.kv input[name='+n+']:checked')||d.querySelector('form.kv input[type=hidden][name='+n+']');return x?x.value:null}` +
-  `function classe(c,si){h.classList[si?'add':'remove'](c)}` +
-  `function scegli(n,v){tutti('form.kv input[name='+n+'][value='+v+']').forEach(function(i){if(!i.disabled)i.checked=true});` +
-  `if(n=='sede'){h.setAttribute('data-sede',v);classe('kv-s',1);var av=v=='aversa';` +
-  `tutti('form.kv input[name=per][value=primaria]').forEach(function(i){i.disabled=av;if(av&&i.checked)i.checked=false})}` +
-  `if(n=='per'){var g=d.getElementById('g-'+v);if(g)g.checked=true}classe('kv-p',!!val('per'))}` +
-  `var s0=h.getAttribute('data-sede'),p0=h.getAttribute('data-per');` +
-  `if(s0=='prova'){F.forEach(function(f){var i=d.createElement('input');i.type='hidden';i.name='sede';i.value='prova';f.appendChild(i)});` +
-  `tutti('form.kv input[name=sede]').forEach(function(i){i.required=false})}else if(s0)scegli('sede',s0);if(p0)scegli('per',p0);` +
-  `['utm_source','utm_medium','utm_campaign','utm_content','utm_term','fbclid'].forEach(function(k){var v=Q.get(k);` +
-  `if(v)F.forEach(function(f){var i=d.createElement('input');i.type='hidden';i.name=k;i.value=v.slice(0,200);f.appendChild(i)})});` +
-  `F.forEach(function(f){f.addEventListener('change',function(e){var t=e.target;if(t.name=='sede'||t.name=='per'){scegli(t.name,t.value);` +
-  `var x=f.querySelector(t.name=='sede'?'input[name=per]:not(:disabled)':'input[name=nome]');if(x&&!val(t.name=='sede'?'per':'nome'))x.focus()}});` +
-  `f.addEventListener('submit',function(e){var c=f.querySelector('input[name=cellulare]'),k=c.value.replace(/\\D/g,'');` +
-  `if(k.slice(0,2)=='00')k=k.slice(2);if(k.length>10&&k.slice(0,2)=='39')k=k.slice(2);` +
-  `if(k.length<9){e.preventDefault();c.parentNode.classList.add('sbagliato');c.focus();return}` +
-  `c.parentNode.classList.remove('sbagliato');var b=f.querySelector('button[type=submit]');b.disabled=true;b.textContent='Invio…'})});` +
-  `w.addEventListener('pageshow',function(){tutti('form.kv button[type=submit]').forEach(function(b){b.disabled=false;b.textContent=b.getAttribute('data-testo')})});` +
-  `tutti('a[data-scegli-sede]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();` +
-  `scegli('sede',a.getAttribute('data-scegli-sede'));d.getElementById('modulo').scrollIntoView({behavior:'smooth'})})});` +
-  `tutti('a[data-whatsapp]').forEach(function(a){a.addEventListener('click',function(){var s=val('sede'),p=val('per');wa(a,s,p);` +
-  `kvTraccia('track','Contact',{sede:s||'',eta:p||''})})});` +
-  `var fisso=d.getElementById('pulsante-fisso'),viste={};if('IntersectionObserver' in w){var o=new IntersectionObserver(function(es){` +
-  `es.forEach(function(x){viste[x.target.id]=x.isIntersecting});fisso.classList.toggle('visibile',!viste['primo-schermo']&&!viste.modulo&&!viste['modulo-fine'])});` +
-  `['primo-schermo','modulo','modulo-fine'].forEach(function(id){o.observe(d.getElementById(id))})}})(window,document)`
 
 /** In fondo a `/visita/grazie`: WhatsApp con sede ed età, e il «contatto» per Meta (solo se l'invio è riuscito). */
 export const SCRIPT_GRAZIE =

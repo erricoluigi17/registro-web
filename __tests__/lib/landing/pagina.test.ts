@@ -9,73 +9,111 @@ import { escapeHtml, paginaGrazie, paginaVisita } from '@/lib/landing/pagina'
 const leggi = (html: string) => new DOMParser().parseFromString(html, 'text/html')
 const html = paginaVisita(CONTENUTI)
 const doc = leggi(html)
-const grazie = leggi(paginaGrazie(CONTENUTI))
+const htmlGrazie = paginaGrazie(CONTENUTI)
+const grazie = leggi(htmlGrazie)
+const fascia = (b: string) => doc.querySelector(`[data-blocco="${b}"]`)!
+/** Il testo che si legge, senza quello degli script e degli stili. */
+const testoVisibile = (d: Document) => {
+  const copia = d.body.cloneNode(true) as HTMLElement
+  for (const x of copia.querySelectorAll('script, style')) x.remove()
+  return copia.textContent ?? ''
+}
 
-const BLOCCHI = [
-  'testata', 'primo-schermo', 'modulo', 'giornata', 'cosa-trovate', 'genitori',
-  'dubbi', 'numeri', 'sedi', 'come-funziona', 'modulo-fine', 'piede',
+/** Le tredici fasce approvate dal titolare il 10/12/2026, nell'ordine della landing dell'anno scorso, e il piede. */
+const FASCE = [
+  'apertura', 'perche', 'invito-1', 'sedi', 'bambini', 'metodo', 'invito-2', 'laboratori',
+  'genitori', 'dubbi', 'posti', 'come-funziona', 'modulo', 'piede',
 ]
 
-describe('pagina /visita · i blocchi del piano', () => {
-  it('ci sono i 12 blocchi, in quest’ordine', () => {
-    const trovati = [...doc.querySelectorAll('[data-blocco]')].map((e) => e.getAttribute('data-blocco'))
-    expect(trovati).toEqual(BLOCCHI)
+describe('pagina /visita · le fasce', () => {
+  it('ci sono le 13 fasce e il piede, in quest’ordine', () => {
+    expect([...doc.querySelectorAll('[data-blocco]')].map((e) => e.getAttribute('data-blocco'))).toEqual(FASCE)
   })
 
-  it('la testata non ha menu né link che portano via', () => {
-    const testata = doc.querySelector('[data-blocco="testata"]')!
-    expect(testata.querySelectorAll('a, nav')).toHaveLength(0)
-    expect(testata.textContent).toContain('La città dove cresce chi\u00a0gioca')
+  it('i colori delle fasce si alternano come nel sito: verde, giallo, crema', () => {
+    const colore = (b: string) => ['verde', 'giallo-f', 'crema'].find((c) => fascia(b).classList.contains(c))
+    expect(['perche', 'invito-1', 'sedi', 'bambini', 'metodo', 'invito-2', 'laboratori', 'genitori', 'dubbi', 'posti', 'come-funziona', 'modulo']
+      .map(colore)).toEqual(['verde', 'giallo-f', 'verde', 'crema', 'giallo-f', 'verde', 'crema', 'verde', 'crema', 'verde', 'giallo-f', 'crema'])
   })
 
-  it('il motto non lascia «gioca» da solo, e «P.IVA» resta attaccata al numero', () => {
-    expect(doc.querySelector('[data-blocco="testata"] p')?.textContent).toMatch(/chi\u00a0gioca$/)
-    expect(doc.querySelector('[data-blocco="piede"] .unito')?.textContent).toBe(`P.IVA ${CONTENUTI.piede.partitaIva}`)
-    expect(html).toMatch(/\.unito\{white-space:nowrap\}/)
-  })
-
-  it('le recensioni hanno lunghezze vicine (la fila prende l’altezza della più lunga)', () => {
-    const lunghezze = CONTENUTI.recensioni.map((r) => r.testo.length)
-    expect(Math.max(...lunghezze)).toBeLessThanOrEqual(260)
-  })
-
-  it('sotto il nome dell’età un testo corto, che sta su una riga', () => {
-    for (const p of doc.querySelectorAll('form .scelta small')) expect(p.textContent!.length).toBeLessThanOrEqual(10)
-  })
-
-  it('il pulsante fisso porta al modulo', () => {
-    const fisso = doc.querySelector('#pulsante-fisso')!
-    expect(fisso.getAttribute('href')).toBe('#modulo')
-    expect(fisso.textContent).toContain('Prenotate la visita')
-  })
-
-  it('i quattro titoli sono tutti nell’HTML (il CSS mostra quello dell’età del link)', () => {
-    for (const chiave of ['generale', 'nido', 'infanzia', 'primaria'] as const) {
-      const titolo = doc.querySelector(`[data-titolo="${chiave}"]`)
-      expect(titolo?.textContent).toBe(CONTENUTI.titoli[chiave])
-    }
+  it('apertura: benvenuti, logo, servizi, bollino 2027/28, Sindaco, sedi, titolo e pulsante verso il modulo', () => {
+    const a = fascia('apertura')
+    expect(a.querySelector('.benvenuti')?.textContent).toBe('Benvenuti a')
+    expect(a.querySelector('img.logo')?.getAttribute('src')).toBe('/visita/logo-giallo.webp')
+    expect(a.querySelector('.servizi')?.textContent).toBe('Nido - Infanzia - Primaria - Campo estivo')
+    expect(a.querySelector('svg.bollino')?.getAttribute('aria-label')).toBe('Iscrizioni 2027/28 Ora aperte')
+    expect(a.querySelector('svg.bollino')?.textContent).toContain('2027/28')
+    expect(a.querySelector('img.sindaco')?.getAttribute('fetchpriority')).toBe('high')
+    expect(a.querySelector('.luoghi')?.textContent).toBe('Giugliano - Cesa - Aversa')
     expect(doc.querySelectorAll('h1')).toHaveLength(1)
+    expect(a.querySelector('h1')?.textContent).toBe('La città dove cresce chi gioca')
+    const bottone = a.querySelector('#bottone-apertura')!
+    expect(bottone.getAttribute('href')).toBe('#modulo')
+    expect(bottone.textContent).toBe('Prenotate la visita')
   })
 
-  it('il primo schermo ha la riga delle prove e quella delle visite dopo le 16', () => {
-    const primo = doc.querySelector('[data-blocco="primo-schermo"]')!.textContent!
-    for (const prova of CONTENUTI.prove) expect(primo).toContain(prova)
-    expect(primo).toContain(CONTENUTI.rigaVisite)
+  it('apertura: il pulsante viene prima del video, e il video è solo una copertina finché non lo si tocca', () => {
+    const a = fascia('apertura')
+    expect([...a.querySelectorAll('#bottone-apertura, a.video')].map((x) => x.id || x.className)).toEqual(['bottone-apertura', 'video'])
+    expect(a.querySelector('video')).toBeNull()
+    const video = a.querySelector('a.video')!
+    expect(video.getAttribute('href')).toBe(CONTENUTI.apertura.video.src)
+    // La copertina è il pezzo più grande del primo schermo (sul telefono si vede già la sua parte alta): si carica subito.
+    expect(video.querySelector('img')?.hasAttribute('loading')).toBe(false)
+  })
+
+  it('perché scegliere Kidville: sei punti, ognuno con icona, titoletto e una riga', () => {
+    const punti = fascia('perche').querySelectorAll('.punti li')
+    expect(punti).toHaveLength(6)
+    for (const p of punti) {
+      expect(p.querySelector('.tondo img')?.getAttribute('src')).toMatch(/^\/visita\/icone\/[a-z]+\.webp$/)
+      expect(p.querySelector('h3')?.textContent).toBeTruthy()
+      expect(p.querySelector('p')?.textContent).toBeTruthy()
+    }
+    expect(fascia('perche').textContent).toContain('British Institutes')
+  })
+
+  it('le due fasce d’invito: Sindaco, titolo a due pesi, la riga delle visite e il pulsante', () => {
+    for (const [b, leggero, forte] of [['invito-1', 'Venite a vedere', 'la scuola'], ['invito-2', 'Scegliete la sede', 'e prenotate']]) {
+      const f = fascia(b)
+      expect(f.querySelector('img.sindaco')).not.toBeNull()
+      expect(f.querySelector('h2 span')?.textContent).toBe(leggero)
+      expect(f.querySelector('h2 strong')?.textContent).toBe(forte)
+      expect(f.textContent).toContain(CONTENUTI.rigaVisite)
+      expect(f.querySelector('a.bottone')?.getAttribute('href')).toBe('#modulo')
+    }
+  })
+
+  it('le sedi: tre, con foto, gradi e indirizzo; Aversa senza primaria', () => {
+    const righe = fascia('sedi').querySelectorAll('[data-sede-scheda]')
+    expect([...righe].map((r) => r.getAttribute('data-sede-scheda'))).toEqual(['giugliano', 'cesa', 'aversa'])
+    for (const r of righe) {
+      expect(r.querySelector('img.miniatura')).not.toBeNull()
+      expect(r.querySelector('address')?.textContent).toBeTruthy()
+    }
+    expect(doc.querySelector('[data-sede-scheda="aversa"] .gradi')?.textContent).toBe('Nido - Infanzia')
+    expect(doc.querySelector('[data-sede-scheda="cesa"] .gradi')?.textContent).toBe('Nido - Infanzia - Primaria')
+  })
+
+  it('le foto dei bambini: ognuna con la sua riga', () => {
+    const foto = fascia('bambini').querySelectorAll('figure')
+    expect(foto.length).toBe(CONTENUTI.fotoBambini.length)
+    for (const f of foto) expect(f.querySelector('figcaption')?.textContent).toBeTruthy()
   })
 
   it('la giornata ha tre linguette, che funzionano senza JavaScript', () => {
-    const radio = doc.querySelectorAll('[data-blocco="giornata"] input[type="radio"][name="giornata"]')
+    const radio = fascia('metodo').querySelectorAll('input[type="radio"][name="giornata"]')
     expect([...radio].map((r) => r.getAttribute('value'))).toEqual(['nido', 'infanzia', 'primaria'])
-    expect(doc.querySelectorAll('[data-blocco="giornata"] [data-giornata]')).toHaveLength(3)
+    expect(fascia('metodo').querySelectorAll('[data-giornata]')).toHaveLength(3)
+    expect(html).toMatch(/#g-nido:checked~\.pannelli \[data-giornata=nido\]/)
   })
 
   it('la giornata: col link della sede, le foto di quella sede dove ci sono, con la didascalia giusta', () => {
     const NOMI = { giugliano: 'Kidville Giugliano', aversa: 'Kidville Aversa', cesa: 'Kidville Cesa' } as const
     const conAlternative = doc.querySelectorAll('.momento[data-alt]')
-    expect(conAlternative.length).toBeGreaterThanOrEqual(6)
+    expect(conAlternative.length).toBeGreaterThanOrEqual(4)
     for (const a of conAlternative) {
-      const sedi = a.getAttribute('data-alt')!.split(' ')
-      for (const s of sedi) {
+      for (const s of a.getAttribute('data-alt')!.split(' ')) {
         const fig = a.querySelector(`figure[data-foto="${s}"]`)
         expect(fig, s).not.toBeNull()
         expect(fig!.querySelector('figcaption')?.textContent).toContain(NOMI[s as keyof typeof NOMI])
@@ -83,8 +121,7 @@ describe('pagina /visita · i blocchi del piano', () => {
       }
       expect(a.querySelectorAll('figure[data-foto="base"]')).toHaveLength(1)
     }
-    expect(html).toMatch(/html\[data-sede=cesa\] \.momento\[data-alt~=cesa\] \[data-foto=base\]/)
-    expect(html).toMatch(/html\[data-sede=cesa\] \.momento \[data-foto=cesa\]/)
+    expect(html).toMatch(/html\[data-sede=cesa\] \.momento\[data-alt~=cesa\] \[data-foto=base\]\{display:none\}/)
   })
 
   it.each(['generale', 'giugliano', 'aversa', 'cesa'] as const)('la giornata vista da %s: nessuna foto ripetuta nello stesso pannello', (vista) => {
@@ -94,100 +131,144 @@ describe('pagina /visita · i blocchi del piano', () => {
     }
   })
 
-  it('il primo momento del nido e dell’infanzia mostra la sede del link', () => {
-    for (const s of ['aversa', 'cesa'] as const) {
-      expect(CONTENUTI.giornate.nido[0].perSede?.[s]?.didascalia).toContain(s === 'cesa' ? 'Kidville Cesa' : 'Kidville Aversa')
+  it('i laboratori: sette, tutti a vista, senza «informatico»', () => {
+    const voci = fascia('laboratori').querySelectorAll('.lab li')
+    expect([...voci].map((v) => v.querySelector('h3')?.textContent)).toEqual([
+      'Danza', 'Musica', 'Arte', 'Teatro', 'Inglese col madrelingua', 'Psicomotricità', 'Robotica',
+    ])
+    expect(fascia('laboratori').textContent).not.toMatch(/informatic/i)
+  })
+
+  it('le recensioni: testo e firma «Nome · Kidville Sede · recensione su Google», mai un cognome', () => {
+    const recensioni = fascia('genitori').querySelectorAll('.recensione')
+    expect(recensioni.length).toBeGreaterThanOrEqual(3)
+    for (const r of recensioni) {
+      expect(r.querySelector('figcaption strong')?.textContent).toMatch(/^[A-ZÀ-Ý][a-zà-ÿ]+ · Kidville (Giugliano|Cesa|Aversa)$/)
+      expect(r.querySelector('figcaption span')?.textContent).toBe('recensione su Google')
     }
-    expect(CONTENUTI.giornate.infanzia[0].perSede?.aversa?.didascalia).toContain('Kidville Aversa')
+    expect(fascia('genitori').querySelectorAll('.google li')).toHaveLength(CONTENUTI.genitori.google.length)
   })
 
-  it('le schede delle sedi: Aversa senza primaria, un pulsante che sceglie la sede', () => {
-    const aversa = doc.querySelector('[data-sede-scheda="aversa"]')!
-    expect(aversa.textContent).not.toMatch(/primaria/i)
-    const pulsante = aversa.querySelector('a[data-scegli-sede="aversa"]')!
-    expect(pulsante.getAttribute('href')).toBe('?sede=aversa#modulo')
-    expect(pulsante.textContent).toContain('Prenotate la visita ad Aversa')
-    expect(doc.querySelector('a[data-scegli-sede="cesa"]')!.textContent).toContain('a Cesa')
+  it('i dubbi: quattro domande che si aprono al tocco, senza script', () => {
+    const voci = fascia('dubbi').querySelectorAll('details')
+    expect([...voci].map((d) => d.querySelector('summary')?.textContent)).toEqual([
+      'È troppo piccolo per il nido?', 'Giocano e basta?', 'L’inglese non lo farà alle elementari?', 'Sarà uno dei tanti?',
+    ])
   })
 
-  it('il secondo modulo ha sotto il link per scriverci su WhatsApp', () => {
-    const fine = doc.querySelector('[data-blocco="modulo-fine"]')!
-    const wa = fine.querySelector('a[data-whatsapp]')!
-    expect(wa.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/39\d{9,10}\?text=/)
+  it('la nota sui posti, con l’anno in nero', () => {
+    expect(fascia('posti').querySelector('strong')?.textContent).toBe('2027/28')
   })
 
-  it('il piè di pagina ha ragione sociale, partita IVA e privacy', () => {
-    const piede = doc.querySelector('[data-blocco="piede"]')!
+  it('come funziona la visita: tre passi numerati', () => {
+    expect([...fascia('come-funziona').querySelectorAll('.numero')].map((n) => n.textContent)).toEqual(['1', '2', '3'])
+  })
+
+  it('il pulsante fisso porta al modulo, e sta dopo il banner dei cookie (che lo nasconde quando è aperto)', () => {
+    const fisso = doc.querySelector('#pulsante-fisso')!
+    expect(fisso.getAttribute('href')).toBe('#modulo')
+    expect(fisso.textContent).toBe('Prenotate la visita')
+    expect(fisso.previousElementSibling?.id).toBe('biscotti')
+    expect(html).toMatch(/\.biscotti\.aperto~\.fisso\{display:none\}/)
+  })
+
+  it('il piè di pagina ha ragione sociale, partita IVA attaccata al numero e privacy', () => {
+    const piede = fascia('piede')
     expect(piede.textContent).toContain(CONTENUTI.piede.ragioneSociale)
-    expect(piede.textContent).toContain(CONTENUTI.piede.partitaIva)
+    expect(piede.querySelector('.unito')?.textContent).toBe(`P.IVA ${CONTENUTI.piede.partitaIva}`)
     expect(piede.querySelector('a[href="/privacy"]')).not.toBeNull()
   })
 
-  it('i posti liberi non compaiono finché non ci sono i numeri veri', () => {
-    expect(doc.querySelector('[data-posti-liberi]')).toBeNull()
-    const conPosti = leggi(paginaVisita({ ...CONTENUTI, postiLiberi: { cesa: { nido: 3 } } }))
-    expect(conPosti.querySelector('[data-posti-liberi]')?.textContent).toContain('3')
+  it('niente WhatsApp sulla pagina delle visite: è sulla pagina di grazie', () => {
+    expect(doc.querySelector('a[data-whatsapp]')).toBeNull()
   })
 })
 
-describe('pagina /visita · il modulo funziona anche senza JavaScript', () => {
+describe('pagina /visita · il modulo, come quello dell’anno scorso, funziona anche senza JavaScript', () => {
   const moduli = [...doc.querySelectorAll('form')]
+  const f = moduli[0]
 
-  it('due moduli, che postano alla porta pubblica', () => {
-    expect(moduli).toHaveLength(2)
-    for (const f of moduli) {
-      expect(f.getAttribute('method')).toBe('post')
-      expect(f.getAttribute('action')).toBe('/api/public/visita')
-    }
+  it('un modulo solo, in fondo, che posta alla porta pubblica', () => {
+    expect(moduli).toHaveLength(1)
+    expect(f.closest('[data-blocco]')?.getAttribute('data-blocco')).toBe('modulo')
+    expect(f.getAttribute('method')).toBe('post')
+    expect(f.getAttribute('action')).toBe('/api/public/visita')
   })
 
-  it('sede ed età sono pulsanti radio, poi nome e cellulare', () => {
-    for (const f of moduli) {
-      expect([...f.querySelectorAll('input[name="sede"]')].map((r) => r.getAttribute('value'))).toEqual(['giugliano', 'aversa', 'cesa'])
-      expect([...f.querySelectorAll('input[name="per"]')].map((r) => r.getAttribute('value'))).toEqual(['nido', 'infanzia', 'primaria'])
-      expect(f.querySelector('input[name="nome"]')?.getAttribute('autocomplete')).toBe('given-name')
-      const cell = f.querySelector('input[name="cellulare"]')!
-      expect(cell.getAttribute('type')).toBe('tel')
-      expect(cell.hasAttribute('required')).toBe(true)
-      expect(f.querySelector('input[name="v"]')?.getAttribute('value')).toBe(CONTENUTI.versione)
-      expect(f.querySelector('button[type="submit"]')?.textContent).toContain('Prenotate la visita')
-    }
+  it('i campi, nell’ordine del sito: nome, cognome, telefono, email, sede, messaggio', () => {
+    const campi = [...f.querySelectorAll('input:not([type=hidden]):not([type=checkbox]), select, textarea')]
+      .filter((x) => !x.closest('.esca')).map((x) => x.getAttribute('name'))
+    expect(campi).toEqual(['nome', 'cognome', 'telefono', 'email', 'sede', 'messaggio'])
+    expect([...f.querySelectorAll('[required]')].map((x) => x.getAttribute('name'))).toEqual(['nome', 'telefono', 'email', 'sede', 'privacy'])
   })
 
-  it('gli id non si ripetono fra i due moduli (le etichette restano attaccate al loro campo)', () => {
+  it('il telefono apre la tastiera dei numeri, l’email quella dell’email', () => {
+    const tel = f.querySelector('input[name="telefono"]')!
+    expect(tel.getAttribute('type')).toBe('tel')
+    expect(tel.getAttribute('inputmode')).toBe('tel')
+    expect(tel.getAttribute('autocomplete')).toBe('tel')
+    expect(f.querySelector('input[name="email"]')?.getAttribute('type')).toBe('email')
+  })
+
+  it('la sede è un menu, Cesa · Aversa · Giugliano, con «Per quale sede?» da scegliere', () => {
+    const opzioni = [...f.querySelectorAll('select[name="sede"] option')]
+    expect(opzioni.map((o) => o.getAttribute('value'))).toEqual(['', 'cesa', 'aversa', 'giugliano'])
+    expect(opzioni[0].textContent).toBe('Per quale sede?')
+    expect(opzioni[0].hasAttribute('disabled')).toBe(true)
+    expect(f.textContent).not.toMatch(/prova/i)
+  })
+
+  it('l’età non si chiede: c’è solo il campo nascosto per quella del link', () => {
+    const per = f.querySelectorAll('[name="per"]')
+    expect(per).toHaveLength(1)
+    expect(per[0].getAttribute('type')).toBe('hidden')
+    expect(per[0].getAttribute('value')).toBe('')
+    expect(f.querySelector('input[name="v"]')?.getAttribute('value')).toBe(CONTENUTI.versione)
+  })
+
+  it('la casella della privacy ha il testo del consenso, parola per parola, e porta all’informativa', () => {
+    const casella = f.querySelector('input[type="checkbox"][name="privacy"]')!
+    expect(casella.getAttribute('value')).toBe('si')
+    const etichetta = casella.closest('label')!
+    expect(etichetta.textContent).toBe(FRASE_CONSENSO)
+    expect(etichetta.querySelector('a[href="/privacy"]')?.textContent).toBe("l'Informativa sulla Privacy")
+    expect(FRASE_CONSENSO).toMatch(/accetto di essere ricontattato, anche su WhatsApp\.$/)
+  })
+
+  it('ogni campo ha la sua etichetta (nascosta alla vista, letta da chi non vede), e gli id non si ripetono', () => {
     const id = [...doc.querySelectorAll('[id]')].map((e) => e.id)
     expect(new Set(id).size).toBe(id.length)
-    for (const l of doc.querySelectorAll('label[for]')) expect(doc.getElementById(l.getAttribute('for')!)).not.toBeNull()
+    for (const x of f.querySelectorAll('input:not([type=hidden]):not([type=checkbox]), select, textarea')) {
+      expect(doc.querySelector(`label[for="${x.id}"]`), x.getAttribute('name') ?? '').not.toBeNull()
+    }
   })
 
   it('l’esca c’è, nascosta, e non è un campo che il browser riempie da sé', () => {
-    for (const f of moduli) {
-      const esca = f.querySelector('input[name="sito_web"]')!
-      expect(esca.getAttribute('autocomplete')).toBe('off')
-      expect(esca.getAttribute('tabindex')).toBe('-1')
-      expect(esca.closest('[aria-hidden="true"]')).not.toBeNull()
-    }
+    const esca = f.querySelector('input[name="sito_web"]')!
+    expect(esca.getAttribute('autocomplete')).toBe('off')
+    expect(esca.getAttribute('tabindex')).toBe('-1')
+    expect(esca.closest('[aria-hidden="true"]')).not.toBeNull()
   })
 
-  it('sotto il cellulare la frase del consenso e l’informativa, senza caselle da spuntare', () => {
-    for (const f of moduli) {
-      expect(f.textContent).toContain(FRASE_CONSENSO)
-      expect(f.querySelector('a[href="/privacy"]')).not.toBeNull()
-      expect(f.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
-    }
+  it('il pulsante dice «Richiedi informazioni»', () => {
+    expect(f.querySelector('button[type="submit"]')?.textContent).toBe('Richiedi informazioni')
   })
 
   it('l’avviso dei dati sbagliati si accende con l’ancora, senza script', () => {
-    expect(doc.getElementById('modulo-errore')).not.toBeNull()
-    expect(html).toMatch(/#modulo-errore:target/)
+    expect(f.querySelector('#modulo-errore')).not.toBeNull()
+    expect(html).toMatch(/#modulo-errore:target\{display:block\}/)
   })
 })
 
 describe('pagina /visita · peso e regole', () => {
-  it('nessun prezzo e nessuna altra scuola', () => {
-    const testo = doc.body.textContent!
-    expect(testo).not.toMatch(/€|\beuro\b|\bretta\b|\brette\b/i)
-    expect(testo).not.toMatch(/statale|scuola pubblica/i)
+  it('nessun prezzo, nessuna altra scuola, mai «lead» e mai «dopo le 16» (nemmeno nella pagina di grazie)', () => {
+    for (const d of [doc, grazie]) {
+      const testo = testoVisibile(d)
+      expect(testo).not.toMatch(/€|\beuro\b|\bretta\b|\brette\b/i)
+      expect(testo).not.toMatch(/statale|scuola pubblica/i)
+      expect(testo).not.toMatch(/\blead\b/i)
+    }
+    expect(html + htmlGrazie).not.toMatch(/dopo le 16/i)
   })
 
   it('niente script esterni nell’HTML: il Pixel si carica solo dopo «Accetto»', () => {
@@ -201,23 +282,33 @@ describe('pagina /visita · peso e regole', () => {
     expect(peso).toBeLessThanOrEqual(8 * 1024)
   })
 
-  it('la prima foto si carica subito, tutte le altre solo quando servono, con le misure dichiarate', () => {
+  it('caratteri del marchio dalla pagina stessa, mai da Google, e quelli del primo schermo precaricati', () => {
+    expect(html).not.toMatch(/fonts\.(googleapis|gstatic)\.com/)
+    for (const f of ['barlow-condensed-400', 'barlow-condensed-700', 'barlow-condensed-800', 'maven-pro']) expect(html).toContain(`/visita/${f}.woff2`)
+    const precaricati = [...doc.querySelectorAll('link[rel="preload"][as="font"]')].map((l) => l.getAttribute('href'))
+    expect(precaricati).toContain('/visita/barlow-condensed-800.woff2')
+    expect(precaricati).toContain('/visita/maven-pro.woff2')
+  })
+
+  it('logo, Sindaco e copertina del video dell’apertura si caricano subito; il resto solo quando serve, con le misure dichiarate', () => {
     const img = [...doc.querySelectorAll('img')]
-    expect(img[0].getAttribute('fetchpriority')).toBe('high')
-    expect(img[0].getAttribute('loading')).toBeNull()
-    expect(doc.querySelector('link[rel="preload"][as="image"]')?.getAttribute('imagesrcset')).toContain(CONTENUTI.hero.file)
-    for (const i of img.slice(1)) {
-      expect(i.getAttribute('loading'), i.getAttribute('src') ?? '').toBe('lazy')
-      expect(Number(i.getAttribute('width'))).toBeGreaterThan(0)
-      expect(Number(i.getAttribute('height'))).toBeGreaterThan(0)
+    expect(img.filter((i) => i.getAttribute('loading') !== 'lazy').map((i) => i.getAttribute('src')))
+      .toEqual(['/visita/logo-giallo.webp', '/visita/sindaco.webp', CONTENUTI.apertura.video.copertina])
+    for (const i of img) {
+      expect(Number(i.getAttribute('width')), i.getAttribute('src') ?? '').toBeGreaterThan(0)
+      expect(Number(i.getAttribute('height')), i.getAttribute('src') ?? '').toBeGreaterThan(0)
+      expect(i.hasAttribute('alt'), i.getAttribute('src') ?? '').toBe(true)
     }
-    for (const i of img) expect(i.getAttribute('alt')).toBeTruthy()
+    for (const i of doc.querySelectorAll('img[srcset]')) expect(i.getAttribute('alt')).toBeTruthy()
   })
 
   it('nessun video parte da solo', () => {
-    const conReel = leggi(paginaVisita({ ...CONTENUTI, dubbi: CONTENUTI.dubbi.map((d) => ({ ...d, reel: { src: '/visita/reel.mp4', poster: '/visita/reel.jpg' } })) }))
+    const conReel = leggi(paginaVisita({
+      ...CONTENUTI,
+      dubbi: { ...CONTENUTI.dubbi, elenco: CONTENUTI.dubbi.elenco.map((d) => ({ ...d, reel: { src: '/visita/reel.mp4', poster: '/visita/reel.jpg' } })) },
+    }))
     const video = [...conReel.querySelectorAll('video')]
-    expect(video.length).toBe(CONTENUTI.dubbi.length)
+    expect(video.length).toBe(CONTENUTI.dubbi.elenco.length)
     for (const v of video) {
       expect(v.hasAttribute('autoplay')).toBe(false)
       expect(v.getAttribute('preload')).toBe('none')
@@ -241,8 +332,11 @@ describe('pagina /visita · peso e regole', () => {
 })
 
 describe('pagina /visita/grazie', () => {
-  it('dice cosa succede adesso e offre WhatsApp', () => {
-    expect(grazie.body.textContent).toContain('Vi scriviamo su WhatsApp tra pochi minuti')
+  it('dice cosa succede adesso, con l’aspetto del sito, e offre WhatsApp', () => {
+    expect(grazie.querySelector('.riuscito h1')?.textContent).toBe('Fatto.')
+    expect(testoVisibile(grazie)).toContain('Vi scriviamo su WhatsApp per scegliere giorno e ora della visita.')
+    expect(grazie.querySelector('img.logo')).not.toBeNull()
+    expect(grazie.querySelector('img.sindaco')).not.toBeNull()
     expect(grazie.querySelector('a[data-whatsapp]')?.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/39\d{9,10}\?text=/)
   })
 
@@ -250,13 +344,13 @@ describe('pagina /visita/grazie', () => {
     const errore = grazie.getElementById('non-riuscito')!
     expect(errore.textContent).toContain(CONTENUTI.whatsapp.leggibile)
     expect(errore.querySelector('a[href^="tel:"]')).not.toBeNull()
-    expect(paginaGrazie(CONTENUTI)).toMatch(/#non-riuscito:target/)
+    expect(htmlGrazie).toMatch(/#non-riuscito:target\{display:block\}/)
   })
 
   it('il piè di pagina non lascia il vuoto del pulsante fisso, che qui non c’è, e la pagina arriva in fondo allo schermo', () => {
     expect(grazie.querySelector('footer.piede')?.classList.contains('con-fisso')).toBe(false)
     expect(doc.querySelector('footer.piede')?.classList.contains('con-fisso')).toBe(true)
-    expect(paginaGrazie(CONTENUTI)).toMatch(/main\.grazie\{flex:1\}/)
+    expect(htmlGrazie).toMatch(/main\.grazie\{flex:1\}/)
   })
 
   it('non si indicizza e non carica script esterni', () => {

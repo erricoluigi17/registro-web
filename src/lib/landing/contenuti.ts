@@ -1,13 +1,15 @@
 /**
  * PAGINA DELLE VISITE (`/visita`) · I CONTENUTI.
  *
- * Solo dati: nessuna logica, nessun HTML. Il rendering è in `pagina.ts`. I testi sono BOZZE che approva il titolare
- * sulla pagina di prova (piano «Pagina delle iscrizioni 2027-28», 09/12/2026): si scrive col voi, mai prezzi, mai la
- * scuola statale o altre scuole, le paure solo con fatti veri.
+ * Solo dati: nessuna logica, nessun HTML. Il rendering è in `pagina.ts`. La pagina riprende la landing dell'anno scorso
+ * del sito (kidville.it/kidville-iscrizioni-26-27-aperte) con i cambi che il titolare ha approvato uno per uno il
+ * 10/12/2026: tredici fasce, nell'ordine scritto in `CONTENUTI`. Si scrive col voi, mai prezzi, mai la scuola statale o
+ * altre scuole, le paure solo con fatti veri (`00 CONTESTO/07_offerta.md` del brain). La scritta «dopo le 16» non
+ * compare in nessun punto (decisione del 10/12/2026: l'ora si sceglie su WhatsApp).
  *
- * ⚠️ Il repository è pubblico. Le recensioni sono testi pubblicati su Google, copiati parola per parola, ma SENZA il
- * nome di chi le ha scritte e senza i nomi di maestre, direttrici o bambini (tagliati con «[…]»): si firmano con la
- * sede e le stelle. Il numero WhatsApp è quello generale della scuola, stampato sui biglietti da visita.
+ * ⚠️ Il repository è pubblico. Le recensioni sono testi pubblicati su Google, copiati parola per parola, firmati col
+ * solo nome di battesimo e la sede come ha scelto il titolare; i nomi di maestre, direttrici e bambini sono tagliati con
+ * «[…]». Il numero WhatsApp è quello generale della scuola, stampato sui biglietti da visita.
  */
 
 export const SEDI_SLUG = ['giugliano', 'aversa', 'cesa'] as const
@@ -17,18 +19,21 @@ export const ETA = ['nido', 'infanzia', 'primaria'] as const
 export type Eta = (typeof ETA)[number]
 
 /** Cambia a ogni versione dei testi: finisce nell'evento `richiesta_sito`, così si sa quale pagina ha convinto. */
-export const VERSIONE_PAGINA = '2026-12-10.1'
+export const VERSIONE_PAGINA = '2026-12-10.2'
 
-/** La frase sotto il cellulare. Il server la registra con l'ora nell'evento: è l'adesione ai messaggi WhatsApp. */
+/**
+ * Il testo della casella del modulo: quello della landing dell'anno scorso più la riga su WhatsApp, senza la quale
+ * l'assistente non può scrivere per primo (decisione del 10/12/2026). Il server lo registra con l'ora nell'evento.
+ */
 export const FRASE_CONSENSO =
-  'Inviando il modulo accettate che Kidville vi scriva su WhatsApp, o vi telefoni, per fissare la visita. ' +
-  'Usiamo il numero solo per questo.'
+  "Ho letto e accetto l'Informativa sulla Privacy. Il trattamento dei miei dati personali avverrà nel rispetto del " +
+  'Regolamento UE 2016/679 (GDPR) e accetto di essere ricontattato, anche su WhatsApp.'
 
 export interface Foto {
   /** Nome del file senza larghezza ed estensione: `public/visita/foto/<file>-<480|640|828|1200>.webp`. */
   file: string
   alt: string
-  /** Proporzioni dell'originale (le tre larghezze le mantengono). */
+  /** Proporzioni del file (le quattro larghezze le mantengono). */
   larghezza: number
   altezza: number
   /** Sotto le foto di ambiente si scrive la sede. `null` per le foto con i bambini. */
@@ -46,21 +51,32 @@ export interface Momento {
   perSede?: Partial<Record<SedeSlug, Foto>>
 }
 
-export interface SchedaSede {
-  slug: SedeSlug
+/** Un punto di «Perché scegliere Kidville»: icona nel tondo giallo, titoletto giallo, una riga. */
+export interface Punto {
+  /** Nome del file in `public/visita/icone/` (senza `.webp`), prodotto da `scripts/landing-marchio.mjs`. */
+  icona: string
+  titolo: string
+  testo: string
+}
+
+export interface Laboratorio {
+  icona: string
   nome: string
+  riga: string
+}
+
+export interface Sede {
+  slug: SedeSlug
+  comune: string
   indirizzo: string
-  servizi: Eta[]
-  /** Quello che ha solo lei, o che cambia da sede a sede. */
-  soloQui: string[]
-  /** `null` se la scheda Google non ha ancora recensioni. */
-  google: { voto: string; recensioni: number } | null
-  foto: Foto[]
+  gradi: Eta[]
+  foto: Foto
 }
 
 export interface Recensione {
+  /** Il solo nome di battesimo, come sulla scheda Google: mai il cognome. */
+  nome: string
   sede: SedeSlug
-  stelle: number
   testo: string
 }
 
@@ -71,25 +87,46 @@ export interface Dubbio {
   reel: { src: string; poster: string } | null
 }
 
+/** Un titolo «metà leggero e metà nero», come sulle fasce d'invito del sito. */
+export interface DuePesi {
+  leggero: string
+  forte: string
+}
+
 export interface ContenutiVisita {
   versione: string
   /** Indirizzo pubblico della pagina, per l'anteprima nei messaggi (`og:image` vuole un indirizzo intero). */
   origine: string
-  payoff: string
-  titoli: Record<'generale' | Eta, string>
-  prove: string[]
+  apertura: {
+    benvenuti: string
+    servizi: string
+    bollino: { sopra: string; anno: string; sotto: string }
+    sedi: string
+    titolo: string
+    sottotitolo: string
+    pulsante: string
+    video: { src: string; copertina: string; larghezza: number; altezza: number }
+  }
+  /** Sotto ogni pulsante «Prenotate la visita». */
   rigaVisite: string
-  hero: Foto
+  perche: { titolo: string; foto: Foto; punti: Punto[] }
+  inviti: [DuePesi, DuePesi]
+  sedi: { titolo: string; sottotitolo: string; elenco: Sede[] }
+  /** La striscia di foto con i bambini: le sceglie il titolare dai provini numerati. */
+  fotoBambini: { foto: Foto; riga: string }[]
+  metodo: { titolo: string; testo: string; giornata: string }
   giornate: Record<Eta, Momento[]>
-  cosaTrovate: string[]
-  recensioni: Recensione[]
-  dubbi: Dubbio[]
-  numeri: { cifra: string; testo: string }[]
-  fotoPersonale: Foto
-  sedi: SchedaSede[]
-  passi: string[]
-  /** Posti liberi per sede ed età: la riga compare solo con i numeri veri del titolare. */
-  postiLiberi: Partial<Record<SedeSlug, Partial<Record<Eta, number>>>> | null
+  laboratori: { titolo: string; sottotitolo: string; elenco: Laboratorio[] }
+  genitori: {
+    titolo: string
+    google: { sede: SedeSlug; voto: string; recensioni: number }[]
+    recensioni: Recensione[]
+  }
+  dubbi: { titolo: string; elenco: Dubbio[] }
+  /** La nota sui posti. Le parti fra `**` sono in nero. */
+  posti: string
+  come: DuePesi & { passi: string[] }
+  modulo: { titolo: string; sottotitolo: string; pulsante: string }
   whatsapp: { numero: string; leggibile: string }
   /** Il reel «in trenta secondi» sulla pagina di grazie, quando c'è. */
   reelGrazie: { src: string; poster: string } | null
@@ -104,6 +141,7 @@ const G = 'Kidville Giugliano'
 const A = 'Kidville Aversa'
 const C = 'Kidville Cesa'
 
+/** Le foto, una volta sola. Le stanze coi disegni Disney sui muri sono fuori (decisione del 10/12/2026). */
 const F = {
   festa: foto('kidville-infanzia-festa-del-gelato', 'Bambini di Kidville alla festa del gelato, con la tuta della scuola', 1600, 1000),
   scienziate: foto('kidville-infanzia-laboratorio-scienze', 'Due bambine col camice da scienziate durante un laboratorio', 1600, 1600),
@@ -111,14 +149,10 @@ const F = {
   biscotti: foto('kidville-infanzia-biscotti-di-natale', 'Bambini che decorano i biscotti di Natale', 1600, 1600),
   merenda: foto('kidville-infanzia-merenda', 'Una bambina col fiocco rosso fa merenda con la frutta', 1200, 1200),
   pittura: foto('kidville-infanzia-pittura-cavalletto', 'Bambini che dipingono al cavalletto', 1200, 1200),
-  personale: foto('kidville-personale-foto-di-gruppo', 'Il personale di Kidville nella foto di gruppo', 1600, 800),
-  gToyStory: foto('kidville-giugliano-nido-sala-toy-story', 'Sala del nido con i colori di Toy Story', 1600, 1195, `Sala del nido · ${G}`),
   gNanna: foto('kidville-giugliano-nido-stanza-nanna', 'Stanza della nanna con le stelle sul soffitto', 1600, 1195, `La stanza della nanna · ${G}`),
   gPsico: foto('kidville-giugliano-nido-psicomotricita', 'Sala di psicomotricità con il percorso morbido', 1600, 1062, `Psicomotricità · ${G}`),
-  gPeterPan: foto('kidville-giugliano-aula-peter-pan', 'Aula con Peter Pan disegnato sul muro', 1600, 1062, `Aula · ${G}`),
   gPrimaria: foto('kidville-giugliano-primaria-aula', 'Aula della primaria con la lavagna digitale', 1600, 1062, `Aula della primaria · ${G}`),
   gGioco: foto('kidville-giugliano-nido-sala-gioco', 'Sala gioco del nido', 1600, 1062, `Sala gioco del nido · ${G}`),
-  gDumbo: foto('kidville-giugliano-nido-aula-dumbo', 'Aula del nido con Dumbo sul muro', 1600, 1062, `Aula del nido · ${G}`),
   gGioco2: foto('kidville-giugliano-nido-sala-gioco-2', 'Sala gioco del nido vista dall’ingresso', 1600, 1600, `Sala gioco del nido · ${G}`),
   gPrimaria2: foto('kidville-giugliano-primaria-aula-2', 'Banchi di un’aula della primaria', 1600, 1600, `Aula della primaria · ${G}`),
   cFacciata: foto('kidville-cesa-facciata', 'La scuola di Cesa vista dall’alto', 1600, 1195, `La scuola · ${C}`),
@@ -129,7 +163,6 @@ const F = {
   cVolte: foto('kidville-cesa-nido-sala-volte', 'Sala del nido con il soffitto a volte', 1600, 1195, `Sala del nido · ${C}`),
   cPrimaria: foto('kidville-cesa-primaria-aula', 'Aula della primaria', 1600, 1195, `Aula della primaria · ${C}`),
   cNidoAula: foto('kidville-cesa-nido-aula', 'Aula del nido', 1600, 1600, `Aula del nido · ${C}`),
-  cRossa: foto('kidville-cesa-aula-rossa', 'Aula con le pareti rosse', 1600, 1195, `Aula · ${C}`),
   aGiardino: foto('kidville-aversa-giardino-scivolo', 'Giardino con lo scivolo', 1600, 1600, `Il giardino · ${A}`),
   aIngresso: foto('kidville-aversa-ingresso-accoglienza', 'Ingresso e accoglienza', 1600, 1195, `L’ingresso · ${A}`),
   aBancone: foto('kidville-aversa-ingresso-bancone', 'Il bancone all’ingresso', 1600, 1600, `L’ingresso · ${A}`),
@@ -141,117 +174,175 @@ export const FOTO_DELLA_PAGINA: readonly Foto[] = Object.values(F)
 export const CONTENUTI: ContenutiVisita = {
   versione: VERSIONE_PAGINA,
   origine: 'https://app.kidville.it',
-  payoff: 'La città dove cresce chi gioca',
-  titoli: {
-    generale: 'Dal nido alla primaria: inglese col madrelingua, laboratori ogni settimana e la giornata raccontata nell’app.',
-    nido: 'Al nido dai 3 mesi, con le stesse educatrici ogni giorno. E la giornata ve la raccontano nell’app, mentre succede.',
-    infanzia: 'A tre anni l’inglese lo fanno già, con il madrelingua. Poi musica, danza e teatro: tutto compreso.',
-    primaria: 'Una primaria paritaria con il madrelingua in classe e la lavagna digitale. E la maestra vi racconta la giornata.',
+
+  // 1 · Apertura (verde con le casette)
+  apertura: {
+    benvenuti: 'Benvenuti a',
+    servizi: 'Nido - Infanzia - Primaria - Campo estivo',
+    bollino: { sopra: 'Iscrizioni', anno: '2027/28', sotto: 'Ora aperte' },
+    sedi: 'Giugliano - Cesa - Aversa',
+    titolo: 'La città dove cresce chi gioca',
+    sottotitolo: 'Inglese col madrelingua · Laboratori · La giornata nell’app',
+    pulsante: 'Prenotate la visita',
+    // Il video della landing dell'anno scorso, finché non ci sono quelli di quest'anno. Parte solo al tocco.
+    video: { src: '/visita/video-kidville.mp4', copertina: '/visita/video-kidville.webp', larghezza: 540, altezza: 960 },
   },
-  prove: ['Più di 700 bambini', '3 sedi', '★ 5,0 a Cesa e 4,7 a Giugliano su Google', 'Infanzia e primaria paritarie'],
-  rigaVisite: 'Visite su appuntamento dopo le 16. Vi scriviamo su WhatsApp entro pochi minuti.',
-  hero: F.festa,
+  rigaVisite: 'Visite su appuntamento. Vi scriviamo su WhatsApp.',
+
+  // 2 · Perché scegliere Kidville (verde)
+  perche: {
+    titolo: 'Perché scegliere Kidville',
+    foto: F.festa,
+    punti: [
+      { icona: 'inglese', titolo: 'Inglese col madrelingua', testo: 'Dai 3 anni gli insegnanti madrelingua di British Institutes entrano in classe. È compreso, non è un corso a parte.' },
+      { icona: 'musica', titolo: 'Musica, danza, teatro e psicomotricità', testo: 'I laboratori sono il cuore della didattica Kidville: si impara con il corpo, la voce e le mani.' },
+      { icona: 'app', titolo: 'La giornata nell’app', testo: 'Le maestre vi raccontano la giornata di vostro figlio nell’app Kidville.' },
+      { icona: 'orario', titolo: 'Dalle 7:30 alle 18', testo: 'Si entra dalle 7:30, a Cesa dalle 7:00. Si esce entro le 16, o alle 18 col Long\u00a0time.' },
+      { icona: 'documenti', titolo: 'Bonus nido', testo: 'Per il bonus nido dell’INPS vi diamo tutti i documenti che servono. La domanda la fate voi.' },
+      { icona: 'scuola', titolo: 'Dal nido alla primaria', testo: 'Nella stessa scuola, a Giugliano e a Cesa. Ad Aversa ci sono il nido e l’infanzia.' },
+    ],
+  },
+
+  // 3 e 7 · Le due fasce d'invito col Sindaco (gialla, poi verde)
+  inviti: [
+    { leggero: 'Venite a vedere', forte: 'la scuola' },
+    { leggero: 'Scegliete la sede', forte: 'e prenotate' },
+  ],
+
+  // 4 · Le nostre sedi (verde, corta: tutte e tre in una schermata)
+  sedi: {
+    titolo: 'Le nostre sedi',
+    sottotitolo: 'Scoprite la scuola Kidville più vicina a voi',
+    elenco: [
+      // L'indirizzo di Giugliano è quello della scheda Google: da confermare col titolare (nel brain c'è «Via Antica Giardini 5»).
+      { slug: 'giugliano', comune: 'Giugliano', indirizzo: 'Via Prima Traversa Antica Giardini 5, Giugliano in Campania', gradi: ['nido', 'infanzia', 'primaria'], foto: F.gGioco2 },
+      { slug: 'cesa', comune: 'Cesa', indirizzo: 'Via Filippo Turati 2, Cesa', gradi: ['nido', 'infanzia', 'primaria'], foto: F.cGiardino },
+      { slug: 'aversa', comune: 'Aversa', indirizzo: 'Via dell’Archeologia 54, Aversa', gradi: ['nido', 'infanzia'], foto: F.aBancone },
+    ],
+  },
+
+  // 5 · Foto con i bambini (crema). PROVVISORIE: le sceglie il titolare dai provini numerati. Per ora i provini 2-4
+  // (le ritoccate) e due fotogrammi dei reel; il provino 1, la festa, è già la foto di «Perché scegliere Kidville».
+  fotoBambini: [
+    { foto: F.scienziate, riga: 'Al laboratorio di scienze, col camice.' },
+    { foto: F.lente, riga: 'Da vicino si capisce meglio.' },
+    { foto: F.biscotti, riga: 'I biscotti di Natale, decorati da loro.' },
+    { foto: F.merenda, riga: 'La merenda con la frutta.' },
+    { foto: F.pittura, riga: 'Al cavalletto, come i pittori.' },
+  ],
+
+  // 6 · Il nostro metodo e la giornata (gialla)
+  metodo: {
+    titolo: 'Il nostro metodo',
+    testo: 'Crescere con gioia, imparare con naturalezza: con il gioco, l’inglese e i laboratori i bambini diventano autonomi e curiosi.',
+    giornata: 'La giornata di vostro figlio',
+  },
   giornate: {
     nido: [
-      { titolo: 'Accoglienza', testo: 'Ogni mattina le stesse educatrici. Ritrovare le facce del giorno prima rende il distacco più semplice.', foto: F.gGioco,
+      { titolo: 'Accoglienza', testo: 'Ogni mattina le stesse educatrici: ritrovare le facce del giorno prima rende il distacco più semplice.', foto: F.gGioco,
         perSede: { cesa: F.cNido, aversa: F.aIngresso } },
       { titolo: 'Gioco e musica', testo: 'Musica, psicomotricità e gioco, sempre nello stesso ordine: così sa cosa arriva dopo.', foto: F.gPsico,
         perSede: { cesa: F.cNidoAula } },
-      { titolo: 'La pappa', testo: 'La pappa ogni giorno alla stessa ora. Quando vede il bavaglino, sa che arriva.', foto: F.cVolte,
-        perSede: { giugliano: F.gToyStory } },
+      { titolo: 'La pappa', testo: 'La pappa ogni giorno alla stessa ora. Quando vede il bavaglino, sa che arriva.', foto: F.cVolte },
       { titolo: 'La nanna', testo: 'Si dorme in una stanza fatta per il riposo, con la luce bassa e le stelle sul soffitto.', foto: F.gNanna },
-      { titolo: 'L’uscita', testo: 'Quando venite a prenderlo sapete già com’è andata: la giornata ve la raccontano nell’app.', foto: F.gDumbo,
+      { titolo: 'L’uscita', testo: 'Quando venite a prenderlo sapete già com’è andata: la giornata ve la raccontano nell’app.', foto: F.gGioco2,
         perSede: { cesa: F.cGiardino, aversa: F.aBancone } },
     ],
     infanzia: [
       { titolo: 'Accoglienza', testo: 'Si entra dalle 7:30, a Cesa dalle 7:00. In sezione ritrova la sua maestra e i compagni di ogni giorno.', foto: F.cVerde,
         perSede: { aversa: F.aIngresso } },
-      { titolo: 'Inglese', testo: 'Il madrelingua di British Institutes entra in classe durante l’orario di scuola. Jump, e saltano. Stop, e si fermano.', foto: F.gPeterPan,
-        perSede: { cesa: F.cPianoAlto } },
-      { titolo: 'Laboratori', testo: 'Scienze, pittura, musica, danza e teatro: imparano con le mani, e le maestre preparano ogni gioco come una lezione.', foto: F.scienziate },
-      { titolo: 'A tavola', testo: 'La merenda e il pranzo tutti insieme: anche assaggiare è una cosa che si impara.', foto: F.merenda },
-      { titolo: 'L’uscita', testo: 'Si esce entro le 16, o si resta al Long time fino alle 18. E nell’app trovate com’è andata.', foto: F.pittura },
+      { titolo: 'Inglese', testo: 'Il madrelingua di British Institutes entra in classe durante l’orario di scuola. Jump, e saltano. Stop, e si fermano.', foto: F.cPianoAlto },
+      { titolo: 'Laboratori', testo: 'Musica, danza, teatro, arte e psicomotricità: imparano con il corpo e con le mani.', foto: F.gPsico },
+      { titolo: 'L’uscita', testo: 'Si esce entro le 16, o si resta al Long\u00a0time fino alle 18. E nell’app trovate com’è andata.', foto: F.cGiardino,
+        perSede: { aversa: F.aGiardino } },
     ],
     primaria: [
       { titolo: 'In classe', testo: 'C’è la LIM, la lavagna digitale: alla lavagna ci vanno loro, uno alla volta.', foto: F.gPrimaria },
       { titolo: 'Inglese', testo: 'Il madrelingua di British Institutes in classe, durante l’orario di scuola. È compreso, non è un corso a parte.', foto: F.cPrimaria },
       { titolo: 'La giornata nell’app', testo: 'Nell’app la maestra vi racconta la giornata di vostro figlio, non quella della classe.', foto: F.gPrimaria2 },
+      { titolo: 'L’uscita', testo: 'Si esce entro le 16; col Long\u00a0time si resta fino alle 18.', foto: F.cFacciata },
     ],
   },
-  cosaTrovate: [
-    'Inglese col madrelingua di British Institutes dai 3 anni, compreso.',
-    'Musica, danza, teatro, psicomotricità e robotica.',
-    'La giornata di vostro figlio raccontata nell’app Kidville.',
-    'Si esce entro le 16, e c’è il Long time fino alle 18 per chi lo chiede.',
-    'Per il bonus nido dell’INPS vi diamo tutti i documenti che servono.',
-  ],
-  recensioni: [
-    { sede: 'cesa', stelle: 5, testo: 'E pensare che i primi giorni piangeva disperato, ad oggi vederlo felice mi riempie il cuore di gioia […] Grazie per la pazienza, vederlo sereno è la dimostrazione che sta in buone mani' },
-    { sede: 'giugliano', stelle: 5, testo: 'Consiglio questa struttura. Ho trovato serietà e professionalità. Esperienza positiva e molto costruttiva. Le insegnanti del nido tutte molto dolci, pazienti e capaci.' },
-    { sede: 'giugliano', stelle: 5, testo: '[…] l’attenzione che mettono nel seguire non solo i bambini nei loro percorsi di crescita ma anche le famiglie mettendosi sempre a disposizione per un confronto o un consiglio. Una tranquillità impagabile per una mamma!' },
-    { sede: 'cesa', stelle: 5, testo: 'vedere la felicità negli occhi dei miei bambini ogni volta che entrano mi riempie il cuore di gioia. […] Una scuola colorata, inclusiva ,innovativa, e soprattutto una scuola dove non lascia indietro nessuno. La loro priorità è il benessere del bambino.' },
-    { sede: 'giugliano', stelle: 5, testo: 'Consiglio vivamente questa scuola ..innanzitutto per la professionalità delle maestre e del direttore , i bambini sono veramente il fulcro :dalla didattica ai giochi per i più piccoli, per la creatività, per la mensa.' },
-    { sede: 'giugliano', stelle: 5, testo: 'I miei bimbi di 1 e 2 anni hanno partecipato al campo estivo e non vediamo l’ora di iniziare l anno scolastico a settembre! Tutto perfetto, dalla direzione alle maestre♥️' },
-    { sede: 'cesa', stelle: 5, testo: 'Ottimo istituto pieno di amore e gioia la direttrice una persona eccezionale e unica, disponibile in ogni occasione e pronta a risolvere qualsiasi tipo di problema maestre uniche , una scuola eccezionale che non cambierei per niente al mondo.' },
-  ],
-  dubbi: [
-    {
-      domanda: 'È troppo piccolo per il nido.',
-      risposta: 'A un anno, per stare bene, gli basta sapere cosa succede dopo. Per questo trova ogni giorno le stesse educatrici e la giornata sempre nello stesso ordine: accoglienza, pappa, nanna, gioco.',
-      reel: null,
-    },
-    {
-      domanda: 'All’infanzia giocano e basta.',
-      risposta: 'Giocano, e tanto. A danza aspettano la musica e partono insieme: è la stessa attenzione che servirà per leggere. A musica battono il ritmo, cioè contano. A teatro parlano davanti a venti persone.',
-      reel: null,
-    },
-    {
-      domanda: 'L’inglese lo farà alle elementari.',
-      risposta: 'Da noi comincia a tre anni. Il madrelingua di British Institutes entra in classe e insegna giocando, poi le maestre riprendono le stesse parole durante la giornata. Ed è compreso, non è un corso a parte.',
-      reel: null,
-    },
-    {
-      domanda: 'In una scuola grande sarà uno dei tanti.',
-      risposta: 'Siamo più di settecento bambini, e la paura la capiamo. Nell’app la maestra vi racconta la giornata di vostro figlio, non quella della classe. E se ha avuto una giornata storta, ve lo dice lei.',
-      reel: null,
-    },
-  ],
-  numeri: [
-    { cifra: '700+', testo: 'bambini nelle tre sedi' },
-    { cifra: '3', testo: 'sedi: Giugliano, Aversa e Cesa' },
-    { cifra: 'Paritarie', testo: 'l’infanzia e la primaria' },
-    { cifra: 'Madrelingua', testo: 'di British Institutes, in classe' },
-  ],
-  fotoPersonale: F.personale,
-  sedi: [
-    {
-      slug: 'giugliano', nome: G, indirizzo: 'Via Prima Traversa Antica Giardini 5, Giugliano in Campania',
-      servizi: ['nido', 'infanzia', 'primaria'],
-      soloQui: ['Spagnolo, oltre all’inglese', 'Ingresso dalle 7:30'],
-      google: { voto: '4,7', recensioni: 46 },
-      foto: [F.gGioco, F.gToyStory, F.gNanna, F.gPsico, F.gPeterPan, F.gPrimaria, F.gDumbo],
-    },
-    {
-      slug: 'aversa', nome: A, indirizzo: 'Via dell’Archeologia 54, Aversa',
-      servizi: ['nido', 'infanzia'],
-      soloQui: ['Cucina interna', 'Pulmino', 'Ingresso dalle 7:30, aperta anche il sabato mattina'],
-      google: null,
-      foto: [F.aIngresso, F.aBancone, F.aGiardino],
-    },
-    {
-      slug: 'cesa', nome: C, indirizzo: 'Via Filippo Turati 2, Cesa',
-      servizi: ['nido', 'infanzia', 'primaria'],
-      soloQui: ['Cucina interna', 'Pulmino', 'Ingresso dalle 7:00, aperta anche il sabato mattina'],
-      google: { voto: '5,0', recensioni: 27 },
-      foto: [F.cGiardino, F.cFacciata, F.cNido, F.cVerde, F.cPianoAlto, F.cVolte, F.cPrimaria, F.cRossa],
-    },
-  ],
-  passi: [
-    'Lasciate il numero qui sotto.',
-    'Vi scriviamo su WhatsApp e scegliete giorno e ora, dopo le 16.',
-    'Vi accoglie la referente e vi fa vedere la scuola. Se vi piace, il posto lo tenete già da quel giorno.',
-  ],
-  postiLiberi: null,
+
+  // 8 · Laboratori (crema): sette, tutti a vista. «Informatico» non c'è più: alla primaria c'è la LIM.
+  laboratori: {
+    titolo: 'Laboratori',
+    sottotitolo: 'I laboratori sono il cuore dell’esperienza educativa Kidville',
+    elenco: [
+      { icona: 'danza', nome: 'Danza', riga: 'Il ritmo, l’equilibrio e la gioia di muoversi insieme.' },
+      { icona: 'musica', nome: 'Musica', riga: 'Cantano, suonano e battono il tempo.' },
+      { icona: 'arte', nome: 'Arte', riga: 'Colori, pennelli e mani in pasta.' },
+      { icona: 'teatro', nome: 'Teatro', riga: 'Parlano davanti agli altri, e si divertono.' },
+      { icona: 'inglese', nome: 'Inglese col madrelingua', riga: 'Dai 3 anni, con British Institutes.' },
+      { icona: 'psicomotricita', nome: 'Psicomotricità', riga: 'Il corpo, lo spazio e gli altri.' },
+      { icona: 'robotica', nome: 'Robotica', riga: 'Piccoli robot da comandare, giocando.' },
+    ],
+  },
+
+  // 9 · Cosa dicono i genitori (verde). Testi di Google parola per parola, tagli segnati con «[…]». Voti e numeri del
+  // 10/12/2026 (file 50 della campagna, nel brain). Aversa non ha ancora recensioni.
+  genitori: {
+    titolo: 'Cosa dicono i genitori',
+    google: [
+      { sede: 'cesa', voto: '5,0', recensioni: 27 },
+      { sede: 'giugliano', voto: '4,7', recensioni: 46 },
+    ],
+    recensioni: [
+      { nome: 'Celeste', sede: 'cesa', testo: 'E pensare che i primi giorni piangeva disperato, ad oggi vederlo felice mi riempie il cuore di gioia […] Grazie per la pazienza, vederlo sereno è la dimostrazione che sta in buone mani' },
+      { nome: 'Francesca', sede: 'giugliano', testo: 'Consiglio questa struttura. Ho trovato serietà e professionalità. Esperienza positiva e molto costruttiva. Le insegnanti del nido tutte molto dolci, pazienti e capaci.' },
+      { nome: 'Ornella', sede: 'giugliano', testo: 'Ambiente fantastico, educatrici meravigliose, empatiche ma allo stesso tempo preparatissime. Un sacco di attività extra didattiche. […] Una tranquillità impagabile per una mamma!' },
+      { nome: 'Michela', sede: 'cesa', testo: '[…] vedere la felicità negli occhi dei miei bambini ogni volta che entrano mi riempie il cuore di gioia. […] Una scuola colorata, inclusiva ,innovativa, e soprattutto una scuola dove non lascia indietro nessuno.' },
+    ],
+  },
+
+  // 10 · I dubbi più frequenti (crema): le quattro domande scelte dal titolare, ognuna con un fatto vero.
+  dubbi: {
+    titolo: 'I dubbi più frequenti',
+    elenco: [
+      {
+        domanda: 'È troppo piccolo per il nido?',
+        risposta: 'Il nido accoglie i bambini dai 3 mesi. A quell’età, per stare bene, gli serve sapere cosa succede dopo: per questo la giornata va sempre nello stesso ordine, con le stesse educatrici.',
+        reel: null,
+      },
+      {
+        domanda: 'Giocano e basta?',
+        risposta: 'Giocano, e tanto. A danza aspettano la musica e partono insieme; a musica battono il ritmo, cioè contano. E la nostra scuola dell’infanzia è paritaria: segue il programma del Ministero.',
+        reel: null,
+      },
+      {
+        domanda: 'L’inglese non lo farà alle elementari?',
+        risposta: 'Da noi comincia a 3 anni: gli insegnanti madrelingua di British Institutes entrano in classe durante l’orario di scuola, e le maestre riprendono le stesse parole durante la giornata. Ed è compreso.',
+        reel: null,
+      },
+      {
+        domanda: 'Sarà uno dei tanti?',
+        risposta: 'Nell’app la maestra vi racconta la giornata di vostro figlio, non quella della classe. E con le famiglie ci confrontiamo ogni giorno, all’ingresso e all’uscita.',
+        reel: null,
+      },
+    ],
+  },
+
+  // 11 · Nota sui posti (verde): vera, le famiglie di oggi confermano quasi tutte.
+  posti: 'NB: per l’anno **2027/28** restano **pochi posti**: prenotate la visita prima che finiscano.',
+
+  // 12 · Come funziona la visita (gialla)
+  come: {
+    leggero: 'Come funziona',
+    forte: 'la visita',
+    passi: [
+      'Lasciate il numero nel modulo qui sotto.',
+      'Vi scriviamo su WhatsApp e scegliete giorno e ora.',
+      'Vi accoglie la referente e vi fa vedere la scuola.',
+    ],
+  },
+
+  // 13 · Il modulo (crema), come quello dell'anno scorso
+  modulo: {
+    titolo: 'Prenotate un colloquio gratuito',
+    sottotitolo: 'Vi ricontatteremo entro 24 ore',
+    pulsante: 'Richiedi informazioni',
+  },
+
   whatsapp: { numero: '393318153108', leggibile: '331 815 3108' },
   reelGrazie: null,
   piede: { ragioneSociale: 'Scuola dell’Infanzia La Favola Società Cooperativa', partitaIva: '03394870616' },
@@ -260,6 +351,6 @@ export const CONTENUTI: ContenutiVisita = {
 
 /** Il nome dell'età come lo legge un genitore. */
 export const NOME_ETA: Record<Eta, string> = { nido: 'Nido', infanzia: 'Infanzia', primaria: 'Primaria' }
-/** Sotto il nome dell'età, nei pulsanti del modulo: corto, perché stia su una riga sola in un terzo di telefono. */
-export const ANNI_ETA: Record<Eta, string> = { nido: '0-3 anni', infanzia: '3-6 anni', primaria: '6-11 anni' }
 export const COMUNE_SEDE: Record<SedeSlug, string> = { giugliano: 'Giugliano', aversa: 'Aversa', cesa: 'Cesa' }
+/** L'ordine delle sedi nel menu del modulo: quello della landing dell'anno scorso. */
+export const SEDI_DEL_MENU: readonly SedeSlug[] = ['cesa', 'aversa', 'giugliano']

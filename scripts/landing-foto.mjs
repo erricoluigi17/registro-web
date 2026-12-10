@@ -7,13 +7,13 @@
  * Le due cartelle stanno fuori dal repo (il brain della scuola e la cartella di lavoro dei reel): si passano come
  * argomenti, così nel codice non c'è nessun percorso personale. Per ogni foto usata da `src/lib/landing/contenuti.ts`
  * scrive in `public/visita/foto/` quattro WebP larghi 480, 640, 828 e 1200 px, col nome `kidville-<sede>-<servizio>-<cosa>`.
- * Scrive anche l'anteprima per WhatsApp (`anteprima.jpg`, 1200x630), il logo bianco (`public/visita/logo.webp`) e
- * copia il Barlow Condensed 700 dell'app (`src/app/fonts`, licenza OFL accanto) in `public/visita/barlow-700.woff2`.
+ * Scrive anche l'anteprima per WhatsApp (`anteprima.jpg`, 1200x630) e l'icona della scheda del browser. Logo, Sindaco,
+ * casette, icone, caratteri e video li prepara `scripts/landing-marchio.mjs`.
  *
  * Nessun nome di bambino nei nomi dei file. S06 (Cesa dalla strada) non c'è: aspetta il sì del titolare.
  * La prova `__tests__/lib/landing/foto.test.ts` controlla che ogni foto dei contenuti abbia i suoi tre file.
  */
-import { copyFileSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { mkdirSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import sharp from 'sharp'
 
@@ -26,20 +26,19 @@ if (!ritoccate || !fotogrammi) {
 const USCITA = join(process.cwd(), 'public', 'visita', 'foto')
 const LARGHEZZE = [480, 640, 828, 1200]
 
-/** Codice della foto ritoccata (dentro il nome del file: `NN_<codice>-…`) → nome sul web. */
+/**
+ * Codice della foto ritoccata (dentro il nome del file: `NN_<codice>-…`) → nome sul web. Fuori le stanze coi disegni
+ * Disney sui muri (G02, G08, G12): sulla pagina non vanno immagini con pupazzi o disegni Disney (10/12/2026).
+ */
 const RITOCCATE = {
   L03: 'kidville-infanzia-festa-del-gelato',
   L04: 'kidville-infanzia-laboratorio-scienze',
   L05: 'kidville-infanzia-scienziata-con-lente',
   L07: 'kidville-infanzia-biscotti-di-natale',
-  L08: 'kidville-personale-foto-di-gruppo',
-  G02: 'kidville-giugliano-nido-sala-toy-story',
   G06: 'kidville-giugliano-nido-stanza-nanna',
   G07: 'kidville-giugliano-nido-psicomotricita',
-  G08: 'kidville-giugliano-aula-peter-pan',
   G10: 'kidville-giugliano-primaria-aula',
   G11: 'kidville-giugliano-nido-sala-gioco',
-  G12: 'kidville-giugliano-nido-aula-dumbo',
   S07: 'kidville-giugliano-nido-sala-gioco-2',
   S09: 'kidville-giugliano-primaria-aula-2',
   C01: 'kidville-cesa-facciata',
@@ -50,7 +49,6 @@ const RITOCCATE = {
   C08: 'kidville-cesa-nido-sala-volte',
   C10: 'kidville-cesa-primaria-aula',
   S02: 'kidville-cesa-nido-aula',
-  A17: 'kidville-cesa-aula-rossa',
   A21: 'kidville-aversa-giardino-scivolo',
   A22: 'kidville-aversa-ingresso-accoglienza',
   S05: 'kidville-aversa-ingresso-bancone',
@@ -63,13 +61,12 @@ const FOTOGRAMMI = {
 }
 
 /**
- * La foto del primo schermo si vede in 16:10: la si ritaglia QUI, non col CSS, così il telefono non scarica il 40% di
- * pixel che poi non mostra (è l'immagine che decide quanto presto appare la pagina).
+ * La festa del gelato (la foto di «Perché scegliere Kidville») si vede in 16:10: la si ritaglia QUI, non col CSS, così
+ * il telefono non scarica pixel che poi non mostra. La foto di gruppo del personale e l'aula rossa di Cesa non sono più
+ * nella pagina (struttura del 10/12/2026, sera).
  */
 const RITAGLI = {
   L03: { rapporto: 16 / 10, dallAlto: 0.35 },
-  // La foto di gruppo: le persone stanno nella fascia bassa, il cielo e il prato non servono.
-  L08: { rapporto: 2, dallAlto: 0.56 },
 }
 
 /** Ritaglio a `rapporto` (larghezza/altezza), spostato verso il basso di `dallAlto` dello spazio che avanza. */
@@ -102,14 +99,9 @@ for (const [file, nome] of Object.entries(FOTOGRAMMI)) await tre(join(fotogrammi
 const festa = join(ritoccate, fileRitoccate.find((f) => f.includes('_L03-')))
 await sharp(await ritaglia(festa, 1200 / 630, 0.35)).resize(1200, 630).jpeg({ quality: 80, mozjpeg: true })
   .toFile(join(USCITA, 'anteprima.jpg'))
-await sharp(join(process.cwd(), 'public', 'logo_light.png')).resize({ width: 224 }).webp({ quality: 90 })
-  .toFile(join(process.cwd(), 'public', 'visita', 'logo.webp'))
 // L'icona della scheda del browser: 32 px bastano, quella dell'app pesa 14 KB.
 await sharp(join(process.cwd(), 'public', 'icon-192.png')).resize(32, 32).png({ compressionLevel: 9, palette: true })
   .toFile(join(process.cwd(), 'public', 'visita', 'icona-32.png'))
-
-copyFileSync(join(process.cwd(), 'src', 'app', 'fonts', 'BarlowCondensed-Bold.woff2'),
-  join(process.cwd(), 'public', 'visita', 'barlow-700.woff2'))
 
 const pesi = readdirSync(USCITA).map((f) => statSync(join(USCITA, f)).size)
 console.log(`${pesi.length} file in public/visita/foto, ${Math.round(pesi.reduce((a, b) => a + b, 0) / 1024)} KB in tutto`)

@@ -10,7 +10,7 @@ import * as grazie from '@/app/visita/grazie/route'
 const chiedi = (h: typeof visita.GET, percorso: string) => h(new Request('https://app.invalid' + percorso))
 
 describe.each([
-  { nome: '/visita', modulo: visita, cerca: 'Prenotate la visita' },
+  { nome: '/visita', modulo: visita, cerca: 'Richiedi informazioni' },
   { nome: '/visita/grazie', modulo: grazie, cerca: 'Vi scriviamo su WhatsApp' },
 ])('pagina $nome', ({ nome, modulo, cerca }) => {
   it('è statica', () => {

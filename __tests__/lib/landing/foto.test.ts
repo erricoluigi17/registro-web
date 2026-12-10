@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CONTENUTI, FOTO_DELLA_PAGINA } from '@/lib/landing/contenuti'
@@ -21,8 +21,8 @@ describe('foto della pagina /visita', () => {
       expect(existsSync(percorso), percorso).toBe(true)
       const testa = readFileSync(percorso).subarray(0, 12)
       expect(testa.subarray(0, 4).toString('latin1') + testa.subarray(8, 12).toString('latin1')).toBe('RIFFWEBP')
-      // 240 KB e non 200: il giardino di Aversa e la foto di gruppo del personale, a 1200 px, hanno tanto dettaglio
-      // (foglie, venti facce) e stanno sui 210 KB anche a qualità 56. Si caricano solo quando si arriva a vederle.
+      // 240 KB e non 200: il giardino di Aversa, a 1200 px, ha tanto dettaglio (foglie) e sta sui 210 KB anche a
+      // qualità 56. Si carica solo quando si arriva a vederlo.
       expect(statSync(percorso).size).toBeLessThan(240 * 1024)
     }
   })
@@ -31,13 +31,30 @@ describe('foto della pagina /visita', () => {
     for (const f of FOTO_DELLA_PAGINA) expect(f.file).toMatch(/^kidville-[a-z0-9-]+$/)
   })
 
-  it('la prima foto è leggera: è quella che decide quando appare la pagina', () => {
-    expect(statSync(join(PUBBLICA, 'visita', 'foto', `${CONTENUTI.hero.file}-828.webp`)).size).toBeLessThan(60 * 1024)
+  it('nessuna foto in cartella che la pagina non usa (e nessuna stanza coi disegni Disney)', () => {
+    const usate = new Set(FOTO_DELLA_PAGINA.flatMap((f) => [480, 640, 828, 1200].map((w) => `${f.file}-${w}.webp`)))
+    const inCartella = readdirSync(join(PUBBLICA, 'visita', 'foto')).filter((f) => f.endsWith('.webp'))
+    expect(inCartella.filter((f) => !usate.has(f))).toEqual([])
+    expect(inCartella.join(' ')).not.toMatch(/toy-story|peter-pan|dumbo/)
   })
 
-  it('anteprima per WhatsApp, logo e font ci sono', () => {
-    for (const f of ['visita/foto/anteprima.jpg', 'visita/logo.webp', 'visita/barlow-700.woff2', 'visita/icona-32.png']) {
-      expect(existsSync(join(PUBBLICA, f)), f).toBe(true)
-    }
+  it('le immagini del primo schermo sono leggere: logo, Sindaco e casette insieme sotto i 60 KB', () => {
+    const peso = ['logo-giallo.webp', 'sindaco.webp', 'casette.webp'].reduce((n, f) => n + statSync(join(PUBBLICA, 'visita', f)).size, 0)
+    expect(peso).toBeLessThan(60 * 1024)
+  })
+
+  it('marchio, icone, caratteri, video e anteprima per WhatsApp ci sono', () => {
+    const file = [
+      'foto/anteprima.jpg', 'icona-32.png', 'logo-giallo.webp', 'sindaco.webp', 'casette.webp',
+      'video-kidville.mp4', 'video-kidville.webp',
+      'barlow-condensed-400.woff2', 'barlow-condensed-700.woff2', 'barlow-condensed-800.woff2', 'maven-pro.woff2',
+      ...new Set([...CONTENUTI.perche.punti, ...CONTENUTI.laboratori.elenco].map((x) => `icone/${x.icona}.webp`)),
+    ]
+    for (const f of file) expect(existsSync(join(PUBBLICA, 'visita', f)), f).toBe(true)
+  })
+
+  it('il logo giallo vecchio con la scritta nascosta non c’è', () => {
+    expect(existsSync(join(PUBBLICA, 'visita', 'logo.webp'))).toBe(false)
+    expect(existsSync(join(PUBBLICA, 'visita', '22_logo_yellow.png'))).toBe(false)
   })
 })

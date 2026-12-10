@@ -20,6 +20,25 @@ Playwright.
 (sezioni 1, 2, 4, «Parte tecnica»: Vincoli, Tappa 1, primo punto della Tappa 2, Verifica). Il brain non è nel repo:
 questo piano ne riporta le decisioni che servono.
 
+## Aggiornamento del 10/12/2026, sera: pagina rifatta sul modello del sito
+
+Il titolare ha bocciato aspetto e contenuti della prima versione. La pagina è rifatta sulla struttura e sull'estetica
+della landing dell'anno scorso (`kidville.it/kidville-iscrizioni-26-27-aperte`), con tredici fasce approvate una per
+una (file 49 del brain, «Stato dei lavori»). Cosa cambia rispetto a questo piano, che resta come storia:
+
+- **Modulo** come quello del sito, uno solo, in fondo: nome, cognome (facoltativo), telefono, email, sede (menu,
+  scelta dal link), messaggio (facoltativo), casella della privacy obbligatoria con «…e accetto di essere ricontattato,
+  anche su WhatsApp». L'età non si chiede: arriva solo da `?per=` come campo nascosto, altrimenti `eta` è `null`.
+- **`crm_sito_richiesta(uuid, text, text, text, text, text, text, jsonb)`**: in più `p_email`, `p_email_norm`,
+  `p_messaggio`. Nome e cognome vanno in `genitore_nome`; l'email in `email1`/`email_norm` solo sulla scheda nuova
+  (una scheda già esistente non si tocca, l'email resta nella mail a info@); il messaggio è il `testo` dell'evento
+  `richiesta_sito`, che lo storico della scheda mostra come una nota.
+- **Conversions API**: anche l'email come impronta SHA-256 (`em`); `eta` nei `custom_data` solo se c'è.
+- **Aspetto**: caratteri del marchio (Barlow Condensed 400/700/800, Maven Pro) serviti dalla pagina; logo giallo,
+  Sindaco 3D, casette e icone dagli elementi del sito (`scripts/landing-marchio.mjs`); bollino 2027/28 in SVG; il
+  video dell'anno scorso parte solo al tocco. Fuori le stanze coi disegni Disney, la foto del personale, la fascia dei
+  numeri, le schede delle sedi col pulsante, i titoli per età, i due moduli a passi.
+
 ## Vincoli globali
 
 - Lavoro in una copia staccata (`git worktree add --detach`); ramo `landing-visita` solo alla fine, per l'anteprima.

@@ -467,23 +467,30 @@ describe('E3 · nuovi contatti', () => {
   it('le schede nate dalla pagina /visita: via «sito», il solo nome di battesimo e l’età dell’ultima richiesta', async () => {
     const S_SITO = '30000000-0000-4000-8000-0000000000a1'
     const S_SITO_SENZA = '30000000-0000-4000-8000-0000000000a2'
+    // Dal modulo dell'anno scorso (10/12/2026) l'età non si chiede: arriva `null` se il link dell'annuncio non la porta,
+    // e il messaggio della famiglia sta nel `testo` dell'evento, che non esce mai verso gli agenti.
+    const S_SITO_MESSAGGIO = '30000000-0000-4000-8000-0000000000a3'
+    const MESSAGGIO = 'Messaggio di prova della famiglia'
     h.db.crm_schede.push(
       scheda({ id: S_SITO, creato_via: 'sito', origine: 'sito', genitore_nome: 'Primonome Cognomeprova', creata_il: CREATA }),
       scheda({ id: S_SITO_SENZA, creato_via: 'sito', origine: 'sito', genitore_nome: null, creata_il: CREATA_DOPO }),
       scheda({ id: S_AI, creato_via: 'ai', creata_il: CREATA_DOPO }),
+      scheda({ id: S_SITO_MESSAGGIO, creato_via: 'sito', origine: 'sito', genitore_nome: 'Secondonome Cognomeprova', creata_il: CREATA_DOPO }),
     )
     h.db.crm_eventi.push(
       { id: '50000000-0000-4000-8000-000000000001', scheda_id: S_SITO, scuola_id: SEDE_A, tipo: 'richiesta_sito', dati: { eta: 'nido', consenso: { testo: NOTA } }, creato_il: CREATA },
       { id: '50000000-0000-4000-8000-000000000002', scheda_id: S_SITO, scuola_id: SEDE_A, tipo: 'richiesta_sito', dati: { eta: 'infanzia' }, creato_il: CREATA_DOPO },
       { id: '50000000-0000-4000-8000-000000000003', scheda_id: S_SITO, scuola_id: SEDE_A, tipo: 'nota', dati: { eta: 'primaria' }, creato_il: INIZIO },
       { id: '50000000-0000-4000-8000-000000000004', scheda_id: S_SITO_SENZA, scuola_id: SEDE_A, tipo: 'richiesta_sito', dati: { eta: 'liceo' }, creato_il: CREATA_DOPO },
+      { id: '50000000-0000-4000-8000-000000000005', scheda_id: S_SITO_MESSAGGIO, scuola_id: SEDE_A, tipo: 'richiesta_sito', testo: MESSAGGIO, dati: { eta: null }, creato_il: CREATA_DOPO },
     )
     const j = await (await nuovi()).json()
     expect(j.contatti).toEqual([
       { schedaId: S_SITO, creataIl: CREATA, telefono: TEL_NORM, origine: 'sito', via: 'sito', nome: 'Primonome', eta: 'infanzia', visita: null, bambini: [] },
       { schedaId: S_SITO_SENZA, creataIl: CREATA_DOPO, telefono: TEL_NORM, origine: 'sito', via: 'sito', nome: null, eta: null, visita: null, bambini: [] },
+      { schedaId: S_SITO_MESSAGGIO, creataIl: CREATA_DOPO, telefono: TEL_NORM, origine: 'sito', via: 'sito', nome: 'Secondonome', eta: null, visita: null, bambini: [] },
     ])
-    nessunNomeIn(j, ['Cognomeprova', NOTA, NOME_BIMBO])
+    nessunNomeIn(j, ['Cognomeprova', NOTA, NOME_BIMBO, MESSAGGIO])
   })
 
   it('un errore nel leggere le richieste dal sito non riporta il testo grezzo', async () => {

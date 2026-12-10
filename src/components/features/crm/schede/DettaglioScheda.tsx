@@ -956,7 +956,8 @@ function dettaglioEvento(e: EventoDettaglio, nomiBambini: Map<string, string>, t
   if (e.tipo === 'quota_tolta') return t('eventoQuotaTolta', { nome })
   if (e.tipo === 'alunno_collegato') return t('eventoAlunnoCollegato', { nome })
   if (e.tipo === 'alunno_scollegato') return t('eventoAlunnoScollegato', { nome })
-  // La pagina `/visita` scrive l'età scelta (nido, infanzia, primaria): un codice, mai un testo della famiglia.
+  // La pagina `/visita` scrive l'età del link dell'annuncio (nido, infanzia, primaria) o null: un codice, mai un testo
+  // della famiglia. Il messaggio della famiglia è il `testo` dell'evento, che si mostra sotto come per una nota.
   if (e.tipo === 'richiesta_sito') return t('eventoRichiestaSito', { eta: typeof dati.eta === 'string' ? dati.eta : 'altro' })
   if (e.tipo === 'modificata' && dati.campi === 'non_contattare' && typeof dati.acceso === 'boolean') {
     // La segreteria che accende o spegne «non contattare»: il booleano `acceso` dice in che verso (mai un testo).

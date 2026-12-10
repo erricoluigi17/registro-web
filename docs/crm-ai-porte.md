@@ -230,6 +230,8 @@ Dal 10/12/2026 restituisce le schede con `creato_via` **`segreteria` oppure `sit
 | `nome` | solo `via: 'sito'` | il solo nome di battesimo (prima parola di `genitore_nome`), o `null` |
 | `eta` | solo `via: 'sito'` | `'nido'`, `'infanzia'`, `'primaria'` dall'ultimo evento `richiesta_sito`, o `null` |
 
+Dal 10/12/2026 (sera) il modulo della pagina è quello della landing dell'anno scorso: nome, cognome, telefono, email, sede, messaggio e la casella della privacy con «accetto di essere ricontattato, anche su WhatsApp». **L'età non si chiede più**: `eta` è valorizzata solo se il link dell'annuncio la portava (`/visita?per=nido`), altrimenti è `null` e la chiede l'assistente nel primo messaggio. Cognome ed email stanno nella scheda (`genitore_nome`, `email1`), il messaggio nel `testo` dell'evento `richiesta_sito`: nessuno dei tre esce da questa porta.
+
 Le schede della segreteria non portano `nome` né `eta`. È il contratto col motore della vendita: cambiarlo vuol dire cambiare `vendita/crm_azioni.py`.
 
 ```sh
