@@ -271,7 +271,10 @@ CREATE TRIGGER galleria_programmata_video_nasce_nascosta
 --                 dal più vecchio, al più `p_limite` righe (predefinito 200, tetto 500). `SKIP LOCKED`: due giri
 --                 insieme non si pestano i piedi.
 --   · immediato   `p_media_id` valorizzato e `p_subito` true: quella riga sola, anche se futura o già ferma
---                 («pubblica ora», «ripristina»). Aspetta il lucchetto, non lo salta.
+--                 («pubblica ora», «ripristina»). ASPETTA il lucchetto: prima del ciclo prende la riga con un
+--                 `FOR UPDATE` semplice; se nel frattempo il giro l'ha fatta uscire, il cursore (che poi non la salta,
+--                 perché il lucchetto è ormai di questa transazione) rilegge lo stato nuovo e non la trova più:
+--                 zero righe, che a quel punto è la verità.
 -- «Tutto subito» (`p_media_id` NULL con `p_subito` true) non esiste, e ogni altra combinazione solleva 22023.
 -- Una riga nel cestino, già uscita o con il file rimosso non si tocca mai.
 --
@@ -300,6 +303,11 @@ BEGIN
           OR (p_media_id IS NOT NULL AND p_subito IS NOT DISTINCT FROM true)) THEN
     RAISE EXCEPTION 'Rilascio non valido: o il giro (nessun media, non subito) o un media solo (subito)'
       USING ERRCODE = '22023';
+  END IF;
+
+  -- Verso immediato: aspetta il lucchetto invece di saltare la riga (il cursore sotto usa SKIP LOCKED).
+  IF p_media_id IS NOT NULL THEN
+    PERFORM 1 FROM public.galleria_media_v2 WHERE id = p_media_id FOR UPDATE;
   END IF;
 
   FOR r IN

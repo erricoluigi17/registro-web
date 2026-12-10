@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
-import { funzione, funzioneConPermessi, migrazione } from '../lib/sql-da-migrazioni'
+import { funzione, funzioneConPermessi, migrazione, senzaCommentiSql } from '../lib/sql-da-migrazioni'
 
 /**
  * GALLERIA · PUBBLICAZIONE PROGRAMMATA · Task 1 (database).
@@ -272,6 +272,9 @@ describe('galleria programmata · migrazione', () => {
   it('1 · la SEZIONE 1 applicata due volte non dà errore; le cinque colonne ci sono e sulle righe vecchie sono NULL', async () => {
     await db.exec(sezione(1))
     await db.exec(sezione(1))
+    // Anche il file intero, riapplicato sopra se stesso, non dà errore.
+    await db.exec(testo)
+    await db.exec(testo)
     const colonne = await db.query<{ column_name: string }>(
       `SELECT column_name FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name = 'galleria_media_v2' AND column_name = ANY($1::text[])`,
@@ -482,6 +485,18 @@ describe('galleria programmata · porta d’uscita', () => {
     await expect(rilascia(id, null, 1)).rejects.toMatchObject({ code: '22023' })
     await expect(rilascia(null, null, 200)).rejects.toMatchObject({ code: '22023' })
     expect(messo((await riga(id)).programmata_per)).toBe(true)
+  })
+
+  it('8c · il verso immediato aspetta il lucchetto (FOR UPDATE semplice prima del ciclo), il giro no', () => {
+    const corpo = senzaCommentiSql(funzione(testo, 'galleria_programmate_rilascia'))
+    const ciclo = corpo.indexOf('FOR r IN')
+    expect(ciclo).toBeGreaterThan(0)
+    const prima = corpo.slice(0, ciclo)
+    // Prima del ciclo: sul solo verso immediato, un lucchetto che aspetta (niente SKIP LOCKED).
+    expect(prima).toMatch(/IF p_media_id IS NOT NULL THEN\s+PERFORM 1 FROM public\.galleria_media_v2 WHERE id = p_media_id FOR UPDATE;\s+END IF;/)
+    expect(prima).not.toMatch(/SKIP LOCKED/)
+    // Il cursore del giro salta le righe prese da un altro.
+    expect(corpo.slice(ciclo)).toMatch(/FOR UPDATE SKIP LOCKED/)
   })
 
   it('9 · p_limite = 1 con due righe scadute: esce la più vecchia', async () => {
