@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   tetto: { ok: true, remaining: 9, retryAfterMs: 0 },
   dopo: [] as (() => unknown)[],
   log: [] as { evento: string; livello: string; campi: Record<string, unknown> }[],
+  uuid: null as string | null,
 }))
 
 vi.mock('@/lib/supabase/server-client', () => ({
@@ -29,6 +30,11 @@ vi.mock('@/lib/supabase/server-client', () => ({
   },
 }))
 vi.mock('@/lib/email/send', () => ({ sendEmailDetailed: h.email }))
+// L'identificativo `r` resta casuale; una prova sola lo fissa, per provare un caso che il caso dà una volta su ~140.
+vi.mock('node:crypto', async (originale) => {
+  const vero = await originale<typeof import('node:crypto')>()
+  return { ...vero, randomUUID: () => h.uuid ?? vero.randomUUID() }
+})
 vi.mock('@/lib/security/rate-limit', () => ({
   rateLimit: async () => h.tetto,
   clientIp: () => '203.0.113.9',
@@ -62,6 +68,18 @@ const EMAIL = ' Famiglia.Prova@Example.invalid '
 const EMAIL_NORM = 'famiglia.prova@example.invalid'
 const MESSAGGIO = 'Messaggio di prova: vorremmo vedere la sezione.'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/**
+ * Il numero di telefono non finisce nell'indirizzo di grazie, in nessuna delle forme in cui potrebbe arrivarci: intero,
+ * col prefisso, come scritto nel modulo (anche codificato), e a cifre in fila senza spazi. Mai tre cifre sole: `r` è
+ * casuale ed esadecimale, e «333» ci compare da sé circa una volta su 140.
+ */
+function senzaTelefono(indirizzo: string) {
+  const cifre = CELL.replace(/\D/g, '')
+  for (const x of [CELL_NORM, cifre, CELL, encodeURIComponent(CELL), new URLSearchParams({ t: CELL }).toString().slice(2)]) {
+    expect(indirizzo).not.toContain(x)
+  }
+}
 
 /**
  * Il modulo come quello dell'anno scorso: nome, cognome, telefono, email, sede, messaggio, privacy. Niente età. In più
@@ -100,6 +118,7 @@ beforeEach(() => {
   h.log = []
   h.tetto = { ok: true, remaining: 9, retryAfterMs: 0 }
   h.clientRotto = false
+  h.uuid = null
   h.rpc.mockReset().mockResolvedValue({ data: { scheda_id: SCHEDA, creata: true }, error: null })
   h.email.mockReset().mockResolvedValue({ ok: true, error: null })
 })
@@ -110,6 +129,13 @@ afterEach(() => {
 })
 
 describe('POST /api/public/visita · la richiesta buona', () => {
+  it('un identificativo che per caso contiene «333» non è il numero di telefono', async () => {
+    h.uuid = '0f1e2d3c-4b5a-4968-8777-8930795b333f'
+    const r = await invia(BUONO)
+    expect(dove(r)).toBe('/visita/grazie?sede=cesa&r=0f1e2d3c-4b5a-4968-8777-8930795b333f')
+    senzaTelefono(dove(r))
+  })
+
   it('crea la scheda nella sede scelta e porta a grazie con la sede e un identificativo casuale', async () => {
     const r = await invia({ ...BUONO, utm_source: 'facebook', utm_campaign: 'campagna-prova', fbclid: 'clic-di-prova' })
     expect(r.status).toBe(303)
@@ -120,7 +146,7 @@ describe('POST /api/public/visita · la richiesta buona', () => {
     expect(q.get('sede')).toBe('cesa')
     expect(q.get('r')).toMatch(UUID)
     expect(dove(r)).not.toContain('prova')
-    expect(dove(r)).not.toContain('333')
+    senzaTelefono(dove(r))
 
     expect(h.rpc).toHaveBeenCalledTimes(1)
     const args = h.rpc.mock.calls[0][0]
