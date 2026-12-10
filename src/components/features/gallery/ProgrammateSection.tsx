@@ -281,7 +281,8 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
           continue
         }
         logClient({ livello: 'error', evento: 'fetch', messaggio: 'gallery-programmate-elimina-rifiutata', stato: res.status })
-        motivo = res.status === 503 ? t('galleriaProgrammateNonDisponibile') : (await erroreDaRisposta(res, t('galleriaProgrammateErroreAzione'))).testo
+        // 503 su DELETE = l'impianto non ha il cestino (la foto non è stata eliminata): è il testo suo, non quello della programmazione.
+        motivo = res.status === 503 ? t('erroreGalleriaCestinoNonDisponibile') : (await erroreDaRisposta(res, t('galleriaProgrammateErroreAzione'))).testo
       } catch {
         logClient({ livello: 'error', evento: 'fetch', messaggio: 'gallery-programmate-elimina-fallita' })
         motivo = t('galleriaProgrammateErroreAzione')

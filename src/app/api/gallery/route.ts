@@ -46,6 +46,7 @@ import { ancheNelCestino, colonnaCestinoAssente, soloNelCestino, soloProgrammate
 import { alunniTaggatiNeiMieiMediaVivi, titoloAGestireMedia } from '@/lib/gallery/titolo-su-media';
 import { logScrittura } from '@/lib/audit/scrittura';
 import { withRoute } from '@/lib/logging/with-route';
+import { segnalaErroreLoggato } from '@/lib/logging/context';
 import { logErrore, logEvento } from '@/lib/logging/logger';
 import { rispostaGuastoDb, rispostaGuastoGiaRegistrato } from '@/lib/db/guasto';
 import { paginaGalleriaFamiglia } from '@/lib/gallery/pagina-famiglia';
@@ -770,6 +771,7 @@ export const GET = withRoute('gallery:GET', async (request: Request) => {
                             operazione: 'gallery:GET',
                             esito: 'colonna-sede-assente-degrado-negato',
                         });
+                        segnalaErroreLoggato();
                         return NextResponse.json(
                             { error: 'Isolamento per sede non disponibile' },
                             { status: 500 }

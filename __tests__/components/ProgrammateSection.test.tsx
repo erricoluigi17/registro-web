@@ -581,6 +581,16 @@ describe('Elimina', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Programmate (2)' })).toBeInTheDocument())
   })
 
+  it('un 503 su DELETE dice che il cestino non c’è su questo impianto (non «la programmazione non è disponibile»), PATCH resta com’era', async () => {
+    await monta([riga(VEN_16)])
+    server.elimina = () => risposta(503, { error: 'x', codice: 'GALLERIA_CESTINO_NON_DISPONIBILE' })
+    fireEvent.click(screen.getByRole('button', { name: /Elimina i contenuti di/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Elimina' }))
+    const errore = await screen.findByRole('alert')
+    expect(errore).toHaveTextContent(itShared.erroreGalleriaCestinoNonDisponibile)
+    expect(errore).not.toHaveTextContent(itShared.galleriaProgrammateNonDisponibile)
+  })
+
   it('un 404 vale come eliminato (il contenuto non c’è già più)', async () => {
     await monta([riga(VEN_16), riga(VEN_16)])
     server.elimina = () => risposta(404, { error: 'x' })

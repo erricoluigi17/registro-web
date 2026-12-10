@@ -162,6 +162,9 @@ function TeacherGalleryContent() {
     // Vale per TUTTE le foto e i video di un caricamento e, a caricamento concluso, torna a «Subito».
     const [modoPubblica, setModoPubblica] = useState<'subito' | 'programma'>('subito');
     const [istanteProgrammato, setIstanteProgrammato] = useState('');
+    // Serve solo a far ridisegnare la schermata: l'orario scelto può passare mentre è aperta, e `orarioValido` legge l'ora
+    // di adesso a ogni disegno. Senza un nuovo disegno il bottone resterebbe acceso e muto.
+    const [, setRidisegna] = useState(0);
     // Sale dopo ogni caricamento riuscito (sia «Subito» sia «Programma»): la sezione «Programmate» rilegge il suo elenco.
     const [ricaricaProgrammate, setRicaricaProgrammate] = useState(0);
     const codaPrecedenteRef = useRef(0);
@@ -508,6 +511,10 @@ function TeacherGalleryContent() {
         setStep('gallery');
         setUploadedFiles([]);
         setActiveFileIndex(0);
+        // Un caricamento nuovo riparte da «Subito»: con «Programma» rimasto acceso il selettore del giorno di competenza
+        // resterebbe nascosto e l'orario di prima verrebbe riproposto a chi non l'ha scelto.
+        setModoPubblica('subito');
+        setIstanteProgrammato('');
     };
 
     // Cambio di classe: lo stato della classe lasciata si azzera TUTTO, così per la durata della fetch non resta in vista
@@ -651,7 +658,12 @@ function TeacherGalleryContent() {
         if (!teacherId || uploading || programmaBloccata) return;
         // La scelta del momento in cui si preme: lo stato può cambiare mentre il giro scorre l'elenco.
         const programmata = modoPubblica === 'programma' && !programmaDisabilitato;
-        if (programmata && !orarioValido(istanteProgrammato)) return;
+        if (programmata && !orarioValido(istanteProgrammato)) {
+            // L'orario è passato da quando il bottone si è acceso: niente parte, e lo schermo lo dice («Scegli un orario futuro.»)
+            // e spegne il bottone finché non si cambia l'orario.
+            setRidisegna((n) => n + 1);
+            return;
+        }
         const istanteScelto = programmata ? istanteProgrammato : '';
         // Cifre di Roma (`AAAA-MM-GGTHH:MM`): il formato che la coda delle foto e l'apertura del video si aspettano.
         const programmataPer = programmata ? cifreRomaDaIstante(istanteScelto) : undefined;

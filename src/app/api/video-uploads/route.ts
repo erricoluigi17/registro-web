@@ -6,6 +6,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { requireDocente } from '@/lib/auth/require-staff'
 import { cancelliDestinatariGalleria, type DestinatariGalleria } from '@/lib/gallery/cancelli-destinatari'
 import { istanteProgrammato } from '@/lib/gallery/orario-programmato'
+import { segnalaErroreLoggato } from '@/lib/logging/context'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { withRoute } from '@/lib/logging/with-route'
 import {
@@ -439,6 +440,7 @@ export const POST = withRoute('video-uploads:POST', async (request: NextRequest)
       // La funzione o la colonna non ci sono ancora (la migrazione non è applicata): 503 con riprova, e NIENTE ripiego.
       // Le altre due aperture pubblicherebbero subito un video che la persona ha chiesto di far uscire più tardi, ed è
       // il guaio peggiore di questa funzione: meglio che la persona riprovi.
+      segnalaErroreLoggato() // `rispostaPipelineAssente` ha già scritto la riga `error`: `withRoute` non ne aggiunge una doppia
       return rispostaPipelineAssente(OPERAZIONE, rpcApertura, erroreApertura)
     }
     if (erroreApertura) {

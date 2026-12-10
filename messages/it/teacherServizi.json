@@ -336,7 +336,7 @@
   "galleryAnnoPassatoAiuto": "Le foto si possono solo consultare: non si caricano né si modificano.",
   "galleryProgramma": "Programma {count, plural, one {# contenuto} other {# contenuti}}",
   "galleryProgrammatiEsito": "{giorno, select, oggi {Programmati: escono oggi alle {ora}.} domani {Programmati: escono domani alle {ora}.} other {Programmati: escono {data} alle {ora}.}}",
-  "galleryProgrammatiInCoda": "{inCoda, plural, one {# foto è ancora in coda} other {# foto sono ancora in coda}}: verranno programmate appena torni online.",
+  "galleryProgrammatiInCoda": "{inCoda, plural, one {# foto è ancora in coda} other {# foto sono ancora in coda}}: l’orario scelto resta salvato.",
   "galleryNonProgrammateTitolo": "Programmazione non riuscita",
   "galleryNonProgrammate": "Il sistema non ha potuto programmare: i contenuti sono stati pubblicati subito."
 }

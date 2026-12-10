@@ -52,6 +52,13 @@ const h = vi.hoisted(() => ({
     colonneAssenti: false,
     rilascia: vi.fn(),
     annuncia: vi.fn(),
+    segnalaErroreLoggato: vi.fn(),
+}))
+
+// La spia dell'«errore già registrato»: i 5xx nuovi dicono a `withRoute` che il guasto l'hanno già scritto loro.
+vi.mock('@/lib/logging/context', async (orig) => ({
+    ...(await orig<typeof import('@/lib/logging/context')>()),
+    segnalaErroreLoggato: h.segnalaErroreLoggato,
 }))
 
 vi.mock('@/lib/logging/logger', async (orig) => ({
@@ -362,6 +369,24 @@ describe('PATCH /api/gallery/programmate — pubblica subito', () => {
         const errore = h.logEvento.mock.calls.filter((c) => c[1] === 'error').map((c) => c[2] as Riga).find((c) => c.evento === 'rpc:galleria_programmate_rilascia')
         expect(errore).toMatchObject({ entita_id: PROG_DI_X, azione: 'pubblica_subito', n: 2, n_fatte: 1, n_uscite_da_annunciare: 1 })
         expect(h.annuncia).not.toHaveBeenCalled()
+    })
+
+    it('un 500 a metà elenco (rilascio e UPDATE) e il 503 «non disponibile» dicono a `withRoute` che l’errore è già registrato: niente riga doppia', async () => {
+        h.rilascia.mockResolvedValueOnce({ errore: { code: 'XX000', message: 'boom' } })
+        const res = await chiama({ ids: [PROG_1], azione: 'pubblica_subito' }, SEGR_A)
+        expect(res.status).toBe(500)
+        expect(h.segnalaErroreLoggato).toHaveBeenCalledTimes(1)
+        h.segnalaErroreLoggato.mockClear()
+        h.fallisciUpdateDa = PROG_1
+        const res2 = await chiama({ ids: [PROG_1], azione: 'cambia_orario', programmata_per: NUOVO_ORARIO }, SEGR_A)
+        expect(res2.status).toBe(500)
+        expect(h.segnalaErroreLoggato).toHaveBeenCalledTimes(1)
+        h.segnalaErroreLoggato.mockClear()
+        h.fallisciUpdateDa = null
+        h.colonneAssenti = true
+        const res3 = await chiama({ ids: [PROG_1], azione: 'cambia_orario', programmata_per: NUOVO_ORARIO }, SEGR_A)
+        expect(res3.status).toBe(503)
+        expect(h.segnalaErroreLoggato).toHaveBeenCalledTimes(1)
     })
 
     it('guasto dell’UPDATE di cambia_orario al SECONDO id → 500, log con entita_id del secondo e n_fatte 1', async () => {

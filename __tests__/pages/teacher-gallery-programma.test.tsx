@@ -299,6 +299,46 @@ describe('la scelta «Quando pubblicare» nel passo dei bambini', () => {
   })
 })
 
+describe('«Annulla» e l’orario che scade (C1, C2)', () => {
+  it('«Annulla» riporta la scelta a «Subito» e svuota l’orario: al caricamento dopo «Subito» è scelta, e per la segreteria il selettore di competenza c’è', async () => {
+    ruolo = 'segreteria'
+    const v = await finoAlTag(foto())
+    scegliProgramma()
+    fireEvent.change(screen.getByLabelText(itShared.galleriaQuandoOra), { target: { value: '18:30' } })
+    fireEvent.click(screen.getByRole('button', { name: itServizi.galleryAnnulla }))
+    // La galleria si ridisegna (l'animazione di uscita del passo dei bambini finisce) prima di aprire un caricamento nuovo.
+    await screen.findByText(itShared.galleryVuotoCorpo)
+    // Un caricamento nuovo: nel primo passo il selettore del giorno di competenza deve esserci (con «Programma» resterebbe nascosto).
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(itServizi.galleryCarica) }))
+    await screen.findByText(itServizi.galleryStep1, undefined, { timeout: 3000 })
+    expect(v.container.querySelector('input[type="date"][max]')).not.toBeNull()
+    fireEvent.change(v.container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [foto('seconda.jpg')] } })
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(itShared.galleryModificaTag) }))
+    await waitFor(() => expect(screen.getByRole('radiogroup', { name: itShared.galleriaQuandoTitolo })).toBeInTheDocument())
+    expect(radio(itShared.galleriaQuandoSubito)).toBeChecked()
+    expect(radio(itShared.galleriaQuandoProgramma)).not.toBeChecked()
+    // E l'orario di prima (le 18:30) non c'è più: scegliendo «Programma» si riparte dalla proposta (le 16:00).
+    scegliProgramma()
+    expect((screen.getByLabelText(itShared.galleriaQuandoOra) as HTMLInputElement).value).toBe('16:00')
+  })
+
+  it('l’orario scelto passa mentre la schermata è aperta: la pressione non carica niente e FA COMPARIRE «Scegli un orario futuro.», col bottone spento', async () => {
+    await finoAlTag(foto())
+    scegliProgramma()
+    expect(bottoneProgramma(1)).toBeEnabled()
+    // Nessuna riga di render in mezzo: il bottone è ancora quello acceso di prima.
+    vi.setSystemTime(new Date('2026-12-16T15:30:00.000Z')) // le 16:30 a Roma: la proposta (le 16:00) è passata
+    expect(screen.queryByText(itShared.galleriaQuandoNelPassato)).toBeNull()
+    fireEvent.click(bottoneProgramma(1))
+    // SUBITO dopo la pressione, senza attese: un re-render casuale più tardi non deve poter salvare il test.
+    const avviso = screen.getByText(itShared.galleriaQuandoNelPassato)
+    expect(avviso.closest('[role="alert"]')).not.toBeNull()
+    expect(bottoneProgramma(1)).toBeDisabled()
+    expect(h.accodaFoto).not.toHaveBeenCalled()
+    expect(aperturaVideo()).toBeNull()
+  })
+})
+
 describe('«Programma»: quello che parte', () => {
   it('la foto entra in coda con `programmata_per` in cifre di Roma e SENZA `giorno_competenza`', async () => {
     await finoAlTag(foto())

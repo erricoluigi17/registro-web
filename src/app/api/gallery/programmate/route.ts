@@ -10,6 +10,7 @@ import { ancheNelCestino, colonnaCestinoAssente, soloProgrammate } from '@/lib/g
 import { istanteProgrammato } from '@/lib/gallery/orario-programmato'
 import { annunciaUscite, rilasciaProgrammate } from '@/lib/gallery/programmate'
 import { titoloAGestireMedia, type MediaPerTitolo } from '@/lib/gallery/titolo-su-media'
+import { segnalaErroreLoggato } from '@/lib/logging/context'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { withRoute } from '@/lib/logging/with-route'
 import { zDataOraLocale, zUuid } from '@/lib/validation/common'
@@ -73,6 +74,7 @@ interface RigaMedia extends MediaPerTitolo {
 /** L'impianto non ha le colonne o la funzione nuove: si risponde 503 e non si fa altro. */
 function caricamentoNonDisponibile(motivo: string): NextResponse {
   logEvento('galleria', 'error', { operazione: OPERAZIONE, esito: 'programmate-non-disponibili', motivo })
+  segnalaErroreLoggato()
   return NextResponse.json(
     { error: 'Le pubblicazioni programmate non sono disponibili su questo impianto', codice: 'CARICAMENTO_NON_DISPONIBILE' },
     { status: 503 },
@@ -167,6 +169,7 @@ export const PATCH = withRoute('gallery/programmate:PATCH', async (request: Requ
         if (colonnaCestinoAssente(res.error as { code?: string } | null)) return caricamentoNonDisponibile('scrittura-colonne-assenti')
         if (res.error) {
           logEvento('galleria', 'error', { operazione: OPERAZIONE, esito: 'guasto-a-meta-elenco', stato: 500, evento: 'db:galleria_media_v2', entita_id: id, azione, n: ids.length, n_fatte: nFatte() }, res.error)
+          segnalaErroreLoggato()
           return rispostaGuastoGiaRegistrato('scrittura')
         }
         if ((res.data ?? []).length === 0) {
@@ -194,6 +197,7 @@ export const PATCH = withRoute('gallery/programmate:PATCH', async (request: Requ
         }
         // Le uscite già fatte restano da annunciare: NON si annuncia da qui, lo fa il giro di ogni minuto (entro un minuto).
         logEvento('galleria', 'error', { operazione: OPERAZIONE, esito: 'guasto-a-meta-elenco', stato: 500, evento: 'rpc:galleria_programmate_rilascia', entita_id: id, azione, n: ids.length, n_fatte: nFatte(), n_uscite_da_annunciare: nUscite }, rilascio.errore)
+        segnalaErroreLoggato()
         return rispostaGuastoGiaRegistrato('scrittura')
       }
       const riga = rilascio.righe.find((r) => r.media_id === id)
