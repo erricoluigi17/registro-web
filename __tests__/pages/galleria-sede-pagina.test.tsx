@@ -1454,7 +1454,7 @@ describe('(J) il filtro «Programmate» della segreteria', () => {
         expect(screen.queryByAltText(itShared.galleryAltFoto)).toBeNull();
     });
 
-    it('con delle programmate le mostra, e nessun comando della griglia (elimina in blocco, foto) resta in giro', async () => {
+    it('con delle programmate le mostra, e nessun comando della griglia (selezione e foto) resta in giro', async () => {
         h.rispostaPerIndirizzo = (u) => ({
             ok: true,
             status: 200,
