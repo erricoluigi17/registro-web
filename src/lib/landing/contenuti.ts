@@ -132,6 +132,8 @@ export interface ContenutiVisita {
   reelGrazie: { src: string; poster: string } | null
   piede: { ragioneSociale: string; partitaIva: string }
   pixelId: string
+  /** Lo stream web di Google Analytics di www.kidville.it, già collegato a Google Ads. */
+  googleId: string
 }
 
 const foto = (file: string, alt: string, larghezza: number, altezza: number, didascalia: string | null = null): Foto =>
@@ -353,6 +355,7 @@ export const CONTENUTI: ContenutiVisita = {
   reelGrazie: null,
   piede: { ragioneSociale: 'Scuola dell’Infanzia La Favola Società Cooperativa', partitaIva: '03394870616' },
   pixelId: '1652256406137396',
+  googleId: 'G-PQ6XBNW9GZ',
 }
 
 /** Il nome dell'età come lo legge un genitore. */

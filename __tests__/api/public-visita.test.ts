@@ -63,10 +63,13 @@ const EMAIL_NORM = 'famiglia.prova@example.invalid'
 const MESSAGGIO = 'Messaggio di prova: vorremmo vedere la sezione.'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
-/** Il modulo come quello dell'anno scorso: nome, cognome, telefono, email, sede, messaggio, privacy. Niente età. */
+/**
+ * Il modulo come quello dell'anno scorso: nome, cognome, telefono, email, sede, messaggio, privacy. Niente età. In più
+ * la risposta sui cookie, obbligatoria: qui «No, grazie», così le prove che non parlano di Meta e Google non mandano niente.
+ */
 const BUONO = {
   nome: NOME, cognome: COGNOME, telefono: CELL, email: EMAIL, sede: 'cesa', messaggio: MESSAGGIO, privacy: 'si',
-  v: VERSIONE_PAGINA, sito_web: '',
+  cookie: 'no', v: VERSIONE_PAGINA, sito_web: '',
 }
 
 function invia(campi: Record<string, string>, intestazioni: Record<string, string> = {}) {
@@ -129,6 +132,7 @@ describe('POST /api/public/visita · la richiesta buona', () => {
       eta: null, versione: VERSIONE_PAGINA, evento: q.get('r'),
       utm: { source: 'facebook', campaign: 'campagna-prova' }, fbclid: 'clic-di-prova',
       consenso: { testo: FRASE_CONSENSO, il: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) },
+      cookie: 'no',
     })
   })
 
@@ -253,6 +257,8 @@ describe('POST /api/public/visita · dati da rifiutare', () => {
     { caso: 'email senza chiocciola', campi: { ...BUONO, email: 'famiglia.example.invalid' }, torna: '/visita?sede=cesa#modulo-errore' },
     { caso: 'email vuota', campi: { ...BUONO, email: '' }, torna: '/visita?sede=cesa#modulo-errore' },
     { caso: 'casella della privacy non spuntata', campi: { ...BUONO, privacy: '' }, torna: '/visita?sede=cesa#modulo-errore' },
+    { caso: 'senza risposta sui cookie', campi: { ...BUONO, cookie: '' }, torna: '/visita?sede=cesa#modulo-errore' },
+    { caso: 'risposta sui cookie che non è sì né no', campi: { ...BUONO, cookie: 'forse' }, torna: '/visita?sede=cesa#modulo-errore' },
     { caso: 'sede non scelta', campi: { ...BUONO, sede: '' }, torna: '/visita#modulo-errore' },
     { caso: 'sede che non esiste, età dal link', campi: { ...BUONO, sede: 'napoli', per: 'nido' }, torna: '/visita?per=nido#modulo-errore' },
   ])('$caso → torna al modulo con l’avviso, senza scrivere niente', async ({ campi, torna }) => {
@@ -292,24 +298,64 @@ describe('POST /api/public/visita · dati da rifiutare', () => {
   })
 })
 
+describe('POST /api/public/visita · la risposta sui cookie e i codici dell’annuncio', () => {
+  // Il riquadro dice «si», il modulo può dire altro: vale il modulo.
+  const COOKIE = { cookie: 'kv_consenso=si; _ga=GA1.1.1234567890.1700000000; _fbp=fb.1.1700000000000.1' }
+
+  it('senza risposta sui cookie si torna al modulo', async () => {
+    const senza: Record<string, string> = { ...BUONO }
+    delete senza.cookie
+    const r = await invia(senza, COOKIE)
+    expect(dove(r).startsWith('/visita')).toBe(true)
+    expect(dove(r).endsWith('#modulo-errore')).toBe(true)
+    expect(h.rpc).not.toHaveBeenCalled()
+  })
+
+  it('«no»: la scelta entra nella richiesta, i codici no', async () => {
+    await invia({ ...BUONO, gclid: 'Cj0KCQprova_1-2' }, COOKIE)
+    const dati = h.rpc.mock.calls[0][0].p_dati
+    expect(dati.cookie).toBe('no')
+    expect('codici' in dati).toBe(false)
+  })
+
+  it('«si»: scelta e codici entrano nella richiesta', async () => {
+    await invia({ ...BUONO, cookie: 'si', gclid: 'Cj0KCQprova_1-2' }, COOKIE)
+    await eseguiDopo()
+    const dati = h.rpc.mock.calls[0][0].p_dati
+    expect(dati.cookie).toBe('si')
+    expect(dati.codici).toEqual({ fbp: 'fb.1.1700000000000.1', ga: '1234567890.1700000000', gclid: 'Cj0KCQprova_1-2' })
+    expect(testoDeiLog()).not.toContain('GA1.1.')
+    expect(testoDeiLog()).not.toContain('fb.1.')
+  })
+
+  it('«si» senza nessun codice: la scelta sì, i codici no', async () => {
+    await invia({ ...BUONO, cookie: 'si' })
+    const dati = h.rpc.mock.calls[0][0].p_dati
+    expect(dati.cookie).toBe('si')
+    expect('codici' in dati).toBe(false)
+  })
+})
+
 describe('POST /api/public/visita · Conversions API di Meta', () => {
   const GETTONE = 'gettone-finto-di-prova'
 
   function reteMeta() {
     return vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ events_received: 1 }))
   }
+  const aMeta = (rete: ReturnType<typeof reteMeta>) => rete.mock.calls.filter(([url]) => String(url).includes('graph.facebook.com'))
 
-  it('col consenso e col gettone: il «contatto» parte dal server con lo stesso identificativo della pagina di grazie', async () => {
+  it('col «si» e col gettone: il «contatto» parte dal server con lo stesso identificativo della pagina di grazie', async () => {
     vi.stubEnv('META_CAPI_TOKEN', GETTONE)
     const rete = reteMeta()
-    const r = await invia(BUONO, { cookie: 'kv_consenso=si; _fbp=fb.1.1700000000000.123' })
+    const r = await invia({ ...BUONO, cookie: 'si' }, { cookie: 'kv_consenso=si; _fbp=fb.1.1700000000000.123' })
     const id = new URLSearchParams(dove(r).split('?')[1]).get('r')
     await eseguiDopo()
-    const chiamata = rete.mock.calls.find(([url]) => String(url).includes('graph.facebook.com'))
+    const chiamata = aMeta(rete)[0]
     expect(chiamata).toBeDefined()
     expect(String(chiamata![0])).not.toContain(GETTONE)
     const corpo = JSON.parse(String(chiamata![1]?.body))
     expect(corpo.access_token).toBe(GETTONE)
+    expect(corpo).not.toHaveProperty('test_event_code')
     expect(corpo.data[0]).toMatchObject({
       event_name: 'Lead', event_id: id, action_source: 'website',
       user_data: {
@@ -320,26 +366,66 @@ describe('POST /api/public/visita · Conversions API di Meta', () => {
       custom_data: { sede: 'cesa' },
     })
     for (const x of [NOME, COGNOME, EMAIL_NORM, MESSAGGIO]) expect(JSON.stringify(corpo)).not.toContain(x)
+    expect(testoDeiLog()).not.toContain('fb.1.')
+  })
+
+  it('col «si» e col gettone il contatto parte, anche senza il cookie del riquadro', async () => {
+    vi.stubEnv('META_CAPI_TOKEN', GETTONE)
+    const rete = reteMeta()
+    await invia({ ...BUONO, cookie: 'si', fbclid: 'IwAR0prova' })
+    await eseguiDopo()
+    const chiamate = aMeta(rete)
+    expect(chiamate).toHaveLength(1)
+    expect(JSON.parse(String(chiamate[0][1]?.body)).data[0].user_data.fbc).toMatch(/^fb\.1\.\d{13}\.IwAR0prova$/)
   })
 
   it('con l’età nel link, Meta la riceve fra i dati del contatto', async () => {
     vi.stubEnv('META_CAPI_TOKEN', GETTONE)
     const rete = reteMeta()
-    await invia({ ...BUONO, per: 'infanzia' }, { cookie: 'kv_consenso=si' })
+    await invia({ ...BUONO, cookie: 'si', per: 'infanzia' })
     await eseguiDopo()
-    const chiamata = rete.mock.calls.find(([url]) => String(url).includes('graph.facebook.com'))
-    expect(JSON.parse(String(chiamata![1]?.body)).data[0].custom_data).toEqual({ sede: 'cesa', eta: 'infanzia' })
+    expect(JSON.parse(String(aMeta(rete)[0][1]?.body)).data[0].custom_data).toEqual({ sede: 'cesa', eta: 'infanzia' })
   })
 
   it.each([
-    { caso: 'senza consenso', cookie: 'kv_consenso=no', gettone: GETTONE },
-    { caso: 'senza scelta', cookie: '', gettone: GETTONE },
-    { caso: 'senza gettone', cookie: 'kv_consenso=si', gettone: '' },
-  ])('$caso: niente a Meta dal server', async ({ cookie, gettone }) => {
+    { caso: 'col «no», anche se il cookie dice si', scelta: 'no', cookie: 'kv_consenso=si; _fbp=fb.1.1700000000000.123', gettone: GETTONE },
+    { caso: 'senza gettone', scelta: 'si', cookie: 'kv_consenso=si', gettone: '' },
+  ])('$caso: niente a Meta dal server', async ({ scelta, cookie, gettone }) => {
     vi.stubEnv('META_CAPI_TOKEN', gettone)
     const rete = reteMeta()
-    await invia(BUONO, cookie ? { cookie } : {})
+    await invia({ ...BUONO, cookie: scelta }, { cookie })
     await eseguiDopo()
-    expect(rete.mock.calls.filter(([url]) => String(url).includes('graph.facebook.com'))).toEqual([])
+    expect(aMeta(rete)).toEqual([])
+  })
+
+  it('la sede di prova non manda il contatto a Meta', async () => {
+    vi.stubEnv('META_CAPI_TOKEN', GETTONE)
+    const rete = reteMeta()
+    const r = await invia({ ...BUONO, sede: 'prova', cookie: 'si' })
+    await eseguiDopo()
+    expect(aMeta(rete)).toEqual([])
+    expect(dove(r)).not.toContain('t=1')
+  })
+
+  it('col codice di prova la sede di prova manda, marcata, e la pagina di grazie lo sa', async () => {
+    vi.stubEnv('META_CAPI_TOKEN', GETTONE)
+    vi.stubEnv('META_TEST_EVENT_CODE', 'TEST123')
+    const rete = reteMeta()
+    const r = await invia({ ...BUONO, sede: 'prova', cookie: 'si' })
+    await eseguiDopo()
+    const chiamate = aMeta(rete)
+    expect(chiamate).toHaveLength(1)
+    expect(JSON.parse(String(chiamate[0][1]?.body)).test_event_code).toBe('TEST123')
+    expect(dove(r)).toMatch(/[?&]t=1(?:&|$)/)
+  })
+
+  it('col codice di prova una sede vera manda come sempre, senza marcarlo', async () => {
+    vi.stubEnv('META_CAPI_TOKEN', GETTONE)
+    vi.stubEnv('META_TEST_EVENT_CODE', 'TEST123')
+    const rete = reteMeta()
+    const r = await invia({ ...BUONO, cookie: 'si' })
+    await eseguiDopo()
+    expect(JSON.parse(String(aMeta(rete)[0][1]?.body))).not.toHaveProperty('test_event_code')
+    expect(dove(r)).not.toContain('t=1')
   })
 })

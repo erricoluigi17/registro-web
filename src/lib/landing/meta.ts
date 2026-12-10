@@ -1,7 +1,8 @@
 /**
  * PAGINA DELLE VISITE · il «contatto» detto a Meta dal server (Conversions API).
  *
- * Parte SOLO se la famiglia ha accettato i cookie (`kv_consenso=si`) e SOLO se `META_CAPI_TOKEN` esiste (facoltativa,
+ * Parte SOLO se la famiglia ha risposto «Accetto» alla domanda sui cookie del modulo (il campo `cookie`, non il cookie
+ * del riquadro: piano del 10/12/2026) e SOLO se `META_CAPI_TOKEN` esiste (facoltativa,
  * `docs/env.md`): senza, conta solo il Pixel della pagina di grazie. Lo stesso `event_id` del Pixel fa sì che Meta
  * conti il contatto una volta sola. Numero ed email vanno a Meta solo come impronta SHA-256, come chiede la loro guida;
  * nome, cognome e messaggio non ci vanno mai. Il gettone sta nel corpo, non nell'indirizzo: gli indirizzi finiscono nei log.
@@ -25,13 +26,10 @@ export interface LeadMeta {
   url: string
   ip: string
   userAgent: string | null
-  fbp: string | null
-  fbc: string | null
-}
-
-/** `kv_consenso=si` fra i cookie della richiesta. */
-export function consensoMeta(request: Request): boolean {
-  return /(?:^|;\s*)kv_consenso=si(?:;|$)/.test(request.headers.get('cookie') ?? '')
+  fbp?: string
+  fbc?: string
+  /** Il codice degli eventi di prova di Meta: solo per la sede di collaudo. */
+  codiceProva?: string
 }
 
 /** Un cookie per nome, o `null`. */
@@ -45,11 +43,18 @@ export function gettoneMeta(): string | null {
   return t ? t : null
 }
 
+/** `META_TEST_EVENT_CODE` (facoltativa): con questa la sede di collaudo manda a Meta, marcata come prova. */
+export function codiceProvaMeta(): string | null {
+  const c = process.env.META_TEST_EVENT_CODE?.trim()
+  return c ? c : null
+}
+
 /** Manda il «contatto». Non lancia: un guasto di Meta non tocca la famiglia, resta una riga nei log. */
 export async function inviaLeadMeta(l: LeadMeta, gettone: string): Promise<boolean> {
   const impronta = (v: string) => createHash('sha256').update(v).digest('hex')
   const corpo = {
     access_token: gettone,
+    ...(l.codiceProva ? { test_event_code: l.codiceProva } : {}),
     data: [{
       event_name: 'Lead',
       event_time: Math.floor(l.quando.getTime() / 1000),

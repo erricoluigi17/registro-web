@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { after } from 'next/server'
 import { normalizzaEmail, normalizzaTelefono } from '@/lib/crm/contatti'
 import { sendEmailDetailed } from '@/lib/email/send'
-import { COMUNE_SEDE } from '@/lib/landing/contenuti'
+import { CONTENUTI, COMUNE_SEDE } from '@/lib/landing/contenuti'
 import { DESTINATARIO_AVVISO, testoAvviso, type EsitoCrm } from '@/lib/landing/avviso'
-import { consensoMeta, cookieDi, gettoneMeta, inviaLeadMeta } from '@/lib/landing/meta'
+import { codiciAnnuncio, type CodiciAnnuncio } from '@/lib/landing/codici'
+import { codiceProvaMeta, gettoneMeta, inviaLeadMeta } from '@/lib/landing/meta'
 import {
   campiDelModulo, datiRichiesta, indirizzoGrazie, indirizzoModuloErrore, indirizzoNonRiuscito, nomeCompleto,
   richiestaVisitaSchema, sedeDaSlug, type RichiestaVisita,
@@ -45,6 +46,7 @@ const vaiA = (indirizzo: string) => new Response(null, { status: 303, headers: {
 /** Il CRM, con l'esito già classificato e il log scritto. Non lancia. */
 async function registraNelCrm(
   supabase: Awaited<ReturnType<typeof createAdminClient>>, d: RichiestaVisita, scuolaId: string, evento: string, ora: Date,
+  codici: CodiciAnnuncio | null,
 ): Promise<EsitoCrm> {
   const { data, error } = await supabase.rpc('crm_sito_richiesta', {
     p_scuola_id: scuolaId,
@@ -54,7 +56,7 @@ async function registraNelCrm(
     p_email: d.email,
     p_email_norm: normalizzaEmail(d.email),
     p_messaggio: d.messaggio ?? null,
-    p_dati: datiRichiesta(d, evento, ora),
+    p_dati: datiRichiesta(d, evento, ora, codici),
   })
   if (!error) return (data as { creata?: boolean } | null)?.creata ? 'nuova' : 'esistente'
   if (error.code === 'PGRST202') {
@@ -104,6 +106,8 @@ export const POST = withRoute('public/visita:POST', async (request: Request) => 
   const d = v.data
   const evento = randomUUID()
   const ora = new Date()
+  // I codici dell'annuncio solo col «si» del modulo: `_ga` e `_fbp` possono esserci da una visita al vecchio sito.
+  const codici = d.cookie === 'si' ? codiciAnnuncio(request, d, ora, CONTENUTI.googleId) : null
 
   let sede: Awaited<ReturnType<typeof sedeDaSlug>> = null
   let crm: EsitoCrm = 'non-registrata'
@@ -111,7 +115,7 @@ export const POST = withRoute('public/visita:POST', async (request: Request) => 
     const supabase = await createAdminClient()
     const sedi = await sediReali(supabase, OP)
     sede = sedi.error ? null : sedeDaSlug(sedi, d.sede)
-    if (sede) crm = await registraNelCrm(supabase, d, sede.id, evento, ora)
+    if (sede) crm = await registraNelCrm(supabase, d, sede.id, evento, ora, codici)
     else logEvento('visita', 'error', { operazione: OP, esito: 'sede-non-trovata', tipo: d.sede })
   } catch (err) {
     // Configurazione mancante o rete giù: la richiesta non deve morire qui, la posta è il ripiego.
@@ -129,18 +133,19 @@ export const POST = withRoute('public/visita:POST', async (request: Request) => 
     after(() => avvisaSegreteria(d, nomeSede, crm, ora, evento))
   }
 
+  // La sede di collaudo non sporca i conti: manda solo col codice degli eventi di prova, e allora marcata.
+  const codiceProva = d.sede === 'prova' ? codiceProvaMeta() : null
   const gettone = gettoneMeta()
-  if (gettone && consensoMeta(request)) {
-    const fbc = cookieDi(request, '_fbc') ?? (d.fbclid ? `fb.1.${ora.getTime()}.${d.fbclid}` : null)
+  if (gettone && d.cookie === 'si' && (d.sede !== 'prova' || codiceProva)) {
     after(() => inviaLeadMeta({
       eventId: evento, telefonoNorm: normalizzaTelefono(d.telefono) as string, emailNorm: normalizzaEmail(d.email) as string,
       sede: d.sede, eta: d.per, quando: ora,
       url: new URL('/visita', request.url).toString(), ip: clientIp(request), userAgent: request.headers.get('user-agent'),
-      fbp: cookieDi(request, '_fbp'), fbc,
+      fbp: codici?.fbp, fbc: codici?.fbc, ...(codiceProva ? { codiceProva } : {}),
     }, gettone))
   }
 
   // Il battito: la sola prova che la pagina riceve richieste (nessuna schermata si riempie a vista).
   logEvento('visita', 'info', { operazione: OP, esito: 'richiesta-ricevuta', stato: crm, grado: d.per ?? null, scuola_id: sede?.id ?? null })
-  return vaiA(indirizzoGrazie(d.sede, d.per, evento))
+  return vaiA(indirizzoGrazie(d.sede, d.per, evento, Boolean(codiceProva)))
 })
