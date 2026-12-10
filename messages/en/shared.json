@@ -33,6 +33,8 @@
   "erroreCaricamentoInConflitto": "This upload is already associated with a different photo.",
   "erroreCaricamentoEliminato": "This photo has been deleted.",
   "erroreCaricamentoNonDisponibile": "Uploading is temporarily unavailable. Please try again.",
+  "erroreProgrammazioneOrarioNonValido": "The publication time is not valid: you can schedule up to 60 days from today.",
+  "erroreProgrammazioneConCompetenza": "A scheduled item cannot also be recorded on a past day: choose one of the two.",
   "erroreAllegatoNonRimosso": "The file you just uploaded could not be removed",
   "erroreSedeNonAccessibile": "Location not accessible",
   "erroreSedeDaSpecificare": "Please specify which location this applies to",

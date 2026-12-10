@@ -33,6 +33,8 @@
   "erroreCaricamentoInConflitto": "Questo caricamento è già associato a una foto diversa.",
   "erroreCaricamentoEliminato": "Questa foto è stata eliminata.",
   "erroreCaricamentoNonDisponibile": "Caricamento temporaneamente non disponibile. Riprova.",
+  "erroreProgrammazioneOrarioNonValido": "L’orario di pubblicazione non è valido: si può programmare fino a 60 giorni da oggi.",
+  "erroreProgrammazioneConCompetenza": "Un contenuto programmato non può essere registrato su un giorno passato: scegli una delle due cose.",
   "erroreAllegatoNonRimosso": "Non è stato possibile rimuovere il file appena caricato",
   "erroreSedeNonAccessibile": "Sede non accessibile",
   "erroreSedeDaSpecificare": "Specificare la sede a cui si riferisce questa operazione",

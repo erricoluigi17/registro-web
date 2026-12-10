@@ -14,7 +14,8 @@ import { assertClasseNomeScrivibile, assertRigaDiAnnoScrivibile, assertSezioneIn
 import { docenteVedeLaSezione, periodoDellAnnoPassato, rosterDellAnnoDellaSezione } from '@/lib/sezioni/roster-anno';
 import { sezioniDiNome } from '@/lib/sezioni/risoluzione';
 import { parseBody, parseQuery } from '@/lib/validation/http';
-import { zUuid, zDataYMD } from '@/lib/validation/common';
+import { zUuid, zDataYMD, zDataOraLocale } from '@/lib/validation/common';
+import { istanteProgrammato } from '@/lib/gallery/orario-programmato';
 import { alunniSenzaConsenso } from '@/lib/gallery/privacy';
 import { assertTagStudentsInScope } from '@/lib/gallery/tag-scope';
 import { cancelliBroadcastGalleria, cancelliSedeGalleria } from '@/lib/gallery/cancelli-destinatari';
@@ -186,6 +187,10 @@ const postBodySchema = z.object({
     file_url: z.string().min(1, 'file_url è obbligatorio').optional(),
     file_type: z.string().nullish(),
     upload_id: zUuid.optional(),
+    // PUBBLICAZIONE PROGRAMMATA (solo foto con `upload_id`): le cifre di Roma `YYYY-MM-DDTHH:MM`. Il server le
+    // converte in istante (`istanteProgrammato`, `ammettiPassato`: un orario già passato all'arrivo non è un
+    // rifiuto, esce al giro successivo) e la riga nasce nascosta alle famiglie fino a quell'ora.
+    programmata_per: zDataOraLocale.optional(),
     // ⚠️ ACCETTATA E MAI SCRITTA (2026-10-02, decisione del titolare). Nessun contenuto
     // nuovo ha una didascalia: la POST archivia sempre NULL, qualunque cosa mandi il
     // client — e il valore non si logga, perché la didascalia di una foto è stata per
@@ -242,6 +247,10 @@ const postBodySchemaCoerente = postBodySchema.superRefine((b, ctx) => {
     }
     if (!b.video_intent_id && !b.file_url) {
         ctx.addIssue({ code: 'custom', path: ['file_url'], message: 'file_url è obbligatorio' });
+    }
+    // Il percorso programmato passa solo dalla RPC idempotente: senza `upload_id` non esiste.
+    if (b.programmata_per && !b.upload_id) {
+        ctx.addIssue({ code: 'custom', path: ['programmata_per'], message: 'programmata_per richiede upload_id' });
     }
 });
 
@@ -954,6 +963,7 @@ export const POST = withRoute('gallery:POST', async (request: Request) => {
             scuola_id,
             video_intent_id,
             upload_id,
+            programmata_per,
         } = b.data;
 
         // ═══════════════════════════════════════════════════════════════════════
@@ -983,6 +993,24 @@ export const POST = withRoute('gallery:POST', async (request: Request) => {
                 codiceMessaggioVideo('CLIENT_UPDATE_REQUIRED'),
                 statoHttpVideo('CLIENT_UPDATE_REQUIRED'),
             );
+        }
+
+        // LA PROGRAMMAZIONE: due regole che dipendono solo dal corpo, e rispondono prima di ogni lettura.
+        //  · mai insieme a un giorno storico (`giorno_competenza`): sono due modi di dire «quando», e non si sommano;
+        //  · l'orario va letto qui, con `ammettiPassato`: un orario già passato all'arrivo NON è un rifiuto (il
+        //    contenuto nasce programmato ed esce al giro successivo), uno oltre i 60 giorni o malformato sì.
+        let programmataIstante: string | null = null;
+        if (programmata_per) {
+            if (b.data.giorno_competenza) {
+                logEvento('galleria', 'warn', { operazione: 'gallery:POST', esito: 'programmazione-con-competenza', error_code: 'PROGRAMMAZIONE_CON_COMPETENZA' });
+                return NextResponse.json({ error: 'Un contenuto programmato non può avere anche un giorno di competenza', codice: 'PROGRAMMAZIONE_CON_COMPETENZA' }, { status: 400 });
+            }
+            const orario = istanteProgrammato(programmata_per, { ammettiPassato: true });
+            if (!orario.ok) {
+                logEvento('galleria', 'warn', { operazione: 'gallery:POST', esito: 'programmazione-orario-rifiutato', motivo: orario.motivo, error_code: 'PROGRAMMAZIONE_ORARIO_NON_VALIDO' });
+                return NextResponse.json({ error: 'Orario di pubblicazione non valido', codice: 'PROGRAMMAZIONE_ORARIO_NON_VALIDO' }, { status: 400 });
+            }
+            programmataIstante = orario.istante;
         }
 
         if (b.data.giorno_competenza && b.data.giorno_competenza < oggiRoma() && !puoCorreggereStorico(auth.user)) {
@@ -1073,6 +1101,7 @@ export const POST = withRoute('gallery:POST', async (request: Request) => {
 
         const baseRecord: Record<string, unknown> = {
             ...(b.data.giorno_competenza ? { giorno_competenza: b.data.giorno_competenza, politica_operazione: politica } : {}),
+            ...(programmataIstante ? { programmata_per: programmataIstante } : {}),
             uploaded_by,
             file_url: fileUrlDaSalvare,
             file_type: file_type ?? 'foto',
@@ -1127,6 +1156,22 @@ export const POST = withRoute('gallery:POST', async (request: Request) => {
         if (error) {
             logErrore({ operazione: 'gallery:POST', stato: 500, evento: 'db' }, error);
             return NextResponse.json({ error: error.message }, { status: 500 });
+        }
+
+        // UN CONTENUTO PROGRAMMATO NON SI ANNUNCIA AL CARICAMENTO: le famiglie le avvisa il giro che lo fa uscire.
+        // Niente `notificaGenitoriGalleria` qui. Il log di successo resta, perché «nessun log» non distinguerebbe
+        // «programmata» da «non è mai partito niente»; l'uuid del contenuto va sotto `entita_id` (una chiave che
+        // contiene `media` uscirebbe redatta), e dell'orario si logga solo il fatto.
+        if (programmataIstante) {
+            logEvento('galleria', 'info', {
+                operazione: 'gallery:POST',
+                esito: 'programmata',
+                sede_id: scuolaId,
+                entita_id: data.id,
+                nTag: (tag_students ?? []).length,
+                broadcast: is_broadcast ?? false,
+            });
+            return NextResponse.json(data, { status: 201 });
         }
 
         // Avviso ai genitori interessati (best-effort): alunni taggati → classi target →

@@ -204,6 +204,10 @@ export const CODICI_ERRORE = {
     CARICAMENTO_IN_CONFLITTO: 'erroreCaricamentoInConflitto',
     CARICAMENTO_ELIMINATO: 'erroreCaricamentoEliminato',
     CARICAMENTO_NON_DISPONIBILE: 'erroreCaricamentoNonDisponibile',
+    /** 400 — l'orario di una pubblicazione programmata non è valido o è oltre i 60 giorni (`@/lib/gallery/orario-programmato`). */
+    PROGRAMMAZIONE_ORARIO_NON_VALIDO: 'erroreProgrammazioneOrarioNonValido',
+    /** 400 — una pubblicazione non può essere insieme programmata e registrata su un giorno storico. */
+    PROGRAMMAZIONE_CON_COMPETENZA: 'erroreProgrammazioneConCompetenza',
     /** 403/500 — il file appena caricato non si può togliere dal bucket (`src/lib/allegati/risposte.ts`). */
     ALLEGATO_NON_RIMOSSO: 'erroreAllegatoNonRimosso',
     /** 429 — tetto di frequenza raggiunto (`src/lib/security/otp-rate-limit.ts`). */
