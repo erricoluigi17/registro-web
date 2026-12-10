@@ -117,7 +117,7 @@ beforeEach(() => {
   h.tokenAttivo.mockReset().mockImplementation(tokenAttivoFinto(() => h.db))
   h.logErrore.mockClear()
   h.logEvento.mockClear()
-  h.db = { crm_integrazioni: integrazioniFinte(), crm_schede: [], crm_bambini: [], crm_appuntamenti: [] }
+  h.db = { crm_integrazioni: integrazioniFinte(), crm_schede: [], crm_bambini: [], crm_appuntamenti: [], crm_eventi: [] }
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -454,14 +454,46 @@ describe('E3 · nuovi contatti', () => {
     nessunNomeIn(j, [NOME_BIMBO, NOME_GENITORE, NASCITA, TEL, NOTA, EMAIL, '3330000002'])
     expect(j).toEqual({
       contatti: [
-        { schedaId: S1, creataIl: CREATA, telefono: TEL_NORM, origine: 'telefonata', visita: VISITA_SEGRETERIA, bambini: [{ id: B1, nascita: '2022-09', esito: 'in_valutazione' }] },
-        { schedaId: S2, creataIl: CREATA_DOPO, telefono: null, origine: 'altro', visita: null, bambini: [] },
+        { schedaId: S1, creataIl: CREATA, telefono: TEL_NORM, origine: 'telefonata', via: 'segreteria', visita: VISITA_SEGRETERIA, bambini: [{ id: B1, nascita: '2022-09', esito: 'in_valutazione' }] },
+        { schedaId: S2, creataIl: CREATA_DOPO, telefono: null, origine: 'altro', via: 'segreteria', visita: null, bambini: [] },
       ],
       prossimoDopo: CREATA_DOPO,
       prossimoDopoId: S2,
     })
     expect(h.scritture.map(({ tabella }) => tabella)).toEqual(['crm_integrazioni'])
     expect(h.rpc).not.toHaveBeenCalled()
+  })
+
+  it('le schede nate dalla pagina /visita: via «sito», il solo nome di battesimo e l’età dell’ultima richiesta', async () => {
+    const S_SITO = '30000000-0000-4000-8000-0000000000a1'
+    const S_SITO_SENZA = '30000000-0000-4000-8000-0000000000a2'
+    h.db.crm_schede.push(
+      scheda({ id: S_SITO, creato_via: 'sito', origine: 'sito', genitore_nome: 'Primonome Cognomeprova', creata_il: CREATA }),
+      scheda({ id: S_SITO_SENZA, creato_via: 'sito', origine: 'sito', genitore_nome: null, creata_il: CREATA_DOPO }),
+      scheda({ id: S_AI, creato_via: 'ai', creata_il: CREATA_DOPO }),
+    )
+    h.db.crm_eventi.push(
+      { id: '50000000-0000-4000-8000-000000000001', scheda_id: S_SITO, scuola_id: SEDE_A, tipo: 'richiesta_sito', dati: { eta: 'nido', consenso: { testo: NOTA } }, creato_il: CREATA },
+      { id: '50000000-0000-4000-8000-000000000002', scheda_id: S_SITO, scuola_id: SEDE_A, tipo: 'richiesta_sito', dati: { eta: 'infanzia' }, creato_il: CREATA_DOPO },
+      { id: '50000000-0000-4000-8000-000000000003', scheda_id: S_SITO, scuola_id: SEDE_A, tipo: 'nota', dati: { eta: 'primaria' }, creato_il: INIZIO },
+      { id: '50000000-0000-4000-8000-000000000004', scheda_id: S_SITO_SENZA, scuola_id: SEDE_A, tipo: 'richiesta_sito', dati: { eta: 'liceo' }, creato_il: CREATA_DOPO },
+    )
+    const j = await (await nuovi()).json()
+    expect(j.contatti).toEqual([
+      { schedaId: S_SITO, creataIl: CREATA, telefono: TEL_NORM, origine: 'sito', via: 'sito', nome: 'Primonome', eta: 'infanzia', visita: null, bambini: [] },
+      { schedaId: S_SITO_SENZA, creataIl: CREATA_DOPO, telefono: TEL_NORM, origine: 'sito', via: 'sito', nome: null, eta: null, visita: null, bambini: [] },
+    ])
+    nessunNomeIn(j, ['Cognomeprova', NOTA, NOME_BIMBO])
+  })
+
+  it('un errore nel leggere le richieste dal sito non riporta il testo grezzo', async () => {
+    h.db.crm_schede.push(scheda({ creato_via: 'sito', origine: 'sito' }))
+    h.errori.crm_eventi = { code: '42501', message: NOME_GENITORE, details: TEL, hint: NOTA }
+    const r = await nuovi()
+    expect(r.status).toBe(500)
+    const j = await r.json()
+    expect(j).toMatchObject({ codice: 'CRM_OPERAZIONE_NON_RIUSCITA' })
+    nessunNomeIn([j, h.logErrore.mock.calls, h.logEvento.mock.calls], [NOME_GENITORE, TEL, NOTA])
   })
 
   it('la ricerca iniziale esclude l’istante di partenza e a pagina vuota non legge dettagli', async () => {

@@ -87,6 +87,37 @@ export async function schedaPerTelefono(
 }
 
 /** Visite e bambini (solo ID e mese di nascita) delle schede della sede. */
+/** Le età che la pagina `/visita` scrive nell'evento `richiesta_sito` (`dati.eta`). */
+const ETA_SITO = ['nido', 'infanzia', 'primaria'] as const
+export type EtaSito = (typeof ETA_SITO)[number]
+
+/**
+ * L'età dell'ULTIMA richiesta arrivata dalla pagina `/visita` per ogni scheda (`crm_eventi.tipo = 'richiesta_sito'`,
+ * `dati.eta`). È l'unico posto dove l'età sta: `crm_bambini` non ha una colonna per la fascia. Un valore fuori dalle
+ * tre età vale `null`. Del campo `dati` esce SOLO l'età: il resto (consenso, annuncio) non lascia mai questa funzione.
+ */
+export async function etaRichiesteSito(
+  supabase: SupabaseClient, scuolaId: string, schedaIds: string[], operazione: string,
+): Promise<{ perScheda: Map<string, EtaSito | null> } | { response: NextResponse }> {
+  const perScheda = new Map<string, EtaSito | null>()
+  if (schedaIds.length === 0) return { perScheda }
+  const { data, error } = await supabase.from('crm_eventi')
+    .select('scheda_id, dati, creato_il')
+    .eq('scuola_id', scuolaId)
+    .eq('tipo', 'richiesta_sito')
+    .in('scheda_id', schedaIds)
+    .order('creato_il', { ascending: false })
+    .overrideTypes<{ scheda_id: string; dati: { eta?: unknown } | null; creato_il: string }[], { merge: false }>()
+  if (error) return { response: rispostaErroreDbSchema(erroreDbSoloCodice(error), operazione) }
+  if ((data?.length ?? 0) >= LIMITE_RIGHE_POSTGREST) return { response: rispostaTettoRaggiunto(scuolaId, operazione) }
+  for (const riga of data ?? []) {
+    if (perScheda.has(riga.scheda_id)) continue
+    const eta = riga.dati?.eta
+    perScheda.set(riga.scheda_id, typeof eta === 'string' && (ETA_SITO as readonly string[]).includes(eta) ? eta as EtaSito : null)
+  }
+  return { perScheda }
+}
+
 export async function dettagliSchede(
   supabase: SupabaseClient, scuolaId: string, schedaIds: string[], adesso: Date, operazione: string, integrazioneId: string,
 ): Promise<{ perScheda: Map<string, DettagliScheda> } | { response: NextResponse }> {

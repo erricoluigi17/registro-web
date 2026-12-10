@@ -55,12 +55,6 @@ export function sedeDaSlug(esito: EsitoSedi, slug: SedeModulo): SedeMinima | nul
   return esito.reali.find((s) => s.nome.trim().toLowerCase() === nome) ?? null
 }
 
-/** Il nome di battesimo: la prima parola di quello che la famiglia ha scritto. */
-export function primoNome(nome: string | null | undefined): string | null {
-  const prima = (nome ?? '').trim().split(/\s+/)[0]
-  return prima ? prima.slice(0, 40) : null
-}
-
 const slugValido = (v: unknown): v is SedeModulo => typeof v === 'string' && (SEDI_MODULO as readonly string[]).includes(v)
 const etaValida = (v: unknown): v is Eta => typeof v === 'string' && (ETA as readonly string[]).includes(v)
 
