@@ -6,7 +6,7 @@
  *
  * Le due cartelle stanno fuori dal repo (il brain della scuola e la cartella di lavoro dei reel): si passano come
  * argomenti, così nel codice non c'è nessun percorso personale. Per ogni foto usata da `src/lib/landing/contenuti.ts`
- * scrive in `public/visita/foto/` tre WebP larghi 480, 828 e 1200 px, col nome `kidville-<sede>-<servizio>-<cosa>`.
+ * scrive in `public/visita/foto/` quattro WebP larghi 480, 640, 828 e 1200 px, col nome `kidville-<sede>-<servizio>-<cosa>`.
  * Scrive anche l'anteprima per WhatsApp (`anteprima.jpg`, 1200x630), il logo bianco (`public/visita/logo.webp`) e
  * copia il Barlow Condensed 700 dell'app (`src/app/fonts`, licenza OFL accanto) in `public/visita/barlow-700.woff2`.
  *
@@ -24,7 +24,7 @@ if (!ritoccate || !fotogrammi) {
 }
 
 const USCITA = join(process.cwd(), 'public', 'visita', 'foto')
-const LARGHEZZE = [480, 828, 1200]
+const LARGHEZZE = [480, 640, 828, 1200]
 
 /** Codice della foto ritoccata (dentro il nome del file: `NN_<codice>-…`) → nome sul web. */
 const RITOCCATE = {
@@ -66,7 +66,11 @@ const FOTOGRAMMI = {
  * La foto del primo schermo si vede in 16:10: la si ritaglia QUI, non col CSS, così il telefono non scarica il 40% di
  * pixel che poi non mostra (è l'immagine che decide quanto presto appare la pagina).
  */
-const RITAGLI = { L03: { rapporto: 16 / 10, dallAlto: 0.35 } }
+const RITAGLI = {
+  L03: { rapporto: 16 / 10, dallAlto: 0.35 },
+  // La foto di gruppo: le persone stanno nella fascia bassa, il cielo e il prato non servono.
+  L08: { rapporto: 2, dallAlto: 0.56 },
+}
 
 /** Ritaglio a `rapporto` (larghezza/altezza), spostato verso il basso di `dallAlto` dello spazio che avanza. */
 async function ritaglia(sorgente, rapporto, dallAlto) {

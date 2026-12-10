@@ -24,7 +24,7 @@ export function escapeHtml(s: string): string {
 }
 const e = escapeHtml
 
-const LARGHEZZE = [480, 828, 1200] as const
+const LARGHEZZE = [480, 640, 828, 1200] as const
 const srcFoto = (f: Foto, w: number) => `/visita/foto/${f.file}-${w}.webp`
 const srcsetFoto = (f: Foto) => LARGHEZZE.map((w) => `${srcFoto(f, w)} ${w}w`).join(', ')
 const MISURE_PRIMA = '(min-width: 700px) 648px, 100vw'

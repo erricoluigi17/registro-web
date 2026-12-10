@@ -25,7 +25,7 @@ export const FRASE_CONSENSO =
   'Usiamo il numero solo per questo.'
 
 export interface Foto {
-  /** Nome del file senza larghezza ed estensione: `public/visita/foto/<file>-<480|828|1200>.webp`. */
+  /** Nome del file senza larghezza ed estensione: `public/visita/foto/<file>-<480|640|828|1200>.webp`. */
   file: string
   alt: string
   /** Proporzioni dell'originale (le tre larghezze le mantengono). */
@@ -106,7 +106,7 @@ const F = {
   biscotti: foto('kidville-infanzia-biscotti-di-natale', 'Bambini che decorano i biscotti di Natale', 1600, 1600),
   merenda: foto('kidville-infanzia-merenda', 'Una bambina col fiocco rosso fa merenda con la frutta', 1200, 1200),
   pittura: foto('kidville-infanzia-pittura-cavalletto', 'Bambini che dipingono al cavalletto', 1200, 1200),
-  personale: foto('kidville-personale-foto-di-gruppo', 'Il personale di Kidville nella foto di gruppo', 1600, 1600),
+  personale: foto('kidville-personale-foto-di-gruppo', 'Il personale di Kidville nella foto di gruppo', 1600, 800),
   gToyStory: foto('kidville-giugliano-nido-sala-toy-story', 'Sala del nido con i colori di Toy Story', 1600, 1195, `Sala del nido · ${G}`),
   gNanna: foto('kidville-giugliano-nido-stanza-nanna', 'Stanza della nanna con le stelle sul soffitto', 1600, 1195, `La stanza della nanna · ${G}`),
   gPsico: foto('kidville-giugliano-nido-psicomotricita', 'Sala di psicomotricità con il percorso morbido', 1600, 1062, `Psicomotricità · ${G}`),

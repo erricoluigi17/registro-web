@@ -15,8 +15,8 @@ describe('foto della pagina /visita', () => {
     expect(FOTO_DELLA_PAGINA.length).toBeGreaterThan(20)
   })
 
-  it.each(FOTO_DELLA_PAGINA.map((f) => [f.file]))('%s: tre larghezze in WebP', (file) => {
-    for (const w of [480, 828, 1200]) {
+  it.each(FOTO_DELLA_PAGINA.map((f) => [f.file]))('%s: quattro larghezze in WebP', (file) => {
+    for (const w of [480, 640, 828, 1200]) {
       const percorso = join(PUBBLICA, 'visita', 'foto', `${file}-${w}.webp`)
       expect(existsSync(percorso), percorso).toBe(true)
       const testa = readFileSync(percorso).subarray(0, 12)
