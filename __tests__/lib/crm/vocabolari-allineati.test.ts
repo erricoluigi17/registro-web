@@ -23,6 +23,7 @@ import {
     TIPI_AZIONE,
     TIPI_EVENTO,
     VIA,
+    VIA_SCHEDA,
 } from '@/lib/crm/tipi'
 import { senzaCommenti } from '../../architecture/soglia-fotografia'
 
@@ -43,17 +44,19 @@ const CARTELLA = join(process.cwd(), 'supabase', 'migrations')
  * Le migrazioni del CRM, in ordine di nome: la prima crea le tabelle, le successive le cambiano
  * (la seconda, del 31/10/2026, aggiunge le colonne della quota e allunga il vincolo degli eventi; la terza, del
  * 15/11/2026, aggiunge lo stato della famiglia scritto dalla vendita e ricrea il vincolo delle operazioni del registro
- * dell'assistente). Per ogni colonna vince la definizione dell'ULTIMO file che la dichiara.
+ * dell'assistente; la quarta, del 10/12/2026, ammette le schede nate dal modulo della pagina `/visita` e il loro evento
+ * `richiesta_sito`). Per ogni colonna vince la definizione dell'ULTIMO file che la dichiara.
  */
 const FILE = readdirSync(CARTELLA)
-    .filter((f) => /^\d{14}_crm_(segreteria|quota_e_settimane|porte_vendita)\.sql$/.test(f))
+    .filter((f) => /^\d{14}_crm_(segreteria|quota_e_settimane|porte_vendita|richiesta_sito)\.sql$/.test(f))
     .sort()
 const SQL_PER_FILE = FILE.map((f) => senzaCommenti(readFileSync(join(CARTELLA, f), 'utf8')))
 
 /** Quale costante governa quale colonna (tabella.colonna). */
 const MAPPA: Record<string, readonly string[]> = {
     'crm_schede.origine': ORIGINI,
-    'crm_schede.creato_via': VIA,
+    // Una scheda può nascere anche dal sito; una visita no (gli orari sulla pagina non esistono ancora).
+    'crm_schede.creato_via': VIA_SCHEDA,
     'crm_schede.ai_stato': STATI_FAMIGLIA_AI,
     'crm_ai_richieste.operazione': OPERAZIONI_RICHIESTA_AI,
     'crm_bambini.anno_ingresso': ANNI_INGRESSO,
@@ -126,23 +129,31 @@ const TROVATI = checkDelleMigrazioni(SQL_PER_FILE)
 
 describe('vocabolari del CRM · migrazione e tipi.ts dicono la stessa cosa', () => {
     it('le migrazioni ci sono e i check sono stati letti (sanity: senza, il resto sarebbe verde sul vuoto)', () => {
-        expect(FILE).toHaveLength(3)
+        expect(FILE).toHaveLength(4)
         expect(FILE[0]).toMatch(/_crm_segreteria\.sql$/)
         expect(FILE[1]).toMatch(/_crm_quota_e_settimane\.sql$/)
         expect(FILE[2]).toMatch(/_crm_porte_vendita\.sql$/)
+        expect(FILE[3]).toMatch(/_crm_richiesta_sito\.sql$/)
         expect(Object.keys(TROVATI).length).toBeGreaterThan(10)
     })
 
-    it('il vincolo degli eventi è quello RICREATO dalla seconda migrazione (vince l’ultima definizione)', () => {
+    it('il vincolo degli eventi è quello RICREATO dall’ultima migrazione (vince l’ultima definizione)', () => {
         // Senza questo, un lettore che guardasse solo le `create table` vedrebbe i 24 valori vecchi.
-        expect(TROVATI['crm_eventi.tipo']).toHaveLength(24 + 5)
-        expect(TROVATI['crm_eventi.tipo'].slice(-5)).toEqual([
+        // La seconda ne ha aggiunti 5, la quarta (10/12/2026) uno: la richiesta arrivata dalla pagina `/visita`.
+        expect(TROVATI['crm_eventi.tipo']).toHaveLength(24 + 5 + 1)
+        expect(TROVATI['crm_eventi.tipo'].slice(-6)).toEqual([
             'quota_in_contabilita',
             'quota_corretta',
             'quota_tolta',
             'alunno_collegato',
             'alunno_scollegato',
+            'richiesta_sito',
         ])
+    })
+
+    it('la scheda nata dal sito: `creato_via` ammette `sito`, la visita no', () => {
+        expect(TROVATI['crm_schede.creato_via']).toEqual(['segreteria', 'ai', 'sito'])
+        expect(TROVATI['crm_appuntamenti.fissato_via']).toEqual(['segreteria', 'ai'])
     })
 
     it('ogni colonna con un vocabolario ha la sua mappa, e viceversa', () => {

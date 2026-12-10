@@ -221,7 +221,7 @@ function Famiglia({ scheda, onSalvata }: { scheda: SchedaRow; onSalvata: () => v
     [t('domandaPaura'), scheda.paura],
     [t('domandaDesiderio'), scheda.desiderio],
   ] as const
-  const via = scheda.creato_via === 'ai' ? t('viaAi') : t('viaSegreteria')
+  const via = scheda.creato_via === 'ai' ? t('viaAi') : scheda.creato_via === 'sito' ? t('viaSito') : t('viaSegreteria')
 
   return (
     <section aria-label={t('sezioneFamiglia')} className={RIQUADRO}>
@@ -956,6 +956,8 @@ function dettaglioEvento(e: EventoDettaglio, nomiBambini: Map<string, string>, t
   if (e.tipo === 'quota_tolta') return t('eventoQuotaTolta', { nome })
   if (e.tipo === 'alunno_collegato') return t('eventoAlunnoCollegato', { nome })
   if (e.tipo === 'alunno_scollegato') return t('eventoAlunnoScollegato', { nome })
+  // La pagina `/visita` scrive l'età scelta (nido, infanzia, primaria): un codice, mai un testo della famiglia.
+  if (e.tipo === 'richiesta_sito') return t('eventoRichiestaSito', { eta: typeof dati.eta === 'string' ? dati.eta : 'altro' })
   if (e.tipo === 'modificata' && dati.campi === 'non_contattare' && typeof dati.acceso === 'boolean') {
     // La segreteria che accende o spegne «non contattare»: il booleano `acceso` dice in che verso (mai un testo).
     return t(dati.acceso ? 'eventoNonContattareSegnato' : 'eventoNonContattareTolto')

@@ -29,6 +29,7 @@
   "dettaglioNonTrovata": "Questa scheda non esiste più.",
   "viaSegreteria": "Creata dalla segreteria",
   "viaAi": "Creata dall’assistente AI",
+  "viaSito": "Creata dalla pagina delle visite",
   "sezioneFamiglia": "Famiglia",
   "famigliaModifica": "Modifica i dati",
   "famigliaOrigine": "Origine",
@@ -204,6 +205,7 @@
   "rigaNonConfermata": "Appuntamento non confermato",
   "eventoNonContattareSegnato": "Segnata come «non contattare»",
   "eventoNonContattareTolto": "«Non contattare» tolto: la famiglia può essere ricontattata",
+  "eventoRichiestaSito": "Visita chiesta dalla pagina, per {eta, select, nido {il nido} infanzia {l’infanzia} primaria {la primaria} other {un’età non indicata}}",
   "campoAiStato": "a che punto è, secondo l’assistente",
   "campoAiRiassunto": "riassunto dell’assistente",
   "campoNonContattare": "«non contattare»"

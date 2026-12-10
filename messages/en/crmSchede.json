@@ -29,6 +29,7 @@
   "dettaglioNonTrovata": "This card no longer exists.",
   "viaSegreteria": "Created by the front office",
   "viaAi": "Created by the AI assistant",
+  "viaSito": "Created from the visit page",
   "sezioneFamiglia": "Family",
   "famigliaModifica": "Edit details",
   "famigliaOrigine": "Source",
@@ -204,6 +205,7 @@
   "rigaNonConfermata": "Appointment not confirmed",
   "eventoNonContattareSegnato": "Marked as “do not contact”",
   "eventoNonContattareTolto": "“Do not contact” removed: the family can be contacted again",
+  "eventoRichiestaSito": "Visit requested from the page, for {eta, select, nido {the nursery} infanzia {preschool} primaria {primary school} other {an age not given}}",
   "campoAiStato": "where things stand, according to the assistant",
   "campoAiRiassunto": "assistant’s summary",
   "campoNonContattare": "“do not contact”"
