@@ -285,6 +285,19 @@ test.describe('pagina /visita · con JavaScript', () => {
     expect(biscotti).toMatch(/(?:^|; )_ga=GA1\.1\.\d{9}\.\d{10}(?:;|$)/);
   });
 
+  test('un _ga già scritto (vecchio sito, visita di prima) resta com’è e va a Google come client_id', async ({ page }) => {
+    await fingiMetaGoogle(page);
+    const host = new URL(test.info().project.use.baseURL ?? 'http://localhost:3000').hostname;
+    await page.context().addCookies([{ name: '_ga', value: 'GA1.1.123456789.1700000000', domain: host, path: '/' }]);
+    await page.goto('/visita');
+    await page.locator('#biscotti').getByRole('button', { name: 'Accetto' }).click();
+    await expect.poll(async () => (await code(page)).google.some((c) => c[0] === 'config')).toBe(true);
+    const ga = (await page.context().cookies()).filter((c) => c.name === '_ga').map((c) => c.value);
+    expect(ga).toEqual(['GA1.1.123456789.1700000000']);
+    const config = (await code(page)).google.find((c) => c[0] === 'config');
+    expect(config?.[2]).toEqual({ client_id: '123456789.1700000000' });
+  });
+
   test('col modulo a vista il riquadro si fa da parte, e torna se si risale senza aver risposto', async ({ page }) => {
     await page.goto('/visita');
     await expect(page.locator('#biscotti')).toBeVisible();

@@ -37,9 +37,9 @@ export function scriptConsenso(pixelId: string, googleId: string): string {
     `function letto(){var m=d.cookie.match(/(?:^|; )kv_consenso=(si|no)/);return m?m[1]:null}` +
     `function P(v){return{ad_storage:v,ad_user_data:v,ad_personalization:v,analytics_storage:v}}` +
     `function js(u){var t=d.createElement('script');t.async=!0;t.src=u;d.head.appendChild(t)}` +
-    `function id(){var m=d.cookie.match(/(?:^|; )_ga=GA\d\.\d\.(\d+\.\d+)(?:;|$)/);if(m)return m[1];` +
+    `function id(){var m=d.cookie.match(/(?:^|; )_ga=GA\\d\\.\\d\\.(\\d+\\.\\d+)(?:;|$)/);if(m)return m[1];` +
     `var v=(1e8+Math.floor(Math.random()*9e8))+'.'+Math.floor(new Date/1e3);d.cookie='_ga=GA1.1.'+v+'; Max-Age=63072000; Path=/; SameSite=Lax'+` +
-    `(/\.kidville\.it$/.test(location.hostname)?'; Domain=.kidville.it':'')+S;return v}` +
+    `(/\\.kidville\\.it$/.test(location.hostname)?'; Domain=.kidville.it':'')+S;return v}` +
     `function carica(){var c=id();f=w.fbq=function(){f.callMethod?f.callMethod.apply(f,arguments):f.queue.push(arguments)};` +
     `w._fbq=f;f.push=f;f.loaded=!0;f.version='2.0';f.queue=[];js('https://connect.facebook.net/en_US/fbevents.js');` +
     `f('init',ID);f('track','PageView');w.dataLayer=w.dataLayer||[];g=w.gtag=function(){w.dataLayer.push(arguments)};` +
