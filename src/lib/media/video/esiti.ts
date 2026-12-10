@@ -54,10 +54,12 @@ import { codiceDi, schemaAssente, type EsitoRpc } from './outbox/rpc'
  * ──────────────────────────────────────────────────────────────────────────── */
 
 export const TITOLO_VIDEO_PUBBLICATO = 'Video pubblicato'
+export const TITOLO_VIDEO_PRONTO = 'Video pronto'
 export const TITOLO_VIDEO_NON_PUBBLICATO = 'Video non pubblicato'
 export const TITOLO_AVVISO_LIBERATORIA = 'Video pubblicato senza liberatoria'
 
 export const CORPO_VIDEO_PUBBLICATO = 'Il tuo video è stato pubblicato in galleria.'
+export const CORPO_VIDEO_PRONTO_PROGRAMMATO = 'Il tuo video è pronto: esce all’orario che hai scelto.'
 export const CORPO_VIDEO_NESSUN_DESTINATARIO =
   'Il video non è stato pubblicato: nessuno dei bambini scelti è ancora nella sede.'
 export const CORPO_VIDEO_PUBBLICAZIONE_NON_RIUSCITA =
@@ -130,6 +132,8 @@ export function corpoConversioneFallita(codice: CodiceMostratoVideo | null): str
 /** Ciò che l'insegnante deve sapere di un video, in ognuno dei casi della spec §7. */
 export type EsitoPerDocente =
   | { tipo: 'pubblicato'; nUsciti: number }
+  /** Il video è convertito e in galleria, ma NASCOSTO: esce all'orario scelto (e le famiglie le avvisa il giro, all'uscita). */
+  | { tipo: 'programmato' }
   | { tipo: 'nessun-destinatario' }
   | { tipo: 'pubblicazione-non-riuscita' }
   | { tipo: 'conversione-fallita'; codice: CodiceMostratoVideo | null }
@@ -142,6 +146,8 @@ export function testoEsitoDocente(esito: EsitoPerDocente): { titolo: string; cor
         titolo: TITOLO_VIDEO_PUBBLICATO,
         corpo: esito.nUsciti > 0 ? corpoPubblicatoSenzaBambini(esito.nUsciti) : CORPO_VIDEO_PUBBLICATO,
       }
+    case 'programmato':
+      return { titolo: TITOLO_VIDEO_PRONTO, corpo: CORPO_VIDEO_PRONTO_PROGRAMMATO }
     case 'nessun-destinatario':
       return { titolo: TITOLO_VIDEO_NON_PUBBLICATO, corpo: CORPO_VIDEO_NESSUN_DESTINATARIO }
     case 'pubblicazione-non-riuscita':

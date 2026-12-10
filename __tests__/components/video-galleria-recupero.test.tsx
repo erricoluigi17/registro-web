@@ -341,6 +341,21 @@ describe('«Invia» apre subito l’intento con i bambini, e poi parte il trasfe
     expect(aperture()[0].corpo!.destinatari).toEqual({ tagAlunni: [], broadcast: true, classi: ['3 ANNI'] })
   })
 
+  it('un video PROGRAMMATO: l’apertura porta `programmata_per` (cifre di Roma), e due orari diversi sono due caricamenti', async () => {
+    const { result } = await montaAttendendo()
+    await act(async () => { await result.current.avviaVideo(video(), { ...scelta, programmataPer: '2027-01-15T09:30' }) })
+    await act(async () => { await result.current.avviaVideo(video(), { ...scelta, programmataPer: '2027-01-16T09:30' }) })
+    await act(async () => { await result.current.avviaVideo(video(), scelta) })
+
+    const corpi = aperture().map((x) => x.corpo!)
+    expect(corpi[0].programmata_per).toBe('2027-01-15T09:30')
+    expect(corpi[1].programmata_per).toBe('2027-01-16T09:30')
+    expect(corpi[2]).not.toHaveProperty('programmata_per')
+    expect(corpi[0]).not.toHaveProperty('giorno_competenza')
+    const chiavi = corpi.map((c) => (c.file as Array<{ chiaveIdempotenza: string }>)[0].chiaveIdempotenza)
+    expect(new Set(chiavi).size).toBe(3)
+  })
+
   it('UN 422 RESTA ALLA SCHERMATA: messaggio e nomi, e ZERO byte — né accodamento né trasferimento', async () => {
     server.apertura = () => json({ error: 'Foto di gruppo non pubblicabile: alcuni bambini non hanno la liberatoria foto.', nomi: ['Ada B.'], ids: [ADA] }, 422)
     const { result } = await montaAttendendo()
@@ -1608,6 +1623,16 @@ describe('«Invia» un video NATIVO: apre l’intento `put-nativo` e lo consegna
     const { result } = await montaNativo()
     await act(async () => { await result.current.avviaVideoNativo(nativoVideo(), { tag: [ADA], broadcast: true, durataSecondi: 52 }) })
     expect(corpoApertura().destinatari).toEqual({ tagAlunni: [], broadcast: true, classi: ['3 ANNI'] })
+  })
+
+  it('un video nativo PROGRAMMATO: `programmata_per` nel corpo, e un’altra chiave per un altro orario', async () => {
+    const { result } = await montaNativo()
+    await act(async () => { await result.current.avviaVideoNativo(nativoVideo(), { ...scelta, programmataPer: '2027-01-15T09:30' }) })
+    const programmato = corpoApertura()
+    expect(programmato.programmata_per).toBe('2027-01-15T09:30')
+    expect(programmato).not.toHaveProperty('giorno_competenza')
+    const chiaveProgrammata = (programmato.file as Array<{ chiaveIdempotenza: string }>)[0].chiaveIdempotenza
+    expect(chiaveProgrammata).toMatch(/^gn1-/)
   })
 
   it('gli id verso il plugin sono in MINUSCOLO: lo schema li rifiuta altrimenti, e la sede del cookie può avere le maiuscole (S1 n. 3)', async () => {

@@ -1612,3 +1612,107 @@ describe('apriIntentoVideoGalleriaNativo', () => {
     expect(h.logClient).toHaveBeenCalledWith(expect.objectContaining({ campi: expect.objectContaining({ n_tag: 1, broadcast: false, byte: 73_000_000 }) }))
   })
 })
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LA PROGRAMMAZIONE (`programmataPer`, cifre di Roma): corpo dell'apertura e chiave d'idempotenza
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe('video programmato — l’apertura TUS', () => {
+  it('con `programmataPer` il corpo porta `programmata_per` e NON `giorno_competenza`', async () => {
+    const rete = vi.fn(async () => risposta(201, aperturaRiuscita()))
+
+    await apri(rete, { programmataPer: '2027-01-15T09:30' })
+
+    const corpo = corpoDellaChiamata(rete)
+    expect(corpo.programmata_per).toBe('2027-01-15T09:30')
+    expect(corpo).not.toHaveProperty('giorno_competenza')
+  })
+
+  it('il corpo che ne esce passa lo schema della route (la stessa forma che il server legge)', async () => {
+    const rete = vi.fn(async () => risposta(201, aperturaRiuscita()))
+
+    await apri(rete, { programmataPer: '2027-01-15T09:30' })
+
+    const letto = schemaAperturaIntentVideo.safeParse(corpoDellaChiamata(rete))
+    expect(letto.success, JSON.stringify(letto.error?.issues ?? [])).toBe(true)
+  })
+
+  it('senza `programmataPer` il corpo è quello di oggi: nessuna chiave `programmata_per`', async () => {
+    const rete = vi.fn(async () => risposta(201, aperturaRiuscita()))
+
+    await apri(rete)
+
+    expect(corpoDellaChiamata(rete)).not.toHaveProperty('programmata_per')
+  })
+
+  it('un orario vuoto non parte: vale come «Subito»', async () => {
+    const rete = vi.fn(async () => risposta(201, aperturaRiuscita()))
+
+    await apri(rete, { programmataPer: '' })
+
+    expect(corpoDellaChiamata(rete)).not.toHaveProperty('programmata_per')
+  })
+})
+
+describe('video programmato — l’apertura nativa', () => {
+  it('con `programmataPer` il corpo porta `programmata_per` e NON `giorno_competenza`', async () => {
+    const rete = vi.fn(async () => risposta(201, aperturaNativaRiuscita()))
+
+    await apriNativo(rete, { programmataPer: '2027-01-15T09:30' })
+
+    const corpo = corpoDellaChiamata(rete)
+    expect(corpo.programmata_per).toBe('2027-01-15T09:30')
+    expect(corpo).not.toHaveProperty('giorno_competenza')
+    expect(corpo.trasporto).toBe('put-nativo')
+    const letto = schemaAperturaIntentVideo.safeParse(corpo)
+    expect(letto.success, JSON.stringify(letto.error?.issues ?? [])).toBe(true)
+  })
+
+  it('senza `programmataPer` il corpo è quello di oggi', async () => {
+    const rete = vi.fn(async () => risposta(201, aperturaNativaRiuscita()))
+
+    await apriNativo(rete)
+
+    expect(corpoDellaChiamata(rete)).not.toHaveProperty('programmata_per')
+  })
+})
+
+describe('video programmato — la chiave d’idempotenza porta l’orario', () => {
+  it('TUS: lo stesso video con un orario diverso è un caricamento NUOVO (altra chiave); lo stesso orario, la stessa chiave', () => {
+    const subito = chiaveIdempotenzaVideo(fileVideo(), conBambini([BAMBINO_A]), SALE_A)
+    const alle9 = chiaveIdempotenzaVideo(fileVideo(), conBambini([BAMBINO_A]), SALE_A, '2027-01-15T09:30')
+    const alle10 = chiaveIdempotenzaVideo(fileVideo(), conBambini([BAMBINO_A]), SALE_A, '2027-01-15T10:30')
+
+    expect(alle9).not.toBe(subito)
+    expect(alle10).not.toBe(alle9)
+    expect(chiaveIdempotenzaVideo(fileVideo(), conBambini([BAMBINO_A]), SALE_A, '2027-01-15T09:30')).toBe(alle9)
+  })
+
+  it('TUS: senza orario la chiave è IDENTICA a quella di prima (nessun intento in volo cambia identità)', () => {
+    expect(chiaveIdempotenzaVideo(fileVideo(), conBambini([BAMBINO_A]), SALE_A, undefined)).toBe(
+      chiaveIdempotenzaVideo(fileVideo(), conBambini([BAMBINO_A]), SALE_A),
+    )
+    expect(chiaveIdempotenzaVideo(fileVideo(), conBambini([BAMBINO_A]), SALE_A, '')).toBe(
+      chiaveIdempotenzaVideo(fileVideo(), conBambini([BAMBINO_A]), SALE_A),
+    )
+  })
+
+  it('TUS: la chiave resta della stessa forma `gv2-…` e nei 128 caratteri, e non contiene l’orario in chiaro', () => {
+    const k = chiaveIdempotenzaVideo(fileVideo(), conBambini([BAMBINO_A]), SALE_A, '2027-01-15T09:30')
+    expect(k).toMatch(/^gv2-\d+-\d+-[0-9a-f]{12}-[0-9a-f]{12}$/)
+    expect(k.length).toBeLessThanOrEqual(128)
+    expect(k).not.toContain('2027')
+  })
+
+  it('nativo: lo stesso video con un orario diverso è un invio NUOVO; senza orario la chiave è quella di prima', () => {
+    const subito = chiaveIdempotenzaVideoNativo(VIDEO_A, conBambini([BAMBINO_A]), SALE_A)
+    const alle9 = chiaveIdempotenzaVideoNativo(VIDEO_A, conBambini([BAMBINO_A]), SALE_A, '2027-01-15T09:30')
+    const alle10 = chiaveIdempotenzaVideoNativo(VIDEO_A, conBambini([BAMBINO_A]), SALE_A, '2027-01-15T10:30')
+
+    expect(alle9).not.toBe(subito)
+    expect(alle10).not.toBe(alle9)
+    expect(chiaveIdempotenzaVideoNativo(VIDEO_A, conBambini([BAMBINO_A]), SALE_A, undefined)).toBe(subito)
+    expect(alle9).toMatch(/^gn1-73000000-[0-9a-f]{12}-[0-9a-f]{12}$/)
+  })
+})

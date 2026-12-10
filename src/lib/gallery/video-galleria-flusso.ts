@@ -583,7 +583,10 @@ export function destinatariDaInviare(d: DestinatariVideo): DestinatariVideo {
  * suffisso `-<uuid>` che `avviaVideo` aggiunge quando l'intento ritrovato è già concluso: il caso
  * peggiore — due gigabyte, una data a 13 cifre — fa 54 caratteri, più 37 del suffisso.
  *
- * `sale` è l'ultimo parametro per i collaudi, che ne danno uno proprio; chi chiama dalla schermata non
+ * `programmataPer` (cifre di Roma) è l'orario di uscita di un video programmato: entra nell'impronta, quindi lo stesso
+ * video con un orario diverso è un caricamento nuovo, e senza orario la chiave è quella di sempre.
+ *
+ * `sale` è per i collaudi, che ne danno uno proprio; chi chiama dalla schermata non
  * lo passa e prende quello del dispositivo. Un sale che non ha la forma di quelli veri (esadecimale,
  * almeno 128 bit) si rifiuta: uno vuoto o corto farebbe tornare l'impronta enumerabile in silenzio.
  */
@@ -591,6 +594,7 @@ export function chiaveIdempotenzaVideo(
   file: { name: string; size: number; lastModified?: number },
   destinatari: DestinatariVideo,
   sale: string = saleDelDispositivo(),
+  programmataPer?: string,
 ): string {
   if (!FORMA_SALE.test(sale)) throw new Error('SaleNonValido')
   // Una data intera in millisecondi: `File.lastModified` lo è, ma una cifra decimale o un esponente
@@ -600,7 +604,12 @@ export function chiaveIdempotenzaVideo(
   const inviati = destinatariDaInviare(destinatari)
   const tag = [...new Set(inviati.tagAlunni.map((id) => id.toLowerCase()))].sort()
   const classi = [...new Set(inviati.classi)].sort()
-  const bambini = improntaSalata(sale, 'bambini', JSON.stringify([file.size, quando, file.name, tag, inviati.broadcast, classi]))
+  // L'orario di uscita fa parte dell'identità del caricamento (`video_galleria_intent_apri_programmata` risponde
+  // `IDEMPOTENCY_CONFLICT` a una ripetizione con un orario diverso): lo stesso video con un altro orario è un caricamento
+  // NUOVO. Entra nell'impronta SOLO se c'è, così la chiave di un invio «Subito» resta identica a quella di prima.
+  const base: unknown[] = [file.size, quando, file.name, tag, inviati.broadcast, classi]
+  if (programmataPer) base.push(programmataPer)
+  const bambini = improntaSalata(sale, 'bambini', JSON.stringify(base))
   return `gv2-${file.size}-${quando}-${improntaSalata(sale, 'nome', file.name)}-${bambini}`
 }
 
@@ -654,6 +663,7 @@ export function chiaveIdempotenzaVideoNativo(
   video: { byte: number; sha256: string },
   destinatari: DestinatariVideo,
   sale: string = saleDelDispositivo(),
+  programmataPer?: string,
 ): string {
   if (!FORMA_SALE.test(sale)) throw new Error('SaleNonValido')
   if (!FORMA_SHA256.test(video.sha256)) throw new Error('Sha256NonValido')
@@ -663,7 +673,10 @@ export function chiaveIdempotenzaVideoNativo(
   const tag = [...new Set(inviati.tagAlunni.map((id) => id.toLowerCase()))].sort()
   const classi = [...new Set(inviati.classi)].sort()
   const contenuto = improntaSalata(sale, 'contenuto', sha256)
-  const invio = improntaSalata(sale, 'invio-nativo', JSON.stringify([video.byte, sha256, tag, inviati.broadcast, classi]))
+  // Come per la `gv2-`: l'orario di uscita entra nell'impronta dell'invio solo se c'è (un altro orario = un invio nuovo).
+  const base: unknown[] = [video.byte, sha256, tag, inviati.broadcast, classi]
+  if (programmataPer) base.push(programmataPer)
+  const invio = improntaSalata(sale, 'invio-nativo', JSON.stringify(base))
   return `gn1-${video.byte}-${contenuto}-${invio}`
 }
 
@@ -841,6 +854,8 @@ export async function apriIntentoVideoGalleria(
     file: { name: string; size: number; type: string }
     scuolaId: string
     giornoCompetenza?: string
+    /** Quando far uscire il video, come cifre di Roma (`YYYY-MM-DDTHH:MM`). Mai insieme a `giornoCompetenza`. */
+    programmataPer?: string
     durataSecondi: number | null
     chiaveIdempotenza: string
     destinatari: DestinatariVideo
@@ -865,6 +880,7 @@ export async function apriIntentoVideoGalleria(
     json({
       canale: 'gallery',
       ...(dati.giornoCompetenza ? { giorno_competenza: dati.giornoCompetenza } : {}),
+      ...(dati.programmataPer ? { programmata_per: dati.programmataPer } : {}),
       // `publish` e non `attach_private`: in Galleria un video si carica per
       // pubblicarlo, e l'azione dichiarata è ciò che l'intento promette.
       azione: 'publish',
@@ -982,6 +998,8 @@ export async function apriIntentoVideoGalleriaNativo(
     file: { nome: string; byte: number; mime: string; sha256: string }
     scuolaId: string
     giornoCompetenza?: string
+    /** Quando far uscire il video, come cifre di Roma (`YYYY-MM-DDTHH:MM`). Mai insieme a `giornoCompetenza`. */
+    programmataPer?: string
     durataSecondi: number | null
     chiaveIdempotenza: string
     destinatari: DestinatariVideo
@@ -1000,6 +1018,7 @@ export async function apriIntentoVideoGalleriaNativo(
     json({
       canale: 'gallery',
       ...(dati.giornoCompetenza ? { giorno_competenza: dati.giornoCompetenza } : {}),
+      ...(dati.programmataPer ? { programmata_per: dati.programmataPer } : {}),
       azione: 'publish',
       scuolaId: dati.scuolaId,
       ambitoGlobale: false,

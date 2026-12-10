@@ -1,4 +1,4 @@
-import { zDataYMD } from '@/lib/validation/common'
+import { zDataOraLocale, zDataYMD } from '@/lib/validation/common'
 import { z } from 'zod'
 
 import { MAX_VIDEO_DURATION_SECONDS, MAX_VIDEO_INPUT_BYTES } from './limiti'
@@ -859,6 +859,15 @@ export type FileVideoDichiarato = z.infer<typeof schemaFileVideoDichiarato>
 export const schemaAperturaIntentVideo = z
   .object({
     giorno_competenza: zDataYMD.optional(),
+    /**
+     * LA PROGRAMMAZIONE: quando il video deve uscire, come cifre di Roma (`YYYY-MM-DDTHH:MM`, la stessa forma di
+     * `POST /api/gallery`). Resta sull'intento (`video_galleria_intent_apri_programmata`) e, quando il video è
+     * pronto, la riga nasce nascosta: le famiglie lo vedono e vengono avvisate solo all'orario. Le regole sul
+     * valore (60 giorni al massimo, un orario già passato NON è un rifiuto) le applica la route, che sa leggere
+     * l'orologio; qui si dice solo CON COSA può stare: un video di Galleria da pubblicare, con i suoi destinatari,
+     * e mai con un giorno storico (`giorno_competenza`): sono due modi di dire «quando», e non si sommano.
+     */
+    programmata_per: zDataOraLocale.optional(),
     canale: z.enum(CANALI_VIDEO),
     azione: z.enum(AZIONI_INTENT_VIDEO),
     scuolaId: z.string().uuid().nullable(),
@@ -924,6 +933,23 @@ export const schemaAperturaIntentVideo = z
           code: 'custom',
           path: ['azione'],
           message: 'un video con destinatari si pubblica: l’azione è `publish`',
+        })
+      }
+    }
+
+    if (richiesta.programmata_per !== undefined) {
+      if (richiesta.canale !== 'gallery' || richiesta.azione !== 'publish' || richiesta.destinatari === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['programmata_per'],
+          message: 'l’orario di uscita esiste solo per un video di Galleria da pubblicare, con i suoi destinatari',
+        })
+      }
+      if (richiesta.giorno_competenza !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['programmata_per'],
+          message: 'un video programmato non può avere anche un giorno di competenza',
         })
       }
     }
