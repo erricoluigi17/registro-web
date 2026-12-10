@@ -13,8 +13,10 @@ import { test, expect, devices, type Page } from '@playwright/test';
  * Nessuna scrittura vera: la sede `cesa` non esiste nel database della CI (nessuna scheda), e dove serve controllare
  * cosa posta il modulo la richiesta si intercetta. Dati sintetici.
  */
-const { defaultBrowserType: _motore, ...TELEFONO } = devices['Pixel 7'];
-test.use(TELEFONO);
+// Il telefono senza `defaultBrowserType`: il motore lo sceglie il progetto, non il file (cambiarlo qui forzerebbe un
+// processo nuovo). Pixel 7 è comunque Chromium, come il progetto che raccoglie questo spec.
+const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices['Pixel 7'];
+test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch });
 
 const NOME = 'Nome Prova';
 const CELLULARE = '333 000 0001';

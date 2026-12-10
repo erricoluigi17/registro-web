@@ -127,13 +127,13 @@ html[data-sede=giugliano] [data-sede-scheda=giugliano],html[data-sede=aversa] [d
 .passi{counter-reset:p;list-style:none;margin:0;padding:0}
 .passi li{counter-increment:p;position:relative;padding:4px 0 16px 52px;min-height:40px}
 .passi li::before{content:counter(p);position:absolute;left:0;top:0;width:38px;height:38px;border-radius:50%;background:var(--v);color:var(--g);font:700 22px/38px KvBarlow,sans-serif;text-align:center}
+`
+
+const FISSI = `
 .piede{background:var(--vs);color:#d7ebe7;font-size:13px;padding:24px 0 110px}
 .piede a,.piede button{color:#fff}
 .piede button{background:none;border:0;font:inherit;text-decoration:underline;padding:0;cursor:pointer}
 html:not(.js) #rivedi-cookie{display:none}
-`
-
-const FISSI = `
 .fisso{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:5;display:none;max-width:520px;margin:0 auto}
 .js .fisso.visibile{display:block}
 .biscotti{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;box-shadow:0 -2px 12px rgba(0,0,0,.15);padding:8px 12px max(8px,env(safe-area-inset-bottom));font-size:13px;line-height:1.3;display:none;align-items:center;gap:8px}

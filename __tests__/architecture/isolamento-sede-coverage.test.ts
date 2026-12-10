@@ -2713,7 +2713,10 @@ describe('coverage-lock isolamento fra sedi', () => {
             // funzione SQL ricontrolla la chiave. Misurato rieseguendo il lock: 423 → 424.
             // 424 → 426 il 2026-11-15 (compito 8): `crm/ai/prenotazioni` e `crm/ai/prenotazioni/non-venute`, CONTROLLATE: la sede viene dalla
             // chiave AI e la chiave si ricontrolla prima di leggere. Misurato rieseguendo il lock sopra `main` (421 + 5 route delle porte): 424 → 426.
-            routeConServiceRole: 426,
+            // 426 → 427 il 2026-12-10 (pagina delle visite): entra `public/visita` (POST), CONTROLLATA: la sede non arriva mai come
+            // uuid dal client, si cerca per NOME fra le sedi reali e attive (`sedeDaSlug` su `sediReali`), e si scrive solo con
+            // `crm_sito_richiesta` su quella sede. Misurato rieseguendo il lock: 426 → 427.
+            routeConServiceRole: 427,
             // 441 → 440 il 2026-08-11: è USCITO `admin/adults:POST`, cancellato perché
             // irraggiungibile (nessuna pagina montava la sua scheda) e rotto (scriveva le
             // colonne generate di `utenti`: `428C9` a ogni tentativo, dopo aver già invitato
@@ -3087,7 +3090,8 @@ describe('coverage-lock isolamento fra sedi', () => {
             // 644 → 645 il 2026-11-15 (compito 7): `conferma:POST`, CONTROLLATO; `handlerEsentati` non cambia (108).
             // 645 → 647 il 2026-11-15 (compito 8): `prenotazioni:GET` e `non-venute:GET`, CONTROLLATI; `handlerEsentati` non cambia (108).
             // Misurato rieseguendo il lock sopra `main` (642 + 5 handler delle porte): 647.
-            handlerControllati: 647,
+            // 647 → 648 il 2026-12-10: `public/visita:POST`, controllato (vedi la nota su `routeConServiceRole`). `handlerEsentati` resta 108.
+            handlerControllati: 648,
             // 111 → 109 il 2026-07-31: `tasks:GET` e `tasks:POST` non sono più
             // esentati. Questo numero CALA solo quando un debito viene pagato;
             // se sale, qualcuno ha appena tolto un pezzo di questo lock.

@@ -1,3 +1,17 @@
+## 🤖 Changelog — Pagina delle visite `/visita` per le iscrizioni 2027-28 — 2026-12-10 (ramo `landing-visita`)
+
+**Stato.** 🟡 Codice nel ramo `landing-visita`, nessuna PR e nessun merge. La migrazione `20261210092500_crm_richiesta_sito.sql` è preparata, **non applicata**: la applica l'integrazione al merge, che fa il titolare. Prima della migrazione la pagina funziona lo stesso: la richiesta arriva per posta a info@ con «da inserire a mano».
+
+**Perché.** La pagina delle iscrizioni su WordPress portava il modulo dopo 8 schermate e il contatto arrivava solo per posta. Piano approvato dal titolare il 09/12/2026: un'unica pagina leggera per tutte le sedi che prima convince e poi raccoglie il numero, con la scheda nel CRM («sito») che fa partire il primo WhatsApp degli agenti di vendita.
+
+- **Pagina.** `GET /visita` e `GET /visita/grazie`: HTML puro reso da Route Handler statici (`force-static`, `withRoute`), fuori dal layout radice. Rendering puro in `src/lib/landing/pagina.ts`, testi in `src/lib/landing/contenuti.ts` (bozze da approvare), CSS e script (≈5 KB) scritti a mano. Dodici blocchi e pulsante fisso; sede ed età arrivano dal link (`?sede=`, `?per=`) senza cambiare pagina; il modulo funziona anche senza JavaScript. `noindex`, anteprima per WhatsApp. Il middleware la lascia passare senza client Supabase.
+- **Foto.** `scripts/landing-foto.mjs` (sharp) → `public/visita/foto/` in WebP 480/828/1200 dalle 27 ritoccate (S06 esclusa finché non c'è il sì), più due fotogrammi dei reel.
+- **Modulo.** `POST /api/public/visita`: tetto per IP prima del corpo, esca, zod, sede per nome fra le reali; scrive con `crm_sito_richiesta` (scheda nuova `creato_via = 'sito'` o evento `richiesta_sito` sulla scheda già nota, stesso lucchetto di `crm_ai_scheda`), avvisa info@, risponde sempre 303 verso una pagina. Conversions API di Meta solo col consenso e con `META_CAPI_TOKEN` (facoltativa, `docs/env.md`).
+- **CRM.** `VIA_SCHEDA` (`segreteria`, `ai`, `sito`) e `richiesta_sito` fra i tipi di evento; la scheda dice «Creata dalla pagina delle visite» e la storia mostra la richiesta con l'età.
+- **Contratto col motore.** `GET /api/crm/ai/contatti/nuovi` esce con `creato_via IN ('segreteria','sito')` e aggiunge `via`, e per il sito `nome` (solo di battesimo) ed `eta` (`docs/crm-ai-porte.md` §11).
+- **Lock aggiornati con la ragione.** `gate-coverage` (24 → 25), `corpo-letto-dopo-il-gate` (R4: tetto prima del corpo), `prefissi-pubblici` (una `route.ts` HTML vale come pagina), `logging-coverage` (route di pagina fuori da `api/`), vocabolari del CRM. Evento di log nuovo `visita`, persistito.
+- **Test.** `__tests__/lib/landing/*`, `__tests__/app/visita-pagine.test.ts`, `__tests__/api/public-visita.test.ts`, `__tests__/lib/middleware-visita.test.ts`, casi nuovi in `crm-ai-contatti.test.ts`; Playwright `e2e/public-visita.spec.ts` (telefono, con e senza JavaScript).
+
 ## 🤖 Changelog — Team 8 del registro: freno sul terminale, giro della mattina, agenti — 2026-12-01 (ramo `team-registro`)
 
 **Perché.** Il registro ha ora una squadra che lo segue dalla segnalazione alla verifica in produzione, con il titolare presente solo alle fermate.

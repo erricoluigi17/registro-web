@@ -115,6 +115,12 @@ const PROVIDER_ESTERNI = new Map<string, Provider>([
         chiamanti: ['src/lib/translate/claude.ts'],
         nome: 'anthropic',
     }],
+    ['meta (Conversions API della pagina delle visite)', {
+        // Il «contatto» di `POST /api/public/visita`, solo col consenso ai cookie e solo se `META_CAPI_TOKEN` c'è.
+        host: ['graph.facebook.com'],
+        chiamanti: ['src/lib/landing/meta.ts'],
+        nome: 'meta',
+    }],
     ['sidi (Ministero dell\'Istruzione)', {
         host: ['sidi.pubblica.istruzione.it', 'demo-sidi.pubblica.istruzione.it'],
         chiamanti: [],
@@ -183,6 +189,10 @@ const HOST_NON_CHIAMATI = new Map<string, string>([
         + '2026-10-02 né il runner Sandbox né la CI prendono niente da GitHub — la release datata è '
         + 'stata cancellata da BtbN il 29/09/2026 (404) e i binari vivono nel nostro bucket privato '
         + '`video_build`. Da `src/` non parte nessuna richiesta verso questo host.'],
+    ['connect.facebook.net',
+        'lo script del Pixel di Meta (`fbevents.js`) che la pagina delle visite (`src/lib/landing/script.ts`) aggiunge '
+        + 'SOLO dopo «Accetto» nel banner dei cookie: lo scarica il telefono del genitore, il nostro server non ci parla. '
+        + 'Il conteggio dal server passa da `graph.facebook.com`, fra i provider qui sopra.'],
     ['wa.me',
         'il collegamento «Scrivi su WhatsApp» della scheda di una famiglia del CRM '
         + '(`src/components/features/crm/schede/contatti-link.ts`): è un `<a href>` che la segreteria '

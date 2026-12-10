@@ -472,6 +472,7 @@ export function posterioriCheContengono(
 // restano 72, `demo_ripristina` con le stesse cinque tabelle).
 export const MIGRAZIONI_ATTESE_AL_MERGE: Readonly<Record<string, string>> = {
   '20261115183417_crm_porte_vendita.sql': 'L’integrazione applica al merge le colonne della vendita e tre funzioni CRM AI; fotografie nella PR-B.',
+  '20261210092500_crm_richiesta_sito.sql': 'Pagina /visita: ricrea due CHECK (creato_via, tipo degli eventi) con DROP/ADD CONSTRAINT e aggiunge crm_sito_richiesta; nessuna FK verso utenti. L’integrazione la applica al merge; fotografie da rigenerare nella PR-B.',
 }
 
 /**
