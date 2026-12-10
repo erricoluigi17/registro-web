@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { AlertTriangle } from 'lucide-react'
 import { Btn } from '@/components/ui/Btn'
@@ -96,7 +96,9 @@ export function ProgrammateSection({ query, ricarica, onCambiate }: ProgrammateS
   // Il perimetro (la classe) in cui siamo: sale a ogni cambio di `query`. Un'azione ricorda quello in cui è partita, e se alla
   // fine è cambiato NON tocca più lo stato della sezione (che adesso parla di un'altra classe).
   const perimetroRef = useRef(0)
-  useEffect(() => {
+  // `useLayoutEffect` e NON `useEffect`: sale in modo sincrono col commit della `query` nuova, prima di qualunque risposta di rete.
+  // Con un effetto passivo resterebbe una finestra in cui la risposta di un'azione della classe vecchia passa ancora il controllo.
+  useLayoutEffect(() => {
     perimetroRef.current += 1
   }, [query])
   const fuocoDaRidareRef = useRef(false)
