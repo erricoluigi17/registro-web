@@ -116,10 +116,18 @@ const PROVIDER_ESTERNI = new Map<string, Provider>([
         nome: 'anthropic',
     }],
     ['meta (Conversions API della pagina delle visite)', {
-        // Il «contatto» di `POST /api/public/visita`, solo col consenso ai cookie e solo se `META_CAPI_TOKEN` c'è.
+        // Il «contatto» di `POST /api/public/visita` (solo con «Accetto» nel modulo) e la visita fissata dal CRM
+        // (`Schedule`, piano dei tracciamenti del 10/12/2026), solo se `META_CAPI_TOKEN` c'è.
         host: ['graph.facebook.com'],
         chiamanti: ['src/lib/landing/meta.ts'],
         nome: 'meta',
+    }],
+    ['google (Measurement Protocol di Analytics, visita fissata)', {
+        // `visita_fissata` per le famiglie che hanno risposto «Accetto», solo se `GA4_MP_SECRET` c'è. Il segreto
+        // viaggia nella query: `externalFetch` ne scrive nei log solo il percorso.
+        host: ['google-analytics.com'],
+        chiamanti: ['src/lib/landing/google.ts'],
+        nome: 'google',
     }],
     ['sidi (Ministero dell\'Istruzione)', {
         host: ['sidi.pubblica.istruzione.it', 'demo-sidi.pubblica.istruzione.it'],
