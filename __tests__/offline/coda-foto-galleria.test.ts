@@ -357,3 +357,111 @@ describe('coda foto persistente', () => {
     expect(h.righe.get(id(2))?.next_attempt_at).toBe(Date.now() + 60_000)
   })
 })
+
+describe('coda foto con orario di pubblicazione', () => {
+  const PROGRAMMATA = '2026-09-26T08:30'
+  const risposta = (corpo: unknown, status = 201) => ({ ok: true, status, json: async () => corpo })
+  const corpoPost = (post: ReturnType<typeof vi.fn>, n = 0) => JSON.parse(post.mock.calls[n][1].body)
+
+  it('accodaFotoGalleria conserva programmata_per nella riga locale', async () => {
+    vi.useRealTimers()
+    await accodaFotoGalleria({
+      id: id(1), uploaded_by: ownerId, scuola_id: schoolId, caption: null,
+      tag_students: [], is_broadcast: false, target_classes: null,
+      file_blob: new File(['foto'], 'foto.png', { type: 'image/png' }), file_name: 'foto.png',
+      creato_il: '2026-09-25T00:00:00.000Z', programmata_per: PROGRAMMATA,
+    })
+    expect(h.righe.get(id(1))?.programmata_per).toBe(PROGRAMMATA)
+  })
+
+  it('(a) una riga programmata manda programmata_per e NON giorno_competenza', async () => {
+    h.righe.set(id(1), row(1, { programmata_per: PROGRAMMATA, giorno_competenza: '2026-09-20' }))
+    const post = vi.fn().mockResolvedValue(risposta({ programmata_per: '2026-09-26T06:30:00.000Z' }))
+    vi.stubGlobal('fetch', post)
+    await drainGalleryPhotoQueue({ ownerId, schoolId })
+    const corpo = corpoPost(post)
+    expect(corpo.programmata_per).toBe(PROGRAMMATA)
+    expect(corpo.upload_id).toBe(id(1))
+    expect('giorno_competenza' in corpo).toBe(false)
+  })
+
+  it('(b) una riga senza programmata_per resta identica a oggi', async () => {
+    h.righe.set(id(1), row(1, { giorno_competenza: '2026-09-20' }))
+    const post = vi.fn().mockResolvedValue({ ok: true, status: 201 })
+    vi.stubGlobal('fetch', post)
+    const esito = await drainGalleryPhotoQueue({ ownerId, schoolId })
+    const corpo = corpoPost(post)
+    expect('programmata_per' in corpo).toBe(false)
+    expect(corpo.giorno_competenza).toBe('2026-09-20')
+    expect(esito.nonProgrammate).toBe(0)
+    expect(h.righe.size).toBe(0)
+  })
+
+  it('(c) risposta ok con programmata_per valorizzata: riga tolta, nonProgrammate = 0', async () => {
+    h.righe.set(id(1), row(1, { programmata_per: PROGRAMMATA }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(risposta({ programmata_per: '2026-09-26T06:30:00.000Z', pubblicata_il: null })))
+    const esito = await drainGalleryPhotoQueue({ ownerId, schoolId })
+    expect(esito.nonProgrammate).toBe(0)
+    expect(h.righe.size).toBe(0)
+    expect(h.log).not.toHaveBeenCalledWith(expect.objectContaining({ campi: expect.objectContaining({ esito: 'programmazione-ignorata-dal-server' }) }))
+  })
+
+  it('(d) server vecchio: né programmata_per né pubblicata_il → riga tolta, nonProgrammate = 1 e log error', async () => {
+    h.righe.set(id(1), row(1, { programmata_per: PROGRAMMATA }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(risposta({ id: 'x', programmata_per: null })))
+    const esito = await drainGalleryPhotoQueue({ ownerId, schoolId })
+    expect(esito.nonProgrammate).toBe(1)
+    expect(h.righe.size).toBe(0)
+    expect(h.log).toHaveBeenCalledWith(expect.objectContaining({
+      livello: 'error', evento: 'offline',
+      campi: expect.objectContaining({ esito: 'programmazione-ignorata-dal-server', entita_id: id(1) }),
+    }))
+  })
+
+  it('(d bis) risposta ok con corpo illeggibile per una riga programmata: conta come non programmata', async () => {
+    h.righe.set(id(1), row(1, { programmata_per: PROGRAMMATA }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => { throw new SyntaxError('json') } }))
+    const esito = await drainGalleryPhotoQueue({ ownerId, schoolId })
+    expect(esito.nonProgrammate).toBe(1)
+    expect(h.righe.size).toBe(0)
+    expect(h.log).toHaveBeenCalledWith(expect.objectContaining({
+      livello: 'error', campi: expect.objectContaining({ esito: 'programmazione-ignorata-dal-server' }),
+    }))
+  })
+
+  it('(e) replay dopo l\'uscita: pubblicata_il valorizzata, programmata_per nulla → nonProgrammate = 0', async () => {
+    h.righe.set(id(1), row(1, { programmata_per: PROGRAMMATA }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(risposta({ programmata_per: null, pubblicata_il: '2026-09-26T06:30:05.000Z', replayed: true }, 200)))
+    const esito = await drainGalleryPhotoQueue({ ownerId, schoolId })
+    expect(esito.nonProgrammate).toBe(0)
+    expect(h.righe.size).toBe(0)
+    expect(h.log).not.toHaveBeenCalledWith(expect.objectContaining({ livello: 'error' }))
+  })
+
+  it('(f) un 503 su una riga programmata sospende con Retry-After e conserva la riga', async () => {
+    h.righe.set(id(1), row(1, { programmata_per: PROGRAMMATA }))
+    h.righe.set(id(2), row(2, { programmata_per: PROGRAMMATA }))
+    const post = vi.fn().mockResolvedValue({ ok: false, status: 503, headers: { get: () => '60' } })
+    vi.stubGlobal('fetch', post)
+    const esito = await drainGalleryPhotoQueue({ ownerId, schoolId })
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(esito.nonProgrammate).toBe(0)
+    expect(h.righe.get(id(1))?.next_attempt_at).toBe(Date.now() + 60_000)
+    expect(h.righe.get(id(2))?.next_attempt_at).toBe(Date.now() + 60_000)
+    expect(h.righe.get(id(1))).toMatchObject({ programmata_per: PROGRAMMATA })
+  })
+
+  it('il conteggio somma le sole righe non programmate di un lotto misto', async () => {
+    h.righe.set(id(1), row(1, { programmata_per: PROGRAMMATA }))
+    h.righe.set(id(2), row(2, { programmata_per: PROGRAMMATA, creato_il: '2026-09-25T00:00:01.000Z' }))
+    h.righe.set(id(3), row(3, { creato_il: '2026-09-25T00:00:02.000Z' }))
+    const post = vi.fn()
+      .mockResolvedValueOnce(risposta({ programmata_per: '2026-09-26T06:30:00.000Z' }))
+      .mockResolvedValueOnce(risposta({ programmata_per: null, pubblicata_il: null }))
+      .mockResolvedValueOnce({ ok: true, status: 201 })
+    vi.stubGlobal('fetch', post)
+    const esito = await drainGalleryPhotoQueue({ ownerId, schoolId })
+    expect(esito.nonProgrammate).toBe(1)
+    expect(h.righe.size).toBe(0)
+  })
+})
