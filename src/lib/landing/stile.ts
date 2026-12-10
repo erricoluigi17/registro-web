@@ -21,7 +21,7 @@ h2{font-size:clamp(26px,7vw,36px);line-height:1.05;margin:0 0 .6em;color:var(--v
 h3{font-size:24px;line-height:1.1;margin:0 0 .3em;color:var(--v)}
 .dentro{max-width:680px;margin:0 auto;padding:0 16px}
 section{padding:36px 0}
-.testata{background:var(--v);color:var(--g);padding:10px 0}
+.testata{background:var(--v);color:var(--c);padding:10px 0}
 .testata .dentro{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .logo{display:block;width:112px;height:38px;background:url(/visita/logo.webp) no-repeat 0 50%/contain}
 .testata p{margin:0;font-size:13px;line-height:1.2;text-align:right;max-width:12em}

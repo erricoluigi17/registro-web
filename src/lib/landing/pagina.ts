@@ -45,7 +45,7 @@ function testa(c: ContenutiVisita, titolo: string, css: string, precarica: strin
   return `<!doctype html><html lang="it"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">` +
     `<title>${e(titolo)}</title><meta name="description" content="${e(descrizione)}"><meta name="robots" content="noindex">` +
-    `<meta name="theme-color" content="#006A5F"><link rel="icon" href="/icon-192.png">` +
+    `<meta name="theme-color" content="#006A5F"><link rel="icon" href="/visita/icona-32.png">` +
     `<meta property="og:type" content="website"><meta property="og:locale" content="it_IT">` +
     `<meta property="og:title" content="${e(`Kidville · ${c.payoff}`)}"><meta property="og:description" content="${e(descrizione)}">` +
     `<meta property="og:image" content="${e(`${c.origine}/visita/foto/anteprima.jpg`)}">` +

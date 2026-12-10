@@ -100,6 +100,9 @@ await sharp(await ritaglia(festa, 1200 / 630, 0.35)).resize(1200, 630).jpeg({ qu
   .toFile(join(USCITA, 'anteprima.jpg'))
 await sharp(join(process.cwd(), 'public', 'logo_light.png')).resize({ width: 224 }).webp({ quality: 90 })
   .toFile(join(process.cwd(), 'public', 'visita', 'logo.webp'))
+// L'icona della scheda del browser: 32 px bastano, quella dell'app pesa 14 KB.
+await sharp(join(process.cwd(), 'public', 'icon-192.png')).resize(32, 32).png({ compressionLevel: 9, palette: true })
+  .toFile(join(process.cwd(), 'public', 'visita', 'icona-32.png'))
 
 copyFileSync(join(process.cwd(), 'src', 'app', 'fonts', 'BarlowCondensed-Bold.woff2'),
   join(process.cwd(), 'public', 'visita', 'barlow-700.woff2'))

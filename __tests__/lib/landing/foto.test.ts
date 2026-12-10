@@ -36,7 +36,7 @@ describe('foto della pagina /visita', () => {
   })
 
   it('anteprima per WhatsApp, logo e font ci sono', () => {
-    for (const f of ['visita/foto/anteprima.jpg', 'visita/logo.webp', 'visita/barlow-700.woff2']) {
+    for (const f of ['visita/foto/anteprima.jpg', 'visita/logo.webp', 'visita/barlow-700.woff2', 'visita/icona-32.png']) {
       expect(existsSync(join(PUBBLICA, f)), f).toBe(true)
     }
   })
