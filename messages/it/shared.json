@@ -618,6 +618,7 @@
   "erroreVideoNonAutorizzato": "Questo caricamento non è tuo, oppure è di un altro plesso: non è stato modificato niente.",
   "erroreVideoAppDaAggiornare": "Per caricare i video serve la versione aggiornata: aggiorna l’app, oppure ricarica la pagina se sei da browser. Un video scelto prima dell’aggiornamento va caricato di nuovo.",
   "erroreVideoOperazioneNonRiuscita": "L’operazione sul video non è riuscita: riprova fra poco. Se continua, segnalalo alla segreteria.",
+  "erroreVideoProgrammazioneNonConfermata": "Il video non è stato caricato perché la programmazione non è stata confermata. Riprova fra qualche minuto.",
   "erroreVideoGuastoNostro": "Non siamo riusciti a preparare questo video per un problema nostro, non del filmato. Caricalo di nuovo più tardi: se non va ancora, avvisa la segreteria.",
   "erroreVideoOriginaleNonCoincide": "Il video che ci è arrivato non corrisponde a quello che hai scelto, quindi non è stato usato. Caricalo di nuovo.",
   "erroreVideoDestinatariMancanti": "Prima di inviare il video scegli almeno un bambino a cui mostrarlo.",

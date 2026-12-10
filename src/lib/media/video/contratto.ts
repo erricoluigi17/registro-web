@@ -422,6 +422,11 @@ export const CODICI_MOSTRATI_VIDEO = [
   'VIDEO_APP_DA_AGGIORNARE',
   /** Il ripiego: qualcosa non ha funzionato e non c'è altro di utile da dire. */
   'VIDEO_OPERAZIONE_NON_RIUSCITA',
+  /**
+   * Il video era da PROGRAMMARE e l'apertura non ha confermato l'orario (un server di una versione precedente lo scarta in
+   * silenzio): il file non si carica, perché uscirebbe subito. Lo emette il client; il server non lo manda mai.
+   */
+  'VIDEO_PROGRAMMAZIONE_NON_CONFERMATA',
   // ── PR 2 «server e web»: cinque frasi nuove, ciascuna perché cambia ciò che la persona fa.
   /**
    * Il file arrivato da noi non è quello che si era scelto (peso o impronta diversi, oppure
@@ -478,6 +483,7 @@ export const CHIAVI_MESSAGGIO_VIDEO: Record<CodiceMostratoVideo, string> = {
   VIDEO_NON_AUTORIZZATO: 'erroreVideoNonAutorizzato',
   VIDEO_APP_DA_AGGIORNARE: 'erroreVideoAppDaAggiornare',
   VIDEO_OPERAZIONE_NON_RIUSCITA: 'erroreVideoOperazioneNonRiuscita',
+  VIDEO_PROGRAMMAZIONE_NON_CONFERMATA: 'erroreVideoProgrammazioneNonConfermata',
   VIDEO_ORIGINALE_NON_COINCIDE: 'erroreVideoOriginaleNonCoincide',
   VIDEO_DESTINATARI_MANCANTI: 'erroreVideoDestinatariMancanti',
   VIDEO_NESSUN_DESTINATARIO: 'erroreVideoNessunDestinatario',
@@ -1072,6 +1078,12 @@ const campiEsitoApertura = {
   canale: z.enum(CANALI_VIDEO),
   /** Oltre questo istante le coordinate non valgono più e l'intento va riaperto. */
   scadenzaCaricamentoIl: z.string().datetime(),
+  /**
+   * L'istante di uscita (ISO) di un video aperto come PROGRAMMATO: la conferma che il server l'ha scritto davvero. Assente con
+   * «Subito». Un server di una versione precedente scarta `programmata_per` in silenzio e apre un intento normale: il client che
+   * l'aveva chiesto, non trovandolo, rifiuta il caricamento invece di dire «Programmati» di un video che uscirebbe subito.
+   */
+  programmataPer: z.string().datetime().optional(),
 }
 
 /** Un job aperto in TUS: coordinate a blocchi più la firma da presentare come `x-signature`. */

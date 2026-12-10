@@ -132,11 +132,12 @@ const json = (corpo: unknown, stato = 200) =>
 
 let chiamate: Array<{ url: string; init?: RequestInit }> = []
 
-function aperturaNativa() {
+function aperturaNativa(programmataPer?: string) {
   return json(
     {
       intentId: uuid(201), revisione: 1, canale: 'gallery', intent: { status: 'confirmed' },
       scadenzaCaricamentoIl: '2026-12-17T12:00:00.000Z',
+      ...(programmataPer ? { programmataPer } : {}),
       job: [{
         jobId: uuid(101), chiaveIdempotenza: 'gn1-prova-1', firma: '', status: 'awaiting_upload', needs_upload: true,
         expires_at: '2026-12-17T12:00:00.000Z',
@@ -183,7 +184,11 @@ beforeEach(() => {
       if (u.includes('/api/educator-sections')) return json({ sectionNames: [SEZIONE] })
       if (u.includes('/api/diary/students')) return json([ADA])
       if (u.includes('/api/me')) return json({ ruolo: 'segreteria', scuola_id: SEDE_A })
-      if (u.endsWith('/api/video-uploads') && init?.method === 'POST') return aperturaNativa()
+      if (u.endsWith('/api/video-uploads') && init?.method === 'POST') {
+        // Un server aggiornato conferma l'orario scritto (`programmataPer`); senza, il client rifiuta il caricamento.
+        const chiesto = init.body ? (JSON.parse(String(init.body)) as { programmata_per?: string }).programmata_per : undefined
+        return aperturaNativa(chiesto ? '2026-12-16T15:00:00.000Z' : undefined)
+      }
       if (u.startsWith('/api/video-uploads?')) return json({ voci: [] })
       if (u.includes('/api/gallery')) return json({ media: [], total: 0 })
       return json({})

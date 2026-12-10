@@ -161,10 +161,17 @@ function percorsoOriginale(ownerId: string, canale: CanaleVideo, f: FileVideoDic
  * né si logga — si leggono i campi che servono, uno per uno.
  */
 type JobRpc = { id?: unknown; original_path?: unknown; status?: unknown }
+
+/** L'istante di uscita che l'apertura ha scritto, in ISO; quello chiesto se la RPC non rimanda la riga. */
+function istanteConfermato(intento: EsitoRpc['intent'], chiesto: string): string {
+  const scritto = intento?.programmata_per
+  const data = typeof scritto === 'string' ? new Date(scritto) : null
+  return data && !Number.isNaN(data.getTime()) ? data.toISOString() : chiesto
+}
 type EsitoRpc = {
   ok?: unknown
   code?: unknown
-  intent?: { id?: unknown; revision?: unknown; status?: unknown } | null
+  intent?: { id?: unknown; revision?: unknown; status?: unknown; programmata_per?: unknown } | null
   job?: JobRpc | null
   /** Solo `video_galleria_intent_apri`: la richiesta era una ripetizione di una già fatta. */
   ripetuta?: unknown
@@ -596,6 +603,10 @@ export const POST = withRoute('video-uploads:POST', async (request: NextRequest)
       programmato: programmataIstante ? true : undefined,
     })
 
+    // LA CONFERMA DELL'ORARIO. Per un video aperto come programmato la risposta porta l'istante che il database ha scritto
+    // (anche sulla ripetizione): un client che l'aveva chiesto e non lo trova sa di parlare con un server che l'ha scartato.
+    // Se la RPC non rimandasse la riga, vale l'istante chiesto: l'orario lo scrive solo la funzione `…_programmata`, già riuscita.
+    const programmataPer = programmataIstante ? istanteConfermato(esitoApertura.intent, programmataIstante) : undefined
     return NextResponse.json(
       {
         intentId,
@@ -603,6 +614,7 @@ export const POST = withRoute('video-uploads:POST', async (request: NextRequest)
         revisione,
         canale,
         scadenzaCaricamentoIl: scadenzaFirma(),
+        ...(programmataPer ? { programmataPer } : {}),
         job,
       },
       { status: 201 },

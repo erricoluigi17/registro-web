@@ -618,6 +618,7 @@
   "erroreVideoNonAutorizzato": "This upload belongs to someone else, or to another location: nothing has been changed.",
   "erroreVideoAppDaAggiornare": "Uploading videos needs the latest version: update the app, or reload the page if you are on a browser. A video chosen before the update has to be uploaded again.",
   "erroreVideoOperazioneNonRiuscita": "The operation on this video did not succeed: please try again shortly. If it keeps happening, report it to the office.",
+  "erroreVideoProgrammazioneNonConfermata": "The video was not uploaded because the schedule was not confirmed. Try again in a few minutes.",
   "erroreVideoGuastoNostro": "We could not prepare this video because of a problem on our side, not with the clip. Please upload it again later: if it still does not work, let the office know.",
   "erroreVideoOriginaleNonCoincide": "The video that reached us does not match the one you chose, so it was not used. Please upload it again.",
   "erroreVideoDestinatariMancanti": "Before sending the video, choose at least one child to show it to.",

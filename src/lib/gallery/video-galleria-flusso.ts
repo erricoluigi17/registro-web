@@ -833,6 +833,35 @@ function traduciRifiutoApertura(corpo: unknown, ripiego: string): string {
   return soloCatalogoDaCorpo(corpo, ripiego)
 }
 
+/** La risposta dell'apertura porta l'istante di uscita (`programmataPer`)? Solo un server che ha scritto l'orario lo manda. */
+function orarioConfermato(programmataPer: unknown): boolean {
+  return typeof programmataPer === 'string' && programmataPer.length > 0
+}
+
+/**
+ * L'orario era stato CHIESTO e la risposta non lo conferma: il server è di una versione che non conosce la programmazione
+ * (`programmata_per` scartato in silenzio) e ha aperto un intento NORMALE, che pubblicherebbe il video appena pronto. Il file
+ * non si carica: un intento senza byte non pubblica niente. L'intento si ritira per non lasciarlo orfano, ma l'esito NON
+ * dipende dal ritiro (un ritiro fallito non rende buono un video che sarebbe uscito subito). Nel log: solo l'esito, il
+ * trasporto e l'uuid dell'intento — mai il nome del file né i bambini.
+ */
+async function rifiutaProgrammazioneNonConfermata(
+  rete: Rete,
+  dati: { intentId: string; revisione: number; ripiego: string; tipo: 'tus' | 'put-nativo' },
+): Promise<EsitoFlusso<never>> {
+  logClient({
+    livello: 'error',
+    evento: 'fetch',
+    route: '/teacher/gallery',
+    messaggio: 'video-galleria-programmazione-ignorata',
+    campi: { esito: 'programmazione-ignorata-dal-server', entita_id: dati.intentId, tipo: dati.tipo },
+  })
+  await annullaIntentoVideo(rete, { intentId: dati.intentId, revisione: dati.revisione, ripiego: dati.ripiego })
+  const codice = 'VIDEO_PROGRAMMAZIONE_NON_CONFERMATA'
+  // `stato: 201`: il server HA risposto (non è una rete caduta, e la schermata non deve parlare di connessione).
+  return { ok: false, codice, messaggio: soloCatalogoDaCorpo({ codice }, dati.ripiego), stato: 201 }
+}
+
 /**
  * ⚠️ `file` è una FORMA, non un `File`: nome, byte e MIME bastano all'apertura, e la schermata
  * la chiama con il `File` appena scelto.
@@ -873,6 +902,7 @@ export async function apriIntentoVideoGalleria(
     intentId?: unknown
     revisione?: unknown
     intent?: { status?: unknown }
+    programmataPer?: unknown
     job?: Array<{ jobId?: unknown; chiaveIdempotenza?: unknown; caricamento?: unknown; firma?: unknown; status?: unknown; needs_upload?: unknown; expires_at?: unknown }>
   }>(
     rete,
@@ -935,6 +965,11 @@ export async function apriIntentoVideoGalleria(
       campi: { con_intento: Boolean(intentId), con_job: Boolean(jobId), con_firma: Boolean(firma), protocollo_tus: protocollo === undefined || protocollo === 'tus' },
     })
     return { ok: false, codice: null, messaggio: dati.ripiego, stato: null }
+  }
+
+  // Chiesto un orario e non confermato: un server precedente l'ha scartato in silenzio e il video uscirebbe subito.
+  if (dati.programmataPer && !orarioConfermato(esito.dati.programmataPer)) {
+    return rifiutaProgrammazioneNonConfermata(rete, { intentId, revisione, ripiego: dati.ripiego, tipo: 'tus' })
   }
 
   return {
@@ -1062,6 +1097,16 @@ export async function apriIntentoVideoGalleriaNativo(
       campi: { tipo: 'put-nativo', letta: letta.success, con_put: put !== null, con_rinnovo: rinnovo !== null },
     })
     return { ok: false, codice: null, messaggio: dati.ripiego, stato: null }
+  }
+
+  // Come per il TUS: orario chiesto e non confermato = il server l'ha scartato, e il video uscirebbe subito.
+  if (dati.programmataPer && !orarioConfermato(letta.data.programmataPer)) {
+    return rifiutaProgrammazioneNonConfermata(rete, {
+      intentId: letta.data.intentId,
+      revisione: letta.data.revisione,
+      ripiego: dati.ripiego,
+      tipo: 'put-nativo',
+    })
   }
 
   return {

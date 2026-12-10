@@ -131,11 +131,13 @@ let ruolo = 'educator'
 let aperture = 0
 /** Il server rifiuta l'apertura del video (un 403 col codice): il file resta nell'elenco. */
 let rifiutaVideo = false
+/** Un server di una versione PRECEDENTE: scarta `programmata_per` e non conferma l'orario nella risposta. */
+let serverSenzaProgrammazione = false
 
 const json = (corpo: unknown, stato = 200) =>
   ({ ok: stato >= 200 && stato < 300, status: stato, json: async () => corpo }) as unknown as Response
 
-function rispostaApertura(n: number) {
+function rispostaApertura(n: number, programmataPer?: string) {
   return json(
     {
       intentId: uuid(200 + n),
@@ -143,6 +145,7 @@ function rispostaApertura(n: number) {
       canale: 'gallery',
       intent: { status: 'confirmed' },
       scadenzaCaricamentoIl: '2026-12-16T12:00:00.000Z',
+      ...(programmataPer ? { programmataPer } : {}),
       job: [{ jobId: uuid(100 + n), chiaveIdempotenza: `g-${n}`, caricamento: COORDINATE, firma: 'firma-finta', status: 'awaiting_upload', needs_upload: true, expires_at: new Date(Date.now() + 7_200_000).toISOString() }],
     },
     201,
@@ -158,6 +161,7 @@ beforeEach(() => {
   chiamate = []
   aperture = 0
   rifiutaVideo = false
+  serverSenzaProgrammazione = false
   ruolo = 'educator'
   h.righeArchivio = []
   h.pota.mockResolvedValue(0)
@@ -188,7 +192,9 @@ beforeEach(() => {
       if (u.endsWith('/api/video-uploads') && init?.method === 'POST') {
         aperture += 1
         if (rifiutaVideo) return json({ error: 'prosa del server', codice: 'TAG_FUORI_SEDE' }, 403)
-        return rispostaApertura(aperture)
+        const chiesto = init.body ? (JSON.parse(String(init.body)) as { programmata_per?: string }).programmata_per : undefined
+        // Un server aggiornato conferma l'orario scritto; uno precedente non lo manda.
+        return rispostaApertura(aperture, chiesto && !serverSenzaProgrammazione ? '2026-12-16T15:00:00.000Z' : undefined)
       }
       if (u.startsWith('/api/video-uploads?')) return json({ voci: [] })
       if (u.includes('/api/video-uploads/')) {
@@ -458,6 +464,21 @@ describe('la segreteria: programmazione e data di competenza non si mescolano', 
     fireEvent.click(screen.getByRole('button', { name: 'Programma 1 contenuto' }))
     await waitFor(() => expect(aperturaVideo(1)).not.toBeNull())
     expect(aperturaVideo(1)!.programmata_per).toBe('2026-12-16T18:30')
+  })
+})
+
+describe('un video programmato che il server non conferma', () => {
+  it('niente «Programmati: escono…» per lui: l’insegnante vede l’errore, il file resta nell’elenco e nessun byte parte', async () => {
+    serverSenzaProgrammazione = true
+    await finoAlTag(video())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(1))
+    expect(await within(avvisi()).findByText(itShared.erroreVideoProgrammazioneNonConfermata)).toBeInTheDocument()
+    expect(screen.queryByText(/Programmati: escono/)).toBeNull()
+    expect(h.accoda).not.toHaveBeenCalled()
+    expect(h.carica).not.toHaveBeenCalled()
+    // Il file è ancora lì e la scelta resta «Programma»: ripremere non deve far uscire subito ciò che era da programmare.
+    expect(radio(itShared.galleriaQuandoProgramma)).toBeChecked()
   })
 })
 

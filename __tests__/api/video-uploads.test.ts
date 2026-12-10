@@ -1188,6 +1188,32 @@ describe('POST /api/video-uploads — un video PROGRAMMATO (`programmata_per`)',
     expect(h.rpc.mock.calls[0][1]).toMatchObject({ p_trasporto: 'put-nativo', p_sha256: `\\x${IMPRONTA}` })
   })
 
+  it('la risposta CONFERMA l’orario: `programmataPer` è l’istante che il database ha scritto, in ISO', async () => {
+    const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(5) }))
+
+    expect(res.status).toBe(201)
+    expect((await res.json()).programmataPer).toBe('2027-01-01T00:00:00.000Z')
+  })
+
+  it('anche la risposta RIPETUTA (stessa chiave, stesso orario) porta `programmataPer`', async () => {
+    h.rpc.mockImplementation(async () => ({
+      data: esitoGalleria({ ripetuta: true }, { programmata_per: '2027-02-03T08:30:00+00:00' }),
+      error: null,
+    }))
+
+    const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(5) }))
+
+    expect(res.status).toBe(201)
+    expect((await res.json()).programmataPer).toBe('2027-02-03T08:30:00.000Z')
+  })
+
+  it('«Subito»: nessun `programmataPer` nella risposta', async () => {
+    const res = await POST(richiesta({ ...CORPO_GALLERIA }))
+
+    expect(res.status).toBe(201)
+    expect(await res.json()).not.toHaveProperty('programmataPer')
+  })
+
   it('nei log non c’è il nome del file', async () => {
     await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(61) }))
 

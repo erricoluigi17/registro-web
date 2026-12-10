@@ -1678,6 +1678,106 @@ describe('video programmato — l’apertura nativa', () => {
   })
 })
 
+// ═══════════════════════════════════════════════════════════════════════════
+// L'ORARIO CHIESTO E NON CONFERMATO: un server più vecchio lo scarta in silenzio e pubblicherebbe subito
+// ═══════════════════════════════════════════════════════════════════════════
+
+describe('video programmato — il server deve CONFERMARE l’orario (`programmataPer` nella risposta)', () => {
+  const ORARIO = '2027-01-15T09:30'
+  const CONFERMA = '2027-01-15T08:30:00.000Z'
+  /** La rete: la POST dell'apertura, poi il ritiro (PATCH). */
+  const reteConRitiro = (apertura: unknown) => vi.fn(async (_url: string, init?: RequestInit) =>
+    init?.method === 'PATCH'
+      ? risposta(200, { intentId: INTENTO, revisione: 2, stato: 'cancelled', canale: 'gallery', job: [] })
+      : risposta(201, apertura),
+  )
+  const ritiri = (rete: { mock: { calls: unknown[][] } }) =>
+    rete.mock.calls.filter((c) => (c[1] as RequestInit | undefined)?.method === 'PATCH')
+
+  it('TUS: chiesto e ASSENTE → errore col codice nuovo, intento ritirato, nessun dato per il trasferimento', async () => {
+    const rete = reteConRitiro(aperturaRiuscita())
+
+    const esito = await apri(rete, { programmataPer: ORARIO })
+
+    expect(esito.ok).toBe(false)
+    if (esito.ok) return
+    expect(esito.codice).toBe('VIDEO_PROGRAMMAZIONE_NON_CONFERMATA')
+    expect(esito.messaggio).toBe(itShared.erroreVideoProgrammazioneNonConfermata)
+    // Il server HA risposto: non è una rete caduta (la schermata non deve dire «controlla la connessione»).
+    expect(esito.stato).not.toBeNull()
+    const [ritiro] = ritiri(rete)
+    expect(ritiro?.[0]).toBe(`/api/video-uploads/${INTENTO}`)
+    expect(JSON.parse(String((ritiro?.[1] as RequestInit).body))).toEqual({ azione: 'annulla', revisione: 1 })
+    expect(h.logClient).toHaveBeenCalledWith(expect.objectContaining({
+      livello: 'error',
+      campi: expect.objectContaining({ esito: 'programmazione-ignorata-dal-server', entita_id: INTENTO }),
+    }))
+  })
+
+  it('TUS: il ritiro che fallisce NON cambia l’esito (resta un errore, mai un successo)', async () => {
+    const rete = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === 'PATCH' ? risposta(500, { codice: 'VIDEO_OPERAZIONE_NON_RIUSCITA' }) : risposta(201, aperturaRiuscita()))
+
+    const esito = await apri(rete, { programmataPer: ORARIO })
+
+    expect(esito.ok).toBe(false)
+    if (!esito.ok) expect(esito.codice).toBe('VIDEO_PROGRAMMAZIONE_NON_CONFERMATA')
+  })
+
+  it('TUS: chiesto e PRESENTE → apertura riuscita come oggi, nessun ritiro', async () => {
+    const rete = reteConRitiro(aperturaRiuscita({ programmataPer: CONFERMA }))
+
+    const esito = await apri(rete, { programmataPer: ORARIO })
+
+    expect(esito.ok).toBe(true)
+    expect(ritiri(rete)).toHaveLength(0)
+  })
+
+  it('TUS: NON chiesto → invariato (anche se la risposta non porta l’orario), una sola chiamata', async () => {
+    const rete = reteConRitiro(aperturaRiuscita())
+
+    const esito = await apri(rete)
+
+    expect(esito.ok).toBe(true)
+    expect(rete).toHaveBeenCalledTimes(1)
+  })
+
+  it('nativo: chiesto e ASSENTE → errore col codice nuovo e intento ritirato', async () => {
+    const rete = reteConRitiro(aperturaNativaRiuscita())
+
+    const esito = await apriNativo(rete, { programmataPer: ORARIO })
+
+    expect(esito.ok).toBe(false)
+    if (esito.ok) return
+    expect(esito.codice).toBe('VIDEO_PROGRAMMAZIONE_NON_CONFERMATA')
+    expect(esito.messaggio).toBe(itShared.erroreVideoProgrammazioneNonConfermata)
+    expect(esito.stato).not.toBeNull()
+    expect(ritiri(rete)).toHaveLength(1)
+    expect(h.logClient).toHaveBeenCalledWith(expect.objectContaining({
+      livello: 'error',
+      campi: expect.objectContaining({ esito: 'programmazione-ignorata-dal-server', entita_id: INTENTO }),
+    }))
+  })
+
+  it('nativo: chiesto e PRESENTE → come oggi; non chiesto → invariato', async () => {
+    const conferma = reteConRitiro(aperturaNativaRiuscita({ programmataPer: CONFERMA }))
+    expect((await apriNativo(conferma, { programmataPer: ORARIO })).ok).toBe(true)
+    expect(ritiri(conferma)).toHaveLength(0)
+
+    const subito = reteConRitiro(aperturaNativaRiuscita())
+    expect((await apriNativo(subito)).ok).toBe(true)
+    expect(subito).toHaveBeenCalledTimes(1)
+  })
+
+  it('i log del rifiuto non portano il nome del file né i bambini', async () => {
+    await apri(reteConRitiro(aperturaRiuscita()), { programmataPer: ORARIO })
+
+    const testo = JSON.stringify(h.logClient.mock.calls)
+    expect(testo).not.toContain('recita.mp4')
+    expect(testo).not.toContain(BAMBINO_A)
+  })
+})
+
 describe('video programmato — la chiave d’idempotenza porta l’orario', () => {
   it('TUS: lo stesso video con un orario diverso è un caricamento NUOVO (altra chiave); lo stesso orario, la stessa chiave', () => {
     const subito = chiaveIdempotenzaVideo(fileVideo(), conBambini([BAMBINO_A]), SALE_A)

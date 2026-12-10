@@ -101,6 +101,8 @@ const SEDE = '22222222-2222-4222-8222-222222222222'
 const ADA = '55555555-5555-4555-8555-555555555555'
 const COORD = { protocollo: 'tus', endpoint: 'https://example.test/tus', bucket: 'video_originals', percorso: `${OWNER}/a.mp4`, contentType: 'video/mp4', dimensioneBloccoByte: 6291456 }
 const ADESSO = '2026-10-02T10:00:00.000Z'
+/** L'orario che un server AGGIORNATO conferma nella risposta dell'apertura. */
+const ORARIO_CONFERMATO = '2027-01-15T08:30:00.000Z'
 
 /** Due sali di dispositivo (128 bit, esadecimale minuscolo): la forma che `saleDelDispositivo` produce. */
 const SALE_A = '0123456789abcdef0123456789abcdef'
@@ -159,7 +161,7 @@ const corpoStato = (intentId = INTENT) => ({
 
 const json = (corpo: unknown, stato = 200) => new Response(JSON.stringify(corpo), { status: stato, headers: { 'Content-Type': 'application/json' } })
 
-function aperturaStandard(n: number, extra: { intent?: string; job?: Record<string, unknown> } = {}) {
+function aperturaStandard(n: number, extra: { intent?: string; job?: Record<string, unknown>; programmataPer?: string } = {}) {
   return json(
     {
       intentId: uuid(200 + n),
@@ -167,6 +169,7 @@ function aperturaStandard(n: number, extra: { intent?: string; job?: Record<stri
       canale: 'gallery',
       intent: { status: extra.intent ?? 'confirmed' },
       scadenzaCaricamentoIl: '2026-10-02T12:00:00.000Z',
+      ...(extra.programmataPer ? { programmataPer: extra.programmataPer } : {}),
       job: [{ jobId: uuid(100 + n), chiaveIdempotenza: `k${n}`, caricamento: COORD, firma: 'firma-iniziale', status: 'awaiting_upload', needs_upload: true, expires_at: new Date(Date.now() + 7_200_000).toISOString(), ...extra.job }],
     },
     201,
@@ -207,7 +210,9 @@ function installaServer() {
     if (url === '/api/video-uploads' && metodo === 'POST') {
       h.ordine.push('POST:apertura')
       server.progressivo += 1
-      return server.apertura ? server.apertura(server.progressivo, corpo ?? {}) : aperturaStandard(server.progressivo)
+      return server.apertura
+        ? server.apertura(server.progressivo, corpo ?? {})
+        : aperturaStandard(server.progressivo, { programmataPer: corpo?.programmata_per ? ORARIO_CONFERMATO : undefined })
     }
     if (url.startsWith('/api/video-uploads?')) return json({ voci: server.voci })
     if (/\/firma$/.test(url)) {
@@ -354,6 +359,20 @@ describe('«Invia» apre subito l’intento con i bambini, e poi parte il trasfe
     expect(corpi[0]).not.toHaveProperty('giorno_competenza')
     const chiavi = corpi.map((c) => (c.file as Array<{ chiaveIdempotenza: string }>)[0].chiaveIdempotenza)
     expect(new Set(chiavi).size).toBe(3)
+  })
+
+  it('un video PROGRAMMATO che il server NON conferma (versione precedente): errore, il file NON si carica e l’intento si ritira', async () => {
+    // Un server di prima scarta `programmata_per` in silenzio: apre un intento normale, che pubblicherebbe appena pronto.
+    server.apertura = (n) => aperturaStandard(n)
+    const { result } = await montaAttendendo()
+    let esito: unknown
+    await act(async () => { esito = await result.current.avviaVideo(video(), { ...scelta, programmataPer: '2027-01-15T09:30' }) })
+
+    expect(esito).toEqual({ ok: false, messaggio: itShared.erroreVideoProgrammazioneNonConfermata })
+    expect(h.accoda).not.toHaveBeenCalled()
+    expect(h.carica).not.toHaveBeenCalled()
+    expect(patchFatti()).toEqual(['annulla'])
+    expect(result.current.righe).toHaveLength(0)
   })
 
   it('UN 422 RESTA ALLA SCHERMATA: messaggio e nomi, e ZERO byte — né accodamento né trasferimento', async () => {
@@ -1497,7 +1516,7 @@ function voceNativa(extra: Partial<CaricamentoNativo> = {}): CaricamentoNativo {
 }
 
 /** La risposta di un'apertura `put-nativo`: l'URL firmato nel job e il token di rinnovo accanto. */
-function aperturaNativa(n: number, extra: { intent?: string; token?: string; job?: Record<string, unknown> } = {}) {
+function aperturaNativa(n: number, extra: { intent?: string; token?: string; job?: Record<string, unknown>; programmataPer?: string } = {}) {
   return json(
     {
       intentId: uuid(200 + n),
@@ -1505,6 +1524,7 @@ function aperturaNativa(n: number, extra: { intent?: string; token?: string; job
       canale: 'gallery',
       intent: { status: extra.intent ?? 'confirmed' },
       scadenzaCaricamentoIl: SCADENZA_URL,
+      ...(extra.programmataPer ? { programmataPer: extra.programmataPer } : {}),
       job: [{
         jobId: uuid(100 + n),
         chiaveIdempotenza: `gn1-prova-${n}`,
@@ -1570,7 +1590,7 @@ async function montaNativo(o: OpzioniVideoGalleria = opts) {
 }
 
 describe('«Invia» un video NATIVO: apre l’intento `put-nativo` e lo consegna al plugin, con i campi della risposta', () => {
-  beforeEach(() => { server.apertura = (n) => aperturaNativa(n) })
+  beforeEach(() => { server.apertura = (n, corpo) => aperturaNativa(n, { programmataPer: corpo.programmata_per ? ORARIO_CONFERMATO : undefined }) })
 
   it('la POST dichiara `put-nativo`, lo `sha256`, i bambini e la chiave `gn1-`; poi `accodaVideo` coi campi della risposta e NIENTE TUS', async () => {
     const { result } = await montaNativo()
@@ -1675,6 +1695,17 @@ describe('«Invia» un video NATIVO: apre l’intento `put-nativo` e lo consegna
     expect(schemaRichiestaAccodaVideo.safeParse(r).success).toBe(true)
     // E la scheda c'è, sotto l'id in minuscolo: la voce del plugin è dell'utente e della sede, comunque siano scritti.
     await waitFor(() => expect(result.current.righe[0]?.jobId).toBe(JOB_MAIUSCOLO.toLowerCase()))
+  })
+
+  it('un video nativo PROGRAMMATO che il server NON conferma: errore, NIENTE `accodaVideo`, intento ritirato', async () => {
+    server.apertura = (n) => aperturaNativa(n)
+    const { result } = await montaNativo()
+    let esito: unknown
+    await act(async () => { esito = await result.current.avviaVideoNativo(nativoVideo(), { ...scelta, programmataPer: '2027-01-15T09:30' }) })
+
+    expect(esito).toEqual({ ok: false, messaggio: itShared.erroreVideoProgrammazioneNonConfermata })
+    expect(h.nAccoda).not.toHaveBeenCalled()
+    expect(patchFatti()).toEqual(['annulla'])
   })
 
   it('UN 422 RESTA ALLA SCHERMATA: messaggio e nomi, e ZERO byte — nessun `accodaVideo`, nessuna copia scartata', async () => {

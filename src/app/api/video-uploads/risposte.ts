@@ -289,6 +289,8 @@ export function rispostaVideo(codice: CodiceMostratoVideo, stato: number): NextR
       return NextResponse.json({ error: prosa('VIDEO_APP_DA_AGGIORNARE'), codice: 'VIDEO_APP_DA_AGGIORNARE' }, { status: stato })
     case 'VIDEO_OPERAZIONE_NON_RIUSCITA':
       return NextResponse.json({ error: prosa('VIDEO_OPERAZIONE_NON_RIUSCITA'), codice: 'VIDEO_OPERAZIONE_NON_RIUSCITA' }, { status: stato })
+    case 'VIDEO_PROGRAMMAZIONE_NON_CONFERMATA':
+      return NextResponse.json({ error: prosa('VIDEO_PROGRAMMAZIONE_NON_CONFERMATA'), codice: 'VIDEO_PROGRAMMAZIONE_NON_CONFERMATA' }, { status: stato })
     case 'VIDEO_ORIGINALE_NON_COINCIDE':
       return NextResponse.json({ error: prosa('VIDEO_ORIGINALE_NON_COINCIDE'), codice: 'VIDEO_ORIGINALE_NON_COINCIDE' }, { status: stato })
     case 'VIDEO_DESTINATARI_MANCANTI':
