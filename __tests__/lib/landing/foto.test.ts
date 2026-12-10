@@ -77,7 +77,7 @@ describe('foto della pagina /visita', () => {
 
   it('marchio, icone, caratteri, video e anteprima per WhatsApp ci sono', () => {
     const file = [
-      'foto/anteprima.jpg', 'icona-32.png', 'logo-giallo.webp', 'sindaco.webp', 'casette.webp',
+      'foto/anteprima.jpg', 'icona-32.png', 'logo-giallo.webp', 'sindaco.webp', 'casette.webp', 'casette-larga.webp',
       'video-kidville.mp4', 'video-kidville.webp',
       'barlow-condensed-400.woff2', 'barlow-condensed-700.woff2', 'barlow-condensed-800.woff2', 'maven-pro.woff2',
       ...new Set([...CONTENUTI.perche.punti, ...CONTENUTI.laboratori.elenco].map((x) => `icone/${x.icona}.webp`)),

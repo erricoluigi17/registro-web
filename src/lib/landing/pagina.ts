@@ -29,9 +29,12 @@ const e = escapeHtml
 const LARGHEZZE = [480, 640, 828, 1200] as const
 const srcFoto = (f: Foto, w: number) => `/visita/foto/${f.file}-${w}.webp`
 const srcsetFoto = (f: Foto) => LARGHEZZE.map((w) => `${srcFoto(f, w)} ${w}w`).join(', ')
-const MISURE_LARGA = '(min-width: 640px) 560px, calc(100vw - 40px)'
-const MISURE_STRISCIA = '(min-width: 640px) 320px, 78vw'
-const MISURE_MOMENTO = '(min-width: 640px) 300px, 75vw'
+// Quanto è larga la foto sullo schermo, per scegliere il file giusto. Le prime condizioni sono per tablet e computer
+// (stile.ts, `@media (min-width:700px)` e `(min-width:900px)`); sotto i 640 px vale l'ultima, come prima.
+const MISURE_LARGA = '(min-width: 900px) 480px, (min-width: 640px) 560px, calc(100vw - 40px)'
+const MISURE_STRISCIA = '(min-width: 900px) 360px, (min-width: 700px) 230px, (min-width: 640px) 320px, 78vw'
+const MISURE_MOMENTO = '(min-width: 900px) 360px, (min-width: 700px) 350px, (min-width: 640px) 300px, 75vw'
+const MISURE_MINIATURA = '(min-width: 900px) 360px, (min-width: 700px) 230px, 96px'
 
 function img(f: Foto, misure: string, classe = ''): string {
   return `<img${classe ? ` class="${classe}"` : ''} src="${e(srcFoto(f, 828))}" srcset="${e(srcsetFoto(f))}" sizes="${misure}" ` +
@@ -117,14 +120,17 @@ function bannerCookie(): string {
 /** 1 · Apertura: il pulsante sta nella prima schermata del telefono; il video parte solo se lo si tocca. */
 function apertura(c: ContenutiVisita): string {
   const a = c.apertura
-  return `<section class="apertura" id="apertura" data-blocco="apertura"><div class="dentro">` +
+  // Due metà: sul telefono una sotto l'altra, su computer affiancate come nella landing del sito (marchio a sinistra,
+  // titolo e video a destra).
+  return `<section class="apertura" id="apertura" data-blocco="apertura"><div class="dentro"><div class="lato-marchio">` +
     `<p class="benvenuti">${e(a.benvenuti)}</p>${logo(true)}<p class="servizi">${e(a.servizi)}</p>` +
     `<div class="scena">${sindaco(true)}${bollino(c)}</div>` +
-    `<p class="luoghi">${e(a.sedi)}</p><h1>${e(a.titolo)}</h1><p class="sotto">${e(aCapoSoloFraLeVoci(a.sottotitolo))}</p>` +
+    `<p class="luoghi">${e(a.sedi)}</p></div><div class="lato-titolo"><h1>${e(a.titolo)}</h1>` +
+    `<p class="sotto">${e(aCapoSoloFraLeVoci(a.sottotitolo))}</p>` +
     `<a class="bottone giallo" id="bottone-apertura" href="#modulo">${e(a.pulsante)}</a>` +
     `<a class="video" href="${e(a.video.src)}" data-video data-copertina="${e(a.video.copertina)}" aria-label="Guardate il video di Kidville">` +
     `<img src="${e(a.video.copertina)}" width="${a.video.larghezza}" height="${a.video.altezza}" alt="" decoding="async">` +
-    `<span class="play" aria-hidden="true"></span></a></div></section>`
+    `<span class="play" aria-hidden="true"></span></a></div></div></section>`
 }
 
 /** 2 · Perché scegliere Kidville: una foto coi bambini e sei punti, ognuno col suo tondo giallo. */
@@ -134,7 +140,7 @@ function perche(c: ContenutiVisita): string {
     `<li><span class="tondo"><img src="/visita/icone/${e(x.icona)}.webp" width="128" height="128" alt="" loading="lazy" decoding="async"></span>` +
     `<div><h3>${e(x.titolo)}</h3><p>${e(x.testo)}</p></div></li>`).join('')
   return `<section class="perche verde" id="perche" data-blocco="perche"><div class="dentro">${img(p.foto, MISURE_LARGA)}` +
-    `<h2>${e(p.titolo)}</h2><ul class="punti">${punti}</ul></div></section>`
+    `<div class="perche-testo"><h2>${e(p.titolo)}</h2><ul class="punti">${punti}</ul></div></div></section>`
 }
 
 /** 3 e 7 · Le fasce d'invito col Sindaco, gialla e verde, come nel sito. */
@@ -147,7 +153,7 @@ function invito(c: ContenutiVisita, n: 1 | 2): string {
 
 /** 4 · Le nostre sedi: tutte e tre in una schermata. */
 function sedi(c: ContenutiVisita): string {
-  const riga = (s: Sede) => `<li data-sede-scheda="${s.slug}">${img(s.foto, '96px', 'miniatura')}<div>` +
+  const riga = (s: Sede) => `<li data-sede-scheda="${s.slug}">${img(s.foto, MISURE_MINIATURA, 'miniatura')}<div>` +
     `<h3><strong>Kidville</strong> ${e(s.comune)}</h3><p class="gradi">${e(s.gradi.map((x) => NOME_ETA[x]).join(' - '))}</p>` +
     `<address>${e(s.indirizzo)}</address></div></li>`
   return `<section class="sedi verde" id="sedi" data-blocco="sedi"><div class="dentro"><h2 class="grande">${e(c.sedi.titolo)}</h2>` +
@@ -223,7 +229,8 @@ function dubbi(c: ContenutiVisita): string {
       : ''
     return `<details><summary>${e(d.domanda)}</summary><p>${e(d.risposta)}</p>${reel}</details>`
   }).join('')
-  return `<section class="dubbi crema" id="dubbi" data-blocco="dubbi"><div class="dentro"><h2>${e(c.dubbi.titolo)}</h2>${voci}</div></section>`
+  return `<section class="dubbi crema" id="dubbi" data-blocco="dubbi"><div class="dentro"><h2>${e(c.dubbi.titolo)}</h2>` +
+    `<div class="domande">${voci}</div></div></section>`
 }
 
 /** 12 · Come funziona la visita: tre passi coi numeri grandi. */
@@ -240,8 +247,9 @@ function testoConsenso(): string {
   return `${e(prima)}<a href="/privacy">${e(chiave)}</a>${e(dopo ?? '')}`
 }
 
+/** Un campo del modulo. Su tablet e computer nome, cognome, telefono ed email stanno a due a due (`mezzo`). */
 function campo(nome: string, etichetta: string, tipo: string, completa: string, max: number, obbligatorio: boolean): string {
-  return `<div class="campo"><label class="nascosta" for="m-${nome}">${e(etichetta)}</label>` +
+  return `<div class="campo mezzo"><label class="nascosta" for="m-${nome}">${e(etichetta)}</label>` +
     `<input id="m-${nome}" name="${nome}" type="${tipo}" autocomplete="${completa}" maxlength="${max}" placeholder="${e(etichetta)}"` +
     `${obbligatorio ? ' required' : ''}></div>`
 }
@@ -256,7 +264,7 @@ function modulo(c: ContenutiVisita): string {
     `un’email giusti, la sede e la spunta sulla privacy.</p>` +
     campo('nome', 'Nome', 'text', 'given-name', 60, true) +
     campo('cognome', 'Cognome', 'text', 'family-name', 60, false) +
-    `<div class="campo"><label class="nascosta" for="m-telefono">Telefono</label>` +
+    `<div class="campo mezzo"><label class="nascosta" for="m-telefono">Telefono</label>` +
     `<input id="m-telefono" name="telefono" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="Telefono" required>` +
     `<p class="errore-numero" aria-live="polite">Controllate il numero: sembra incompleto.</p></div>` +
     campo('email', 'Email', 'email', 'email', 120, true) +

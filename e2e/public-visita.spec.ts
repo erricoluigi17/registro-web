@@ -236,3 +236,57 @@ test.describe('pagina /visita · impaginazione sul telefono', () => {
     expect(piede!.height).toBeLessThan(160);
   });
 });
+
+/**
+ * Da tablet e computer la pagina non deve restare una colonna stretta in mezzo (titolare, 10/12/2026): le fasce si
+ * allargano come nella landing del sito. Qui si controlla la forma, non i colori: affiancate le cose che su uno schermo
+ * largo stanno affiancate, e niente che scorre di lato.
+ */
+test.describe('pagina /visita · tablet e computer', () => {
+  const stessaRiga = async (page: Page, selettore: string) => {
+    const alti = await page.locator(selettore).evaluateAll((el) => el.map((x) => Math.round(x.getBoundingClientRect().top)));
+    return new Set(alti).size;
+  };
+
+  for (const [nome, schermo] of [['computer', { width: 1366, height: 768 }], ['tablet', { width: 768, height: 1024 }]] as const) {
+    test.describe(nome, () => {
+      test.use({ viewport: schermo, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
+
+      test('niente scorre di lato, e le sedi e le foto dei bambini stanno a tre per riga', async ({ page }) => {
+        await page.goto('/visita');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(schermo.width);
+        expect(await stessaRiga(page, '#sedi .elenco-sedi li')).toBe(1);
+        expect(await stessaRiga(page, '#bambini figure')).toBe(2);
+        const striscia = await page.locator('#bambini .scorre').evaluate((x) => x.scrollWidth - x.clientWidth);
+        expect(striscia).toBe(0);
+      });
+
+      test('il modulo mette nome e cognome, telefono ed email a due a due', async ({ page }) => {
+        await page.goto('/visita');
+        expect(await stessaRiga(page, '#m-nome, #m-cognome')).toBe(1);
+        expect(await stessaRiga(page, '#m-telefono, #m-email')).toBe(1);
+      });
+    });
+  }
+
+  test.describe('computer', () => {
+    test.use({ viewport: { width: 1366, height: 768 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
+
+    test('le fasce usano la larghezza: apertura e «Perché» su due colonne, contenuto oltre i 1000 px', async ({ page }) => {
+      await page.goto('/visita');
+      const marchio = (await page.locator('.lato-marchio').boundingBox())!;
+      const titolo = (await page.locator('.lato-titolo').boundingBox())!;
+      expect(titolo.x).toBeGreaterThanOrEqual(marchio.x + marchio.width);
+      const foto = (await page.locator('#perche .dentro > img').boundingBox())!;
+      const testo = (await page.locator('.perche-testo').boundingBox())!;
+      expect(testo.x).toBeGreaterThanOrEqual(foto.x + foto.width);
+      for (const fascia of ['#apertura', '#perche', '#sedi', '#metodo', '#laboratori', '#genitori']) {
+        const dentro = (await page.locator(`${fascia} .dentro`).first().boundingBox())!;
+        expect(dentro.width, fascia).toBeGreaterThan(1000);
+      }
+      // Il pulsante dell'apertura resta nella prima schermata anche su un portatile.
+      const bottone = (await page.locator('#bottone-apertura').boundingBox())!;
+      expect(bottone.y + bottone.height).toBeLessThanOrEqual(768);
+    });
+  });
+});

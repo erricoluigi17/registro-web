@@ -12,7 +12,7 @@
  *
  * Scrive in `public/visita/`:
  *  · `logo-giallo.webp`, `sindaco.webp`, `casette.webp` (la striscia centrale dello sfondo: col `cover` del telefono
- *    se ne vede solo quella, come sul sito);
+ *    se ne vede solo quella, come sul sito) e `casette-larga.webp` (lo sfondo intero, per tablet e computer);
  *  · `icone/<nome>.webp`: le icone ricolorate nel verde del marchio (#006A5F), per le fasce chiare e per i tondi gialli;
  *  · i caratteri Barlow Condensed 400, 700, 800 e Maven Pro (variabile, 400-500), solo latino (licenza OFL);
  *  · `video-kidville.mp4` (540 px, avvio veloce) e la sua copertina `video-kidville.webp`: il video parte solo al tocco.
@@ -46,6 +46,8 @@ await sharp(join(elementi, 'Kidville-sindaco.webp')).resize({ width: 360 }).webp
   const largo = 360
   await sharp(sorgente).extract({ left: Math.round((width - largo) / 2), top: 0, width: largo, height })
     .webp({ quality: 60, effort: 6 }).toFile(join(USCITA, 'casette.webp'))
+  // Lo sfondo intero, per tablet e computer: il CSS lo chiede solo da 700 px in su, il telefono non lo scarica.
+  await sharp(sorgente).webp({ quality: 60, effort: 6 }).toFile(join(USCITA, 'casette-larga.webp'))
 }
 
 // ── icone: dal sito, nel verde del marchio (quelle bianche servivano sulle fasce verdi) ──────────────────────────

@@ -200,7 +200,96 @@ form.kv{margin:28px auto 0;max-width:420px;text-align:left;display:grid;gap:12px
 .fisso.visibile{transform:none;visibility:visible}
 .biscotti.aperto~.fisso{display:none}
 
-@media (min-width:700px){section{padding:64px 0}.bambini{padding:48px 0}}
+/* Tablet e computer. La pagina si pensa da telefono (lì arriva quasi tutto), ma da uno schermo largo non deve restare
+   una colonna stretta in mezzo: le fasce si allargano come nella landing del sito, il telefono non cambia. */
+@media (min-width:700px){
+section{padding:64px 0}
+h1,h2,.posti p{text-wrap:balance}
+.dentro{max-width:760px}
+.apertura{background:url(/visita/casette-larga.webp) 50% 100%/cover no-repeat,linear-gradient(var(--vh),#006459 850px)}
+.perche>.dentro>img{max-width:560px;margin:0 auto}
+.punti{grid-template-columns:1fr 1fr;gap:28px}
+.invito .dentro{display:grid;grid-template-columns:160px 1fr;column-gap:32px;align-items:center;justify-items:start}
+.invito .sindaco{grid-row:1/4;width:160px;margin:0}
+.invito h2,.invito p,.invito .bottone{grid-column:2}
+.invito p{margin:12px 0 18px}
+.elenco-sedi{grid-template-columns:repeat(3,1fr);gap:20px;margin-top:36px}
+.elenco-sedi li{grid-template-columns:1fr;align-items:start;gap:14px}
+.miniatura{width:100%;height:auto;aspect-ratio:4/3;border-radius:24px}
+.bambini{padding:56px 0}
+.bambini .scorre{display:grid;grid-template-columns:repeat(3,1fr);gap:28px 20px;max-width:760px;margin:0 auto;padding:0 20px;overflow:visible}
+.bambini figure{flex:none}
+.pannelli{margin:22px 0 0;flex-basis:100%}
+.pannello .scorre{display:grid;grid-template-columns:1fr 1fr;gap:28px 20px;padding:0;overflow:visible}
+.momento{flex:none}
+.lab{display:flex;flex-wrap:wrap;justify-content:center;gap:32px 20px}
+.lab li{flex:0 0 calc((100% - 40px)/3)}
+.lab li:last-child:nth-child(odd){max-width:none}
+.google{grid-template-columns:repeat(2,minmax(0,260px))}
+.recensioni{display:grid;grid-template-columns:1fr 1fr;gap:36px 40px;margin-top:36px}
+.passi{grid-template-columns:repeat(3,1fr);gap:24px}
+.passi li{grid-template-columns:1fr;align-items:start;gap:6px}
+form.kv{max-width:640px;grid-template-columns:1fr 1fr;column-gap:14px}
+.kv>*{grid-column:1/-1}
+.kv>.mezzo{grid-column:auto}
+}
+@media (min-width:900px){
+section{padding:80px 0}
+.dentro{max-width:1180px}
+.grande{font-size:64px}
+.sottotitolo{font-size:26px}
+.apertura{padding:56px 0 72px}
+.apertura .dentro{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+.apertura .logo{width:380px}
+.servizi{font-size:18px}
+.scena{max-width:440px}
+.scena .sindaco{height:300px}
+.bollino{width:190px}
+.luoghi{font-size:24px;margin-top:18px}
+.apertura h1{font-size:54px;max-width:540px;margin:0 auto}
+.sotto{max-width:460px;font-size:18px;margin-top:12px}
+.apertura .bottone{font-size:21px}
+.apertura .video{width:300px;margin-top:28px}
+.perche .dentro{display:grid;grid-template-columns:minmax(0,460px) 1fr;gap:64px;align-items:center}
+.perche>.dentro>img{max-width:none;margin:0}
+.perche h2{font-size:48px;margin:0 0 28px}
+.punti{grid-template-columns:1fr;gap:22px}
+.punti p{font-size:17px}
+.invito .dentro{grid-template-columns:200px 1fr auto;column-gap:48px}
+.invito .sindaco{grid-row:1/3;width:200px}
+.invito h2{grid-row:1;align-self:end}
+.invito p{grid-row:2;align-self:start;margin:12px 0 0;font-size:20px}
+.invito .bottone{grid-column:3;grid-row:1/3;align-self:center;padding:16px 34px;font-size:21px}
+.elenco-sedi{gap:32px}
+.elenco-sedi h3{font-size:34px}
+.gradi{font-size:20px}
+.elenco-sedi address{font-size:16px}
+.bambini{padding:72px 0}
+.bambini .scorre{max-width:1180px;gap:36px 28px}
+.bambini figcaption{font-size:18px}
+.metodo h2{font-size:48px}
+.metodo .testo{font-size:22px;max-width:820px}
+.giornata-titolo{font-size:34px;margin-top:48px}
+.pannello .scorre{grid-template-columns:repeat(3,1fr);gap:36px 28px}
+.lab{gap:40px 24px}
+.lab li{flex-basis:calc((100% - 72px)/4)}
+.lab img{width:88px;height:88px}
+.lab h3{font-size:26px}
+.lab p{font-size:16px}
+.genitori h2{font-size:48px}
+.recensioni{gap:48px 64px;margin-top:44px}
+.recensione blockquote{font-size:19px}
+.dubbi .dentro{display:grid;grid-template-columns:minmax(0,340px) 1fr;column-gap:64px;align-items:start}
+.dubbi h2{font-size:48px;line-height:1.05;margin:6px 0 0}
+.dubbi summary{font-size:26px}
+.dubbi details p{font-size:18px}
+.posti .dentro{max-width:1000px}
+.posti p{font-size:40px}
+.passi{gap:40px}
+.numero{font-size:88px}
+.passi p{font-size:21px}
+form.kv{max-width:760px}
+}
 `
 
 const GRAZIE = `
@@ -220,6 +309,7 @@ main.grazie{flex:1}
 #non-riuscito h1{font-size:40px}
 #non-riuscito:target{display:block}
 #non-riuscito:target~.riuscito{display:none}
+@media (min-width:700px){.grazie{background:url(/visita/casette-larga.webp) 50% 100%/cover no-repeat,linear-gradient(var(--vh),#006459 850px)}}
 `
 
 export const CSS_VISITA = (BASE + VISITA).replace(/\n+/g, '\n').trim()
