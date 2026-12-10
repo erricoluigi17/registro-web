@@ -116,6 +116,8 @@ interface Chiamata { url: string; init?: RequestInit }
 let chiamate: Chiamata[] = []
 let ruolo = 'educator'
 let aperture = 0
+/** Il server rifiuta l'apertura del video (un 403 col codice): il file resta nell'elenco. */
+let rifiutaVideo = false
 
 const json = (corpo: unknown, stato = 200) =>
   ({ ok: stato >= 200 && stato < 300, status: stato, json: async () => corpo }) as unknown as Response
@@ -141,6 +143,7 @@ beforeEach(() => {
   localStorage.clear()
   chiamate = []
   aperture = 0
+  rifiutaVideo = false
   ruolo = 'educator'
   h.righeArchivio = []
   h.pota.mockResolvedValue(0)
@@ -170,6 +173,7 @@ beforeEach(() => {
       if (u.includes('/api/me')) return json({ ruolo, scuola_id: SEDE_A })
       if (u.endsWith('/api/video-uploads') && init?.method === 'POST') {
         aperture += 1
+        if (rifiutaVideo) return json({ error: 'prosa del server', codice: 'TAG_FUORI_SEDE' }, 403)
         return rispostaApertura(aperture)
       }
       if (u.startsWith('/api/video-uploads?')) return json({ voci: [] })
@@ -381,14 +385,65 @@ describe('la segreteria: programmazione e data di competenza non si mescolano', 
     expect(radio(itShared.galleriaQuandoSubito)).toBeChecked()
   })
 
-  it('con «Programma» scelto il selettore della data di competenza non si mostra; tornando a «Subito» ricompare', async () => {
+  it('con «Programma» scelto il selettore della data di competenza non si mostra nel passo dei file; con «Subito» ricompare', async () => {
     ruolo = 'segreteria'
     const v = await finoAlTag(foto())
+    const selettore = () => v.container.querySelector('input[type="date"][max]')
+    const togliFile = () => fireEvent.click(screen.getByRole('button', { name: itShared.galleryRimuoviFile }))
+    // «Programma» nel passo dei bambini; togliendo l'unico file si torna al passo dei file (`upload`).
     scegliProgramma()
-    // Il selettore sta nel passo di scelta dei file: si guarda tornandoci dal passo dei bambini.
-    expect(v.container.querySelector('input[type="date"][max]')).toBeNull()
+    togliFile()
+    await screen.findByText(itServizi.galleryStep1)
+    expect(selettore()).toBeNull()
+    // Di nuovo nel passo dei bambini, «Subito»: tornando ai file il selettore c'è.
+    fireEvent.change(v.container.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [foto('altra.jpg')] } })
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(itShared.galleryModificaTag) }))
+    await waitFor(() => expect(screen.getByRole('radiogroup', { name: itShared.galleriaQuandoTitolo })).toBeInTheDocument())
     fireEvent.click(radio(itShared.galleriaQuandoSubito))
-    expect(radio(itShared.galleriaQuandoSubito)).toBeChecked()
+    togliFile()
+    await screen.findByText(itServizi.galleryStep1)
+    expect(selettore()).not.toBeNull()
+  })
+
+  it('FAIL-CLOSED: «Programma» scelta e poi impossibile (oltre la mezzanotte di Roma) blocca l’invio, non lo fa partire subito', async () => {
+    ruolo = 'segreteria'
+    await finoAlTag(foto(), video())
+    scegliProgramma()
+    // Un orario lontano: resta valido anche dopo la mezzanotte.
+    fireEvent.change(screen.getByLabelText(itShared.galleriaQuandoGiorno), { target: { value: '18/12/2026' } })
+    expect(bottoneProgramma(2)).toBeEnabled()
+    // La schermata resta aperta: a Roma è già il 17/12, e la data di competenza (ferma al 16) non è più oggi.
+    vi.setSystemTime(new Date('2026-12-16T23:30:00.000Z'))
+    fireEvent.click(screen.getByText(`${ADA.nome} ${ADA.cognome}`)) // un giro di render: toglie e rimette Ada
+    fireEvent.click(screen.getByText(`${ADA.nome} ${ADA.cognome}`))
+    expect(radio(itShared.galleriaQuandoProgramma)).toBeDisabled()
+    expect(radio(itShared.galleriaQuandoProgramma)).toBeChecked()
+    expect(screen.getByText('Con una data di competenza passata i contenuti escono subito.')).toBeInTheDocument()
+    expect(radio(itShared.galleriaQuandoSubito)).toBeEnabled()
+    // Il bottone dice ancora «Programma», ma è spento: niente parte, né foto né video.
+    expect(bottoneProgramma(2)).toBeDisabled()
+    fireEvent.click(bottoneProgramma(2))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(h.accodaFoto).not.toHaveBeenCalled()
+    expect(aperturaVideo()).toBeNull()
+  })
+
+  it('la scelta resta su «Programma» (e l’orario è quello scelto) se dopo la conferma resta un file nell’elenco', async () => {
+    rifiutaVideo = true
+    await finoAlTag(foto(), video())
+    scegliProgramma()
+    fireEvent.change(screen.getByLabelText(itShared.galleriaQuandoOra), { target: { value: '18:30' } })
+    fireEvent.click(bottoneProgramma(2))
+    // La foto è partita; il video è stato rifiutato e resta nel passo dei bambini.
+    await waitFor(() => expect(h.accodaFoto).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Programma 1 contenuto' })).toBeEnabled())
+    expect(radio(itShared.galleriaQuandoProgramma)).toBeChecked()
+    expect((screen.getByLabelText(itShared.galleriaQuandoOra) as HTMLInputElement).value).toBe('18:30')
+    // Ripremere «Programma» per quel video lo programma ancora allo stesso orario: non esce subito.
+    rifiutaVideo = false
+    fireEvent.click(screen.getByRole('button', { name: 'Programma 1 contenuto' }))
+    await waitFor(() => expect(aperturaVideo(1)).not.toBeNull())
+    expect(aperturaVideo(1)!.programmata_per).toBe('2026-12-16T18:30')
   })
 })
 

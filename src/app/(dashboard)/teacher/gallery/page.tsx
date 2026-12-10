@@ -176,6 +176,10 @@ function TeacherGalleryContent() {
     // Una data di competenza già scelta dalla segreteria e diversa da oggi: quei contenuti escono subito, e il server rifiuta
     // programmazione e competenza insieme. «Programma» si spegne, e dice perché (il selettore sta nel passo dei file).
     const programmaDisabilitato = competenzaStaff !== undefined && giornoCompetenza !== oggiRoma();
+    // FAIL-CLOSED: «Programma» scelta e poi diventata impossibile (la schermata è rimasta aperta oltre la mezzanotte di Roma e la
+    // data di competenza è ormai di ieri) è uno stato BLOCCATO. Il bottone è spento e l'invio non parte: mai un'uscita immediata
+    // quando sullo schermo c'è «Programma». «Subito» resta selezionabile, e la spiegazione dice di tornarci.
+    const programmaBloccata = modoPubblica === 'programma' && programmaDisabilitato;
     // SSR-safe (niente hydration mismatch né setState-in-effect).
     const isOnline = useOnlineStatus();
 
@@ -636,7 +640,7 @@ function TeacherGalleryContent() {
      * (web, app 1.0/1.1, ripiego del selettore del browser) va SEMPRE in TUS, anche sulla 1.2.
      */
     const handleConfirmUpload = async () => {
-        if (!teacherId || uploading) return;
+        if (!teacherId || uploading || programmaBloccata) return;
         // La scelta del momento in cui si preme: lo stato può cambiare mentre il giro scorre l'elenco.
         const programmata = modoPubblica === 'programma' && !programmaDisabilitato;
         if (programmata && !orarioValido(istanteProgrammato)) return;
@@ -1277,7 +1281,7 @@ function TeacherGalleryContent() {
                         {/* Confirm button */}
                         <button 
                             onClick={handleConfirmUpload} 
-                            disabled={uploading || uploadedFiles.some(f => !f.is_broadcast && f.tag_students.length === 0)
+                            disabled={uploading || programmaBloccata || uploadedFiles.some(f => !f.is_broadcast && f.tag_students.length === 0)
                                 || (modoPubblica === 'programma' && !orarioValido(istanteProgrammato))}
                             className="w-full py-3.5 rounded-2xl bg-kidville-green text-kidville-yellow font-barlow font-black text-lg uppercase tracking-wide hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-kidville-green/20"
                         >
