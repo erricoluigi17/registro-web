@@ -409,6 +409,10 @@ const COPERTI_ATTESI: Record<string, number> = {
     // `segnalazioni` resta su `leggiVive` e da oggi esclude anche le programmate: un contenuto non uscito non si segnala.
     'src/app/api/tasks/route.ts': 1,
     'src/app/api/segnalazioni/route.ts': 1,
+    // 2026-12 (Galleria programmata, Task 3, ripiego): l'adattatore dello storico per alunno legge la galleria da `tutte(...)`
+    // con la tabella come stringa (il lock non la vede), ma la SONDA del ripiego è una `.from('galleria_media_v2')` diretta,
+    // dichiarata con `soloProgrammate`: una lettura nuova, quindi 1. Serve a sapere se `programmata_per` manca davvero.
+    'src/lib/storici/adattatori/servizi-comunicazioni.ts': 1,
     'src/app/api/educator-sections/route.ts': 1,
     // 2026-11-07 (Compito 3.6), sceso da 4 a 2: le DUE scritture dichiarate (sgancio del tag e cancellazione
     // definitiva) passano ora dall'RPC `anno_oblio_scrivi` (`update|delete galleria_media_v2|id`, senza cintura sul

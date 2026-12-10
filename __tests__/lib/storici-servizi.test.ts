@@ -4,6 +4,7 @@ import type { CategoriaStorico } from '@/lib/storici/catalogo'
 
 const { audit, ricevutaPdf, attestazionePdf } = vi.hoisted(() => ({ audit: vi.fn(), ricevutaPdf: vi.fn(), attestazionePdf: vi.fn() }))
 vi.mock('@/lib/logging/logger', () => ({ logEvento: vi.fn(), logErrore: vi.fn(), logOk: vi.fn() }))
+import { logEvento } from '@/lib/logging/logger'
 vi.mock('@/lib/chat/vigilanza-audit', () => ({ registraAccessoVigilanza: audit }))
 vi.mock('@/lib/pagamenti/pdf', () => ({ buildRicevutaFamigliaPdf: ricevutaPdf, buildAttestazionePdf: attestazionePdf }))
 import { raccogliServizio } from '@/lib/storici/adattatori/servizi'
@@ -62,6 +63,7 @@ function fintoDb(tabelle: Record<string, Row[]>, guasti: Record<string, { code: 
         return q
       },
       order(c: string) { ordini.push(c); return q },
+      limit(n: number) { da = 0; a = n - 1; return q },
       range(inizio: number, fine: number) { da = inizio; a = fine; lettura.range = [da, a]; return q },
       then<T>(risolvi: (v: { data: Row[] | null; error: unknown }) => T): Promise<T> {
         letture.push(lettura)
@@ -209,25 +211,49 @@ describe('adattatori dei servizi storici', () => {
     expect(s?.righe[0]).toMatchObject({ riferimento: 'Media galleria uscito' })
   })
 
-  it('galleria: su un database SENZA la colonna `programmata_per` ripete la lettura col solo filtro del cestino', async () => {
-    const base = { scuola_id: SCUOLA, created_at: '2026-01-12T10:00:00Z', tag_students: [A], caption: 'Disegno fittizio', file_type: 'foto', file_url: 'uploads/foto.jpg', eliminato_il: null, file_rimosso_il: null }
-    const guasti: Record<string, { code: string; message: string }> = { galleria_media_v2: { code: '42703', message: 'column galleria_media_v2.programmata_per does not exist' } }
-    const { ctx, letture } = contesto({ galleria_media_v2: [{ ...base, id: 'ok' }] }, { guasti })
-    // La colonna manca solo alla PRIMA lettura: dalla seconda (senza il filtro nuovo) il database risponde.
-    const originale = ctx.db.from.bind(ctx.db)
+  /** Il finto db fallisce su `galleria_media_v2` finché `guasti` ha la voce; la voce cade alla chiamata `from` numero `quando`. */
+  function galleriaCheGuarisce(guasto: { code: string; message: string }, quando: number, righe: Row[]) {
+    const guasti: Record<string, { code: string; message: string }> = { galleria_media_v2: guasto }
+    const mock = contesto({ galleria_media_v2: righe }, { guasti })
+    const originale = mock.ctx.db.from.bind(mock.ctx.db)
     let chiamate = 0
-    ;(ctx.db as { from: unknown }).from = (tabella: string) => {
-      if (tabella === 'galleria_media_v2' && ++chiamate === 2) delete guasti.galleria_media_v2
+    ;(mock.ctx.db as { from: unknown }).from = (tabella: string) => {
+      if (tabella === 'galleria_media_v2' && ++chiamate === quando) delete guasti.galleria_media_v2
       return originale(tabella)
     }
+    return mock
+  }
+  const rigaGalleria = { scuola_id: SCUOLA, created_at: '2026-01-12T10:00:00Z', tag_students: [A], caption: 'Disegno fittizio', file_type: 'foto', file_url: 'uploads/foto.jpg', eliminato_il: null, file_rimosso_il: null, id: 'ok' }
+
+  it('galleria: lettura fallita + la sonda dice «colonna assente» → ripiego col solo filtro del cestino, un warn', async () => {
+    vi.mocked(logEvento).mockClear()
+    // 1ª chiamata: la lettura (fallisce); 2ª: la sonda (fallisce, 42703); 3ª: il ripiego (riesce).
+    const { ctx, letture } = galleriaCheGuarisce({ code: '42703', message: 'column galleria_media_v2.programmata_per does not exist' }, 3, [rigaGalleria])
     const s = await raccogliServizio(ctx, 'comunicazioni_galleria')
     expect(s?.righe).toHaveLength(1)
+    expect(letture.filter(l => l.tabella === 'galleria_media_v2')).toHaveLength(3)
+    expect(vi.mocked(logEvento).mock.calls.filter(c => (c[2] as { esito?: string })?.esito === 'degrado-programmate-colonna-assente')).toHaveLength(1)
+  })
+
+  it('galleria: lettura fallita ma la sonda RIESCE (guasto passeggero) → esce l’errore originale, nessuna lettura senza il filtro nuovo', async () => {
+    vi.mocked(logEvento).mockClear()
+    // 1ª chiamata: la lettura (fallisce, 57014); 2ª: la sonda (riesce). Una terza lettura non deve esserci.
+    const { ctx, letture } = galleriaCheGuarisce({ code: '57014', message: 'canceling statement' }, 2, [{ ...rigaGalleria, id: 'programmato', programmata_per: '2027-01-15T07:00:00Z' }])
+    await expect(raccogliServizio(ctx, 'comunicazioni_galleria')).rejects.toMatchObject({ codice: 'LETTURA_FALLITA' })
+    expect(letture.filter(l => l.tabella === 'galleria_media_v2')).toHaveLength(2)
+    expect(vi.mocked(logEvento).mock.calls.filter(c => (c[2] as { esito?: string })?.esito === 'degrado-programmate-colonna-assente')).toHaveLength(0)
+  })
+
+  it('galleria: un errore che NON è «colonna assente» (anche la sonda fallisce per altro) esce com’è, senza ripiego', async () => {
+    const { ctx, letture } = contesto({}, { guasti: { galleria_media_v2: { code: '42501', message: 'Permesso negato' } } })
+    await expect(raccogliServizio(ctx, 'comunicazioni_galleria')).rejects.toMatchObject({ codice: 'LETTURA_FALLITA' })
     expect(letture.filter(l => l.tabella === 'galleria_media_v2')).toHaveLength(2)
   })
 
-  it('galleria: un errore che NON è «colonna assente» resta quello di sempre, senza ripiego', async () => {
-    const { ctx, letture } = contesto({}, { guasti: { galleria_media_v2: { code: '42501', message: 'Permesso negato' } } })
-    await expect(raccogliServizio(ctx, 'comunicazioni_galleria')).rejects.toMatchObject({ codice: 'LETTURA_FALLITA' })
+  it('galleria: lettura riuscita → nessuna sonda', async () => {
+    const { ctx, letture } = contesto({ galleria_media_v2: [rigaGalleria] })
+    const s = await raccogliServizio(ctx, 'comunicazioni_galleria')
+    expect(s?.righe).toHaveLength(1)
     expect(letture.filter(l => l.tabella === 'galleria_media_v2')).toHaveLength(1)
   })
 

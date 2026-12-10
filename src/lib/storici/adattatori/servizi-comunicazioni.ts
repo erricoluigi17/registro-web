@@ -3,7 +3,7 @@ import type { CategoriaStorico } from '../catalogo'
 import { ErroreStorico } from '../db'
 import { registraAccessoVigilanza } from '@/lib/chat/vigilanza-audit'
 import { normalizzaAllegatoChat } from '@/lib/chat/allegati'
-import { soloVive, viveAncheProgrammate } from '@/lib/gallery/cestino'
+import { colonnaCestinoAssente, soloProgrammate, soloVive, viveAncheProgrammate } from '@/lib/gallery/cestino'
 import { BUCKET_AVVISI_ALLEGATI } from '@/lib/allegati/storage'
 import { logEvento } from '@/lib/logging/logger'
 import { postVisibileAiFigli, type PostTarget, type FiglioTarget } from '@/lib/news/target'
@@ -115,16 +115,19 @@ export async function raccogliComunicazioni(ctx: ContestoStorico, categoria: Cat
   if (categoria === 'comunicazioni_galleria') {
     const s = sezione(categoria, [['alunno', 'Alunno'], ['data', 'Data evento'], ['registrata', 'Caricamento reale'], ['riferimento', 'Riferimento media'], ['didascalia', 'Didascalia'], ['tipo', 'Tipo'], ['originale', 'Originale']])
     // «Viva» vuol dire non nel cestino E già uscita: un contenuto programmato non è stato comunicato a nessuno, quindi non entra
-    // nell'esportazione. Su un database senza `programmata_per` (il DB E2E della CI) `tutte` lancia `STORICI_NON_DISPONIBILI`
-    // (la colonna mancante non si distingue da lì): si ripete la lettura col solo filtro del cestino, perché senza la colonna non
-    // può esistere niente di programmato. Ogni altro errore resta quello di sempre.
+    // nell'esportazione. Se la prima lettura FALLISCE non si ripete alla cieca: `tutte` lancia `ErroreStorico` e il codice PostgREST
+    // si perde, e un guasto passeggero seguito da una seconda lettura senza il filtro nuovo metterebbe nell'esportazione contenuti
+    // NON ancora usciti. Una sonda diretta su `ctx.db` (errore grezzo, col suo codice) dice se `programmata_per` manca DAVVERO:
+    // solo allora (il DB E2E della CI, non migrato: senza la colonna non può esistere niente di programmato) si ripete col solo
+    // filtro del cestino. In ogni altro caso si rilancia l'errore ORIGINALE, senza seconda lettura.
     const leggiMedia = (filtroVive: (q: Query) => Query) => tutte(ctx, 'galleria_media_v2', 'id,scuola_id,tag_students,caption,file_url,file_type,created_at,giorno_competenza,eliminato_il,file_rimosso_il', q => periodoCompetenza(filtroVive(q.eq('scuola_id', ctx.richiesta.scuolaId).is('file_rimosso_il', null).overlaps('tag_students', ctx.alunni.map(a => a.id))), ctx, 'created_at'))
     let media: Riga[] = []
     if (ctx.alunni.length) {
       try { media = await leggiMedia(q => soloVive(q)) }
       catch (errore) {
-        if (!(errore instanceof ErroreStorico) || errore.codice !== 'STORICI_NON_DISPONIBILI') throw errore
-        logEvento('galleria', 'warn', { operazione: 'storici:comunicazioni_galleria', esito: 'degrado-programmate-colonna-assente' })
+        const sonda = await soloProgrammate(ctx.db.from('galleria_media_v2').select('id')).limit(1)
+        if (!colonnaCestinoAssente(sonda.error)) throw errore
+        logEvento('galleria', 'warn', { operazione: 'storici:comunicazioni_galleria', esito: 'degrado-programmate-colonna-assente', error_code: sonda.error?.code })
         media = await leggiMedia(q => viveAncheProgrammate(q, 'ripiego su un database senza la colonna programmata_per: senza la colonna non puo esistere niente di programmato'))
       }
     }
