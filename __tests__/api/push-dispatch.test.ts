@@ -546,6 +546,8 @@ describe('POST /api/push/dispatch — lo staff riceve in push solo la coda fattu
   it('l’elenco dei tipi dello staff in push nomina i due avvisi dei video', () => {
     expect(TIPI_PUSH_STAFF.has('video_esito')).toBe(true)
     expect(TIPI_PUSH_STAFF.has('video_liberatoria_revocata')).toBe(true)
+    // Chi programma può essere la segreteria: senza questo tipo l'avviso dei contenuti fermi resterebbe in campanella.
+    expect(TIPI_PUSH_STAFF.has('galleria_programmata_trattenuta')).toBe(true)
     // E nessun altro tipo nuovo è entrato per sbaglio: i tipi del repo che mettono un nome nel corpo restano fuori.
     for (const tipo of ['onboarding_completato', 'credenziali', 'assenza_comunicata', 'allergie_aggiornate']) {
       expect(TIPI_PUSH_STAFF.has(tipo), tipo).toBe(false)

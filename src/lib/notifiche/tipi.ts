@@ -260,6 +260,13 @@ export const TIPI_NOTIFICA: Record<string, TipoNotifica> = {
     gruppo: 'docente',
     descrizione: 'Quando un video che hai caricato in galleria viene pubblicato, oppure non si riesce a pubblicarlo',
   },
+  // Contenuti PROGRAMMATI che non sono usciti perché manca una liberatoria (pubblicazione programmata, 2026-12): a chi li ha caricati,
+  // che può essere anche la segreteria. Tipo PROPRIO: `galleria` è dei genitori. Testo senza nomi: solo un numero.
+  galleria_programmata_trattenuta: {
+    label: 'Contenuti programmati fermi',
+    gruppo: 'docente',
+    descrizione: 'Quando una foto o un video che hai programmato non esce perché manca una liberatoria.',
+  },
 
   // ── Staff / Segreteria ────────────────────────────────────────────────────
   mensa_allergia: {

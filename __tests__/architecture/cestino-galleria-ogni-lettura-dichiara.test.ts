@@ -421,6 +421,11 @@ const COPERTI_ATTESI: Record<string, number> = {
     'src/lib/gdpr/esegui.ts': 2,
     'src/lib/gdpr/cosa-distrugge.ts': 1,
     'src/lib/alunni/libera-spazio.ts': 1,
+    // 2026-12 (Galleria programmata, Task 8): il giro che annuncia le uscite. DUE occorrenze, entrambe `soloVive`: la LETTURA delle
+    // righe uscite e non ancora annunciate (le stesse che vede il giro SQL: lo dice la testata del file) e il TIMBRO `annuncio_il`
+    // (un `update` che tocca solo una riga viva e senza timbro). Se una delle due sparisce o ne nasce una terza, il numero si
+    // aggiorna QUI, a mano, col motivo.
+    'src/lib/gallery/programmate.ts': 2,
 }
 
 /**
