@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
 
 import itShared from '../../messages/it/shared.json'
 import itServizi from '../../messages/it/teacherServizi.json'
@@ -33,6 +33,7 @@ const h = vi.hoisted(() => ({
   elaboraFoto: vi.fn(),
   sync: vi.fn(),
   righeArchivio: [] as Array<Record<string, unknown>>,
+  propsSezione: [] as Array<{ query: string; ricarica: number; onCambiate?: () => void }>,
 }))
 
 vi.mock('@/lib/logging/client', () => ({
@@ -78,6 +79,18 @@ vi.mock('@/lib/media/video/upload', () => ({
   annullaCaricamentoVideo: h.annulla,
   concludiCaricamentoVideo: h.concludi,
 }))
+
+// Una SPIA davanti alla sezione vera: registra con quali props la pagina la disegna, e poi la lascia fare.
+vi.mock('@/components/features/gallery/ProgrammateSection', async (originale) => {
+  const vero = await originale<typeof import('@/components/features/gallery/ProgrammateSection')>()
+  return {
+    ...vero,
+    ProgrammateSection: (props: { query: string; ricarica: number; onCambiate?: () => void }) => {
+      h.propsSezione.push(props)
+      return <vero.ProgrammateSection {...props} />
+    },
+  }
+})
 
 import TeacherGalleryPage from '@/app/(dashboard)/teacher/gallery/page'
 import { cifreRomaDaIstante, orarioProposto } from '@/lib/gallery/orario-programmato'
@@ -141,6 +154,7 @@ beforeEach(() => {
   vi.setSystemTime(ADESSO)
   vi.clearAllMocks()
   localStorage.clear()
+  h.propsSezione.length = 0
   chiamate = []
   aperture = 0
   rifiutaVideo = false
@@ -475,5 +489,81 @@ describe('se il server non ha programmato', () => {
     fireEvent.click(bottonePubblica())
     await waitFor(() => expect(h.sync).toHaveBeenCalled())
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('la sezione «Programmate» nella galleria (compito 11)', () => {
+  const programmate = () => chiamate.filter((c) => c.url.includes('stato=programmate'))
+  const griglia = () => chiamate.filter((c) => c.url.startsWith('/api/gallery?classe=') && !c.url.includes('stato=') && !c.init?.method)
+
+  // Una risposta SEMPRE LA STESSA per la griglia: con un `media` nuovo a ogni lettura, nei test (dove `t` cambia a ogni render)
+  // la pagina rilegge in continuo e nessun conteggio vale. Con lo stesso riferimento `setMedia` non ridisegna niente.
+  const GRIGLIA_FISSA = json({ media: [], total: 0 })
+
+  /** Una riga programmata di venerdì 18/12 alle 16:00 di Roma: il resto del finto server resta quello di sempre. */
+  function conUnaProgrammata() {
+    const base = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const u = String(url)
+      if (u.includes('stato=programmate') && !init?.method) {
+        chiamate.push({ url: u, init })
+        return json({
+          media: [{ id: uuid(900), file_type: 'photo', file_url: null, programmata_per: '2026-12-18T15:00:00+00:00', trattenuta_il: null, trattenuta_motivo: null, created_at: '2026-12-15T08:00:00+00:00' }],
+          total: 1, limit: 100, offset: 0,
+        })
+      }
+      if (u.startsWith('/api/gallery?classe=') && !init?.method) {
+        chiamate.push({ url: u, init })
+        return GRIGLIA_FISSA
+      }
+      return base(url, init)
+    }))
+  }
+
+  /** I `ricarica` con cui la sezione è stata disegnata, in ordine: la pagina li passa, la sezione vera li usa. */
+  const vista = () => h.propsSezione
+
+  it('nel passo «galleria» la sezione legge le programmate della classe scelta, con l’identità della pagina', async () => {
+    conUnaProgrammata()
+    render(<TeacherGalleryPage />)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Programmate (1)' })).toBeInTheDocument()
+    expect(programmate()[0].url).toBe(`/api/gallery?classe=${encodeURIComponent(SEZIONE)}&stato=programmate&limit=100&offset=0`)
+    expect(programmate()[0].init?.headers).toEqual({ 'x-user-id': DOCENTE })
+    expect(vista().at(-1)?.query).toBe(`classe=${encodeURIComponent(SEZIONE)}`)
+    // Non sta negli altri passi: il passo dei bambini non la mostra.
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(itServizi.galleryCarica) }))
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Programmate (1)' })).toBeNull())
+  })
+
+  it('un caricamento riuscito con «Subito» fa salire `ricarica`, e la sezione rilegge', async () => {
+    conUnaProgrammata()
+    await finoAlTag(foto())
+    await waitFor(() => expect(vista().length).toBeGreaterThan(0))
+    const prima = vista().at(-1)!.ricarica
+    fireEvent.click(bottonePubblica())
+    await waitFor(() => expect(h.accodaFoto).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(vista().at(-1)!.ricarica).toBeGreaterThan(prima))
+    await waitFor(() => expect(programmate().length).toBeGreaterThanOrEqual(2))
+  })
+
+  it('un caricamento riuscito con «Programma» fa salire `ricarica`', async () => {
+    conUnaProgrammata()
+    await finoAlTag(foto())
+    await waitFor(() => expect(vista().length).toBeGreaterThan(0))
+    const prima = vista().at(-1)!.ricarica
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(1))
+    await waitFor(() => expect(h.accodaFoto).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(vista().at(-1)!.ricarica).toBeGreaterThan(prima))
+  })
+
+  it('`onCambiate` della sezione rilancia la lettura della griglia, una volta', async () => {
+    conUnaProgrammata()
+    render(<TeacherGalleryPage />)
+    await screen.findByRole('heading', { level: 2, name: 'Programmate (1)' })
+    await waitFor(() => expect(griglia().length).toBeGreaterThan(0))
+    const prima = griglia().length
+    await act(async () => { vista().at(-1)!.onCambiate?.() })
+    await waitFor(() => expect(griglia().length).toBe(prima + 1))
   })
 })

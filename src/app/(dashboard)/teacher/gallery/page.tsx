@@ -14,6 +14,7 @@ import { AnteprimaMedia } from '@/components/features/gallery/AnteprimaMedia';
 import { StudentTagger } from '@/components/features/gallery/StudentTagger';
 import { QuandoPubblicare, orarioValido } from '@/components/features/gallery/QuandoPubblicare';
 import { VideoInLavorazione } from '@/components/features/gallery/VideoInLavorazione';
+import { ProgrammateSection } from '@/components/features/gallery/ProgrammateSection';
 import { CodaFoto } from '@/components/features/gallery/CodaFoto';
 import { useVideoGalleria, type EsitoAvvio } from '@/components/features/gallery/use-video-galleria';
 import { syncPendingGalleryMedia } from '@/lib/offline/syncEngine';
@@ -161,6 +162,9 @@ function TeacherGalleryContent() {
     // Vale per TUTTE le foto e i video di un caricamento e, a caricamento concluso, torna a «Subito».
     const [modoPubblica, setModoPubblica] = useState<'subito' | 'programma'>('subito');
     const [istanteProgrammato, setIstanteProgrammato] = useState('');
+    // Sale dopo ogni caricamento riuscito (sia «Subito» sia «Programma»): la sezione «Programmate» rilegge il suo elenco.
+    const [ricaricaProgrammate, setRicaricaProgrammate] = useState(0);
+    const codaPrecedenteRef = useRef(0);
     // Il server ha pubblicato SUBITO ciò che l'insegnante aveva programmato (è più vecchio del client): le famiglie lo vedono
     // già, e l'unico modo che l'insegnante ha per saperlo è questo dialogo, che resta finché non lo chiude.
     const [nonProgrammateAperto, setNonProgrammateAperto] = useState(false);
@@ -314,6 +318,10 @@ function TeacherGalleryContent() {
             if (!ambitoCorrente()) return;
             setQueueRows(righe);
             setQueueNow(Date.now());
+            // La coda si è accorciata: delle foto sono arrivate al server (anche programmate, caricate offline). Non si bumpa a
+            // ogni lettura ma solo se la coda cala: un bump a ogni lettura rileggerebbe le programmate a ogni sincronizzazione.
+            if (righe.length < codaPrecedenteRef.current) setRicaricaProgrammate((n) => n + 1);
+            codaPrecedenteRef.current = righe.length;
         }
         catch { logClient({ livello: 'error', evento: 'offline', messaggio: 'gallery-coda-lettura-fallita' }); }
     }, [teacherId, sedeVideo, ambitoCorrente]);
@@ -433,7 +441,7 @@ function TeacherGalleryContent() {
         utenteId: teacherId,
         sede: sedeVideo,
         classi: sezione ? [sezione] : [],
-        onPubblicato: () => { void loadMedia(); },
+        onPubblicato: () => { setRicaricaProgrammate((n) => n + 1); void loadMedia(); },
     });
 
     const handleUploadFiles = (files: ElementoCaricabile[]) => {
@@ -811,7 +819,11 @@ function TeacherGalleryContent() {
             }
             if (nonProgrammate > 0) setNonProgrammateAperto(true);
             mostraAvvisi(avvisiDelGiro);
-            if (isOnline && (fotoAccodate > 0 || videoAvviati > 0 || videoNativiAvviati > 0)) await loadMedia();
+            if (isOnline && (fotoAccodate > 0 || videoAvviati > 0 || videoNativiAvviati > 0)) {
+                // Le programmate si rileggono anche con «Subito»: un caricamento riuscito non deve lasciare l'elenco com'era.
+                setRicaricaProgrammate((n) => n + 1);
+                await loadMedia();
+            }
         } catch (error) {
             logClient({ livello: 'error', evento: 'fetch', messaggio: `gallery-pubblicazione-fallita: ${nomeErrore(error)}`, route: '/teacher/gallery' });
             mostraAvvisi([...avvisiDelGiro, { tono: 'errore', testo: t('galleryErrCaricamentoGenerico') }]);
@@ -1070,6 +1082,14 @@ function TeacherGalleryContent() {
                             onRimuovi={videoGalleria.rimuovi}
                             onRiprova={videoGalleria.riprova}
                         />
+                        {/* Sopra la griglia: ciò che è caricato e aspetta di uscire. Una classe in sola lettura non programma niente. */}
+                        {!solaLettura && sezione && (
+                            <ProgrammateSection
+                                query={`classe=${encodeURIComponent(sezione)}`}
+                                ricarica={ricaricaProgrammate}
+                                onCambiate={() => { void loadMedia(); }}
+                            />
+                        )}
                         {loading ? (
                             <div className="flex flex-col items-center justify-center py-20 gap-3">
                                 <div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />

@@ -1,0 +1,650 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
+import { axe, toHaveNoViolations } from 'jest-axe'
+
+import itShared from '../../messages/it/shared.json'
+import enShared from '../../messages/en/shared.json'
+import { parse, TYPE, type MessageFormatElement } from '@formatjs/icu-messageformat-parser'
+import { ProgrammateSection } from '@/components/features/gallery/ProgrammateSection'
+
+/**
+ * LA SEZIONE «PROGRAMMATE» DELL'INSEGNANTE (compito 11 di «Galleria — pubblicazione programmata»).
+ *
+ * Il server è finto ma parla come quello vero: `GET /api/gallery?…&stato=programmate` a pagine, `PATCH
+ * /api/gallery/programmate` con un esito per id, `DELETE /api/gallery?id=`. Quello che si prova è ciò che parte (URL,
+ * intestazioni, corpo) e ciò che l'insegnante legge, non come è fatto il componente dentro.
+ *
+ * «Adesso» è fisso: mercoledì 16/12/2026, 10:00 a Roma (09:00 UTC, ora solare). Venerdì 18/12 alle 16:00 Roma sono le 15:00Z.
+ */
+
+expect.extend(toHaveNoViolations)
+
+const h = vi.hoisted(() => ({ logClient: vi.fn() }))
+vi.mock('@/lib/logging/client', () => ({
+  logClient: h.logClient,
+  nomeErrore: (e: unknown) => (e instanceof Error ? e.constructor.name : 'Sconosciuto'),
+}))
+vi.mock('@/lib/auth/use-session-identity', () => ({
+  useSessionIdentity: () => ({ userId: 'doc-1', role: 'educator', ready: true }),
+}))
+
+const ADESSO = new Date('2026-12-16T09:00:00.000Z')
+const OGGI_16 = '2026-12-16T15:00:00+00:00'
+const DOMANI_16 = '2026-12-17T15:00:00+00:00'
+const VEN_16 = '2026-12-18T15:00:00+00:00'
+const LUN_12_30 = '2026-12-14T11:30:00+00:00'
+
+interface Riga {
+  id: string
+  file_type: string
+  file_url: string | null
+  programmata_per: string | null
+  trattenuta_il: string | null
+  trattenuta_motivo: string | null
+  created_at: string
+}
+
+let contatore = 0
+function riga(programmataPer: string | null, extra: Partial<Riga> = {}): Riga {
+  contatore += 1
+  return {
+    id: `00000000-0000-4000-8000-${String(contatore).padStart(12, '0')}`,
+    file_type: 'photo',
+    file_url: `https://esempio.test/firmato/${contatore}.jpg`,
+    programmata_per: programmataPer,
+    trattenuta_il: null,
+    trattenuta_motivo: null,
+    created_at: '2026-12-15T08:00:00+00:00',
+    ...extra,
+  }
+}
+const ferma = (motivo: 'liberatoria' | 'ripristino', per: string | null = LUN_12_30) =>
+  riga(per, { trattenuta_il: '2026-12-15T09:00:00+00:00', trattenuta_motivo: motivo })
+
+function risposta(stato: number, corpo: unknown): Response {
+  return { ok: stato >= 200 && stato < 300, status: stato, json: async () => corpo } as unknown as Response
+}
+
+interface Server {
+  righe: Riga[]
+  /** Totale dichiarato dalla GET, se diverso dalle righe. */
+  total?: number
+  patch: (corpo: { ids: string[]; azione: string; programmata_per?: string }) => Response
+  elimina: (id: string) => Response
+}
+let server: Server
+let chiamate: Array<{ url: string; init?: RequestInit }>
+
+function nuovoServer(righe: Riga[]): Server {
+  return {
+    righe,
+    patch: ({ ids }) => risposta(200, { esiti: ids.map((id) => ({ id, esito: 'riprogrammata' })) }),
+    elimina: () => risposta(200, { success: true }),
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(ADESSO)
+  h.logClient.mockClear()
+  chiamate = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      chiamate.push({ url, init })
+      if (init?.method === 'PATCH') {
+        return server.patch(JSON.parse(String(init.body)))
+      }
+      if (init?.method === 'DELETE') {
+        return server.elimina(new URL(url, 'http://x').searchParams.get('id') as string)
+      }
+      const q = new URL(url, 'http://x').searchParams
+      const limit = Number(q.get('limit'))
+      const offset = Number(q.get('offset'))
+      return risposta(200, {
+        media: server.righe.slice(offset, offset + limit),
+        total: server.total ?? server.righe.length,
+        limit,
+        offset,
+      })
+    }),
+  )
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+const gets = () => chiamate.filter((c) => !c.init?.method || c.init.method === 'GET')
+const patches = () => chiamate.filter((c) => c.init?.method === 'PATCH')
+const deletes = () => chiamate.filter((c) => c.init?.method === 'DELETE')
+const corpoDi = (c: { init?: RequestInit }) => JSON.parse(String(c.init?.body))
+
+async function monta(righe: Riga[], props: { onCambiate?: () => void; ricarica?: number } = {}) {
+  server = nuovoServer(righe)
+  const vista = render(<ProgrammateSection query="classe=2A" ricarica={props.ricarica ?? 0} onCambiate={props.onCambiate} />)
+  if (righe.length > 0) await screen.findByRole('heading', { level: 2 })
+  return vista
+}
+
+/** 12 contenuti per venerdì 16:00 (11 foto + 1 video), 2 per domani, 2 foto ferme: sono i 14+ del bozzetto. */
+const bozzetto = () => [
+  ...Array.from({ length: 11 }, () => riga(VEN_16)),
+  riga(VEN_16, { file_type: 'video', file_url: null }),
+  riga(DOMANI_16),
+  riga(DOMANI_16, { file_type: 'video', file_url: null }),
+  ferma('liberatoria'),
+  ferma('liberatoria'),
+]
+
+describe('lettura', () => {
+  it('chiama la GET con la classe, lo stato e la pagina, con l’identità della pagina', async () => {
+    await monta([riga(VEN_16)])
+    expect(gets()[0].url).toBe('/api/gallery?classe=2A&stato=programmate&limit=100&offset=0')
+    expect(gets()[0].init?.headers).toEqual({ 'x-user-id': 'doc-1' })
+  })
+
+  it('legge le pagine finché `total` lo chiede', async () => {
+    server = nuovoServer(Array.from({ length: 150 }, () => riga(VEN_16)))
+    render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Programmate (150)' })).toBeInTheDocument()
+    expect(gets().map((c) => c.url)).toEqual([
+      '/api/gallery?classe=2A&stato=programmate&limit=100&offset=0',
+      '/api/gallery?classe=2A&stato=programmate&limit=100&offset=100',
+    ])
+  })
+
+  it('si ferma a 500 righe anche se `total` ne dichiara di più', async () => {
+    server = nuovoServer(Array.from({ length: 900 }, () => riga(VEN_16)))
+    render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Programmate (500)' })).toBeInTheDocument()
+    expect(gets()).toHaveLength(5)
+  })
+
+  it('zero programmate: non disegna niente, né titolo né riquadro', async () => {
+    const { container } = await monta([])
+    await waitFor(() => expect(gets()).toHaveLength(1))
+    expect(container.textContent).toBe('')
+    expect(screen.queryByRole('heading')).toBeNull()
+  })
+
+  it('quando `ricarica` cambia, rilegge', async () => {
+    const { rerender } = await monta([riga(VEN_16)])
+    expect(gets()).toHaveLength(1)
+    rerender(<ProgrammateSection query="classe=2A" ricarica={1} />)
+    await waitFor(() => expect(gets()).toHaveLength(2))
+  })
+
+  it('una risposta non ok dice l’errore dentro la sezione, e i gruppi già mostrati restano', async () => {
+    const { rerender } = await monta([riga(VEN_16)])
+    server.righe = []
+    const originale = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async () => risposta(500, {})))
+    rerender(<ProgrammateSection query="classe=2A" ricarica={1} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(itShared.galleriaProgrammateErroreLettura)
+    expect(screen.getByRole('heading', { level: 2, name: 'Programmate (1)' })).toBeInTheDocument()
+    vi.stubGlobal('fetch', originale)
+    expect(h.logClient).toHaveBeenCalledWith(expect.objectContaining({ messaggio: 'gallery-programmate-lettura-fallita', stato: 500 }))
+  })
+
+  it('un errore di rete dice lo stesso errore', async () => {
+    server = nuovoServer([])
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(itShared.galleriaProgrammateErroreLettura)
+  })
+})
+
+describe('cambio di perimetro', () => {
+  it('cambiata la classe i gruppi e l’errore di prima spariscono SUBITO, prima che la lettura nuova risponda', async () => {
+    const { rerender } = await monta([riga(VEN_16)])
+    expect(screen.getByRole('heading', { level: 2 })).toBeInTheDocument()
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined))) // la classe nuova non risponde
+    rerender(<ProgrammateSection query="classe=3B" ricarica={0} />)
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('la risposta lenta della classe lasciata non sovrascrive quella nuova', async () => {
+    server = nuovoServer([riga(VEN_16)])
+    let rispondiA: (r: Response) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (String(url).includes('classe=2A')) return new Promise<Response>((r) => { rispondiA = r })
+      return Promise.resolve(risposta(200, { media: [riga(DOMANI_16), riga(DOMANI_16)], total: 2, limit: 100, offset: 0 }))
+    }))
+    const { rerender } = render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    rerender(<ProgrammateSection query="classe=3B" ricarica={0} />)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Programmate (2)' })).toBeInTheDocument()
+    await act(async () => { rispondiA(risposta(200, { media: [riga(VEN_16)], total: 1, limit: 100, offset: 0 })) })
+    expect(screen.getByRole('heading', { level: 2, name: 'Programmate (2)' })).toBeInTheDocument()
+  })
+})
+
+describe('gruppi', () => {
+  it('titolo col totale; un gruppo per minuto in ordine di orario; foto e video con i plurali', async () => {
+    await monta(bozzetto())
+    expect(screen.getByRole('heading', { level: 2, name: 'Programmate (16)' })).toBeInTheDocument()
+    const titoli = screen.getAllByRole('heading', { level: 3 }).map((e) => e.textContent)
+    expect(titoli).toEqual(['Domani alle 16:00', 'ven 18/12 alle 16:00', expect.stringContaining('Ferme: 2 foto')])
+    expect(screen.getByText('11 foto, 1 video')).toBeInTheDocument()
+    expect(screen.getByText('1 foto, 1 video')).toBeInTheDocument()
+  })
+
+  it('«Oggi alle …» per un orario di oggi; «1 foto» e «1 video» al singolare', async () => {
+    await monta([riga(OGGI_16), riga(DOMANI_16, { file_type: 'video', file_url: null })])
+    expect(screen.getByRole('heading', { level: 3, name: 'Oggi alle 16:00' })).toBeInTheDocument()
+    expect(screen.getByText('1 foto')).toBeInTheDocument()
+    expect(screen.getByText('1 video')).toBeInTheDocument()
+  })
+
+  it('le righe di uno stesso minuto con secondi diversi stanno nello stesso gruppo', async () => {
+    await monta([riga('2026-12-18T15:00:05+00:00'), riga('2026-12-18T15:00:40+00:00')])
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(1)
+    expect(screen.getByText('2 foto')).toBeInTheDocument()
+  })
+
+  it('le righe ferme stanno in un gruppo «Ferme» a parte, con il motivo e l’orario che avevano', async () => {
+    await monta([riga(VEN_16), ferma('liberatoria'), ferma('ripristino')])
+    expect(screen.getByRole('heading', { level: 3, name: /Ferme: 2 foto/ })).toBeInTheDocument()
+    expect(screen.getByText('erano per lun 14/12 alle 12:30')).toBeInTheDocument()
+    expect(screen.getByText('manca una liberatoria')).toBeInTheDocument()
+    expect(screen.getByText('ripristinate dal cestino')).toBeInTheDocument()
+    // Le ferme non contano nei gruppi dell'orario: resta il solo gruppo di venerdì.
+    expect(screen.getByText('1 foto')).toBeInTheDocument()
+  })
+
+  it('i comandi hanno un nome che dice il gruppo', async () => {
+    await monta([riga(VEN_16), ferma('liberatoria')])
+    expect(screen.getByRole('button', { name: 'Cambia orario di ven 18/12 alle 16:00' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pubblica subito i contenuti di ven 18/12 alle 16:00' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Elimina i contenuti di ven 18/12 alle 16:00' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Apri e correggi i contenuti fermi' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Elimina i contenuti fermi' })).toBeInTheDocument()
+  })
+})
+
+describe('Cambia orario', () => {
+  it('apre giorno e ora precompilati; conferma spenta con un orario passato; alla conferma manda TUTTI gli id in cifre di Roma', async () => {
+    const onCambiate = vi.fn()
+    const righe = [riga(OGGI_16), riga(OGGI_16), riga(OGGI_16)]
+    await monta(righe, { onCambiate })
+    fireEvent.click(screen.getByRole('button', { name: 'Cambia orario di oggi alle 16:00' }))
+    const dialogo = await screen.findByRole('dialog')
+    expect(within(dialogo).getByLabelText(itShared.galleriaQuandoOra)).toHaveValue('16:00')
+    expect(within(dialogo).getByText('Vale per 3 contenuti.')).toBeInTheDocument()
+
+    const conferma = within(dialogo).getByRole('button', { name: 'Cambia orario' })
+    fireEvent.change(within(dialogo).getByLabelText(itShared.galleriaQuandoOra), { target: { value: '09:00' } })
+    expect(within(dialogo).getByText('Scegli un orario futuro.')).toBeInTheDocument()
+    expect(conferma).toBeDisabled()
+
+    fireEvent.change(within(dialogo).getByLabelText(itShared.galleriaQuandoOra), { target: { value: '17:30' } })
+    expect(conferma).toBeEnabled()
+    server.patch = ({ ids }) => {
+      server.righe = server.righe.map((r) => ({ ...r, programmata_per: '2026-12-16T16:30:00+00:00' }))
+      return risposta(200, { esiti: ids.map((id) => ({ id, esito: 'riprogrammata' })) })
+    }
+    fireEvent.click(conferma)
+
+    await waitFor(() => expect(patches()).toHaveLength(1))
+    expect(corpoDi(patches()[0])).toEqual({ ids: righe.map((r) => r.id), azione: 'cambia_orario', programmata_per: '2026-12-16T17:30' })
+    expect(patches()[0].init?.headers).toMatchObject({ 'x-user-id': 'doc-1' })
+    // Rilegge e avvisa chi sta intorno.
+    expect(await screen.findByRole('heading', { level: 3, name: 'Oggi alle 17:30' })).toBeInTheDocument()
+    expect(onCambiate).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status')).toHaveTextContent('3 contenuti riprogrammati.')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('un orario fuori dai 60 giorni dice il suo messaggio e non si conferma', async () => {
+    await monta([riga(OGGI_16)])
+    fireEvent.click(screen.getByRole('button', { name: 'Cambia orario di oggi alle 16:00' }))
+    const dialogo = await screen.findByRole('dialog')
+    fireEvent.change(within(dialogo).getByLabelText(itShared.galleriaQuandoGiorno), { target: { value: '30/03/2027' } })
+    expect(within(dialogo).getByText('Puoi programmare al massimo 60 giorni avanti.')).toBeInTheDocument()
+    expect(within(dialogo).getByRole('button', { name: 'Cambia orario' })).toBeDisabled()
+  })
+
+  it('«Annulla» chiude senza chiamare niente', async () => {
+    await monta([riga(OGGI_16)])
+    fireEvent.click(screen.getByRole('button', { name: 'Cambia orario di oggi alle 16:00' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Annulla' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(patches()).toHaveLength(0)
+  })
+
+  it('un gruppo di più di 100 contenuti si spezza in richieste da 100', async () => {
+    const righe = Array.from({ length: 150 }, () => riga(OGGI_16))
+    await monta(righe)
+    fireEvent.click(screen.getByRole('button', { name: 'Cambia orario di oggi alle 16:00' }))
+    const dialogo = await screen.findByRole('dialog')
+    fireEvent.change(within(dialogo).getByLabelText(itShared.galleriaQuandoOra), { target: { value: '17:30' } })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cambia orario' }))
+    await waitFor(() => expect(patches()).toHaveLength(2))
+    expect(corpoDi(patches()[0]).ids).toHaveLength(100)
+    expect(corpoDi(patches()[1]).ids).toHaveLength(50)
+    expect(new Set([...corpoDi(patches()[0]).ids, ...corpoDi(patches()[1]).ids]).size).toBe(150)
+  })
+
+  it('un orario rifiutato dal server (400) dice il messaggio del catalogo e rilegge', async () => {
+    await monta([riga(OGGI_16)])
+    fireEvent.click(screen.getByRole('button', { name: 'Cambia orario di oggi alle 16:00' }))
+    const dialogo = await screen.findByRole('dialog')
+    fireEvent.change(within(dialogo).getByLabelText(itShared.galleriaQuandoOra), { target: { value: '17:30' } })
+    server.patch = () => risposta(400, { error: 'Orario di pubblicazione non valido', codice: 'PROGRAMMAZIONE_ORARIO_NON_VALIDO' })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cambia orario' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(itShared.erroreProgrammazioneOrarioNonValido)
+    await waitFor(() => expect(gets()).toHaveLength(2))
+  })
+})
+
+describe('Pubblica subito', () => {
+  it('chiede conferma, poi manda la PATCH con tutti gli id; rilegge e chiama onCambiate', async () => {
+    const onCambiate = vi.fn()
+    const righe = Array.from({ length: 12 }, () => riga(VEN_16))
+    await monta(righe, { onCambiate })
+    fireEvent.click(screen.getByRole('button', { name: 'Pubblica subito i contenuti di ven 18/12 alle 16:00' }))
+    const dialogo = await screen.findByRole('dialog')
+    expect(within(dialogo).getByText('Pubblicare adesso 12 contenuti? Le famiglie li vedranno e riceveranno un avviso.')).toBeInTheDocument()
+    expect(patches()).toHaveLength(0)
+
+    server.patch = ({ ids }) => {
+      server.righe = []
+      return risposta(200, { esiti: ids.map((id) => ({ id, esito: 'pubblicata' })) })
+    }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Pubblica subito' }))
+    await waitFor(() => expect(patches()).toHaveLength(1))
+    expect(corpoDi(patches()[0])).toEqual({ ids: righe.map((r) => r.id), azione: 'pubblica_subito' })
+    await waitFor(() => expect(onCambiate).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('status')).toHaveTextContent('12 contenuti pubblicati.')
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  })
+
+  it('il doppio click non manda due richieste', async () => {
+    await monta([riga(VEN_16)])
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti/ }))
+    const dialogo = await screen.findByRole('dialog')
+    let sblocca: () => void = () => {}
+    server.patch = ({ ids }) => {
+      void ids
+      return risposta(200, { esiti: [] })
+    }
+    const pronto = new Promise<void>((r) => { sblocca = r })
+    const fetchOriginale = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') { chiamate.push({ url, init }); await pronto; return risposta(200, { esiti: [] }) }
+      return fetchOriginale(url, init)
+    }))
+    const conferma = within(dialogo).getByRole('button', { name: 'Pubblica subito' })
+    fireEvent.click(conferma)
+    fireEvent.click(conferma)
+    await waitFor(() => expect(conferma).toHaveAttribute('aria-disabled', 'true'))
+    expect(patches()).toHaveLength(1)
+    sblocca()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(patches()).toHaveLength(1)
+  })
+
+  it('«ferma-liberatoria» e «non-autorizzata» hanno il loro testo; gli altri esiti no', async () => {
+    const righe = [riga(VEN_16), riga(VEN_16), riga(VEN_16), riga(VEN_16)]
+    await monta(righe)
+    server.patch = ({ ids }) => risposta(200, {
+      esiti: [
+        { id: ids[0], esito: 'ferma-liberatoria' },
+        { id: ids[1], esito: 'non-autorizzata' },
+        { id: ids[2], esito: 'non-programmata' },
+        { id: ids[3], esito: 'non-trovata' },
+      ],
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pubblica subito' }))
+    const stato = await screen.findByRole('status')
+    await waitFor(() => expect(stato).toHaveTextContent('Manca ancora una liberatoria: restano ferme.'))
+    expect(stato).toHaveTextContent('Alcuni contenuti non sono tuoi: non sono stati toccati.')
+    expect(stato).not.toHaveTextContent('pubblicat')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('un 500 a metà elenco mostra l’errore E rilegge l’elenco (alcuni id possono essere già cambiati)', async () => {
+    const onCambiate = vi.fn()
+    await monta([riga(VEN_16), riga(VEN_16)], { onCambiate })
+    server.patch = () => {
+      server.righe = server.righe.slice(1)
+      return risposta(500, { error: 'Errore', codice: 'SCRITTURA_FALLITA' })
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pubblica subito' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Programmate (1)' })).toBeInTheDocument())
+    expect(gets()).toHaveLength(2)
+    expect(onCambiate).toHaveBeenCalled()
+  })
+
+  it('un 503 dice che la programmazione non è disponibile', async () => {
+    await monta([riga(VEN_16)])
+    server.patch = () => risposta(503, { error: 'x', codice: 'CARICAMENTO_NON_DISPONIBILE' })
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pubblica subito' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('La programmazione non è disponibile in questo momento. Riprova fra poco.')
+    expect(screen.getByRole('heading', { level: 2 })).toBeInTheDocument()
+  })
+
+  it('una rete caduta dice l’errore generico e il gruppo resta', async () => {
+    await monta([riga(VEN_16)])
+    server.patch = () => { throw new TypeError('Failed to fetch') }
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pubblica subito' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(itShared.galleriaProgrammateErroreAzione)
+    expect(screen.getByRole('heading', { level: 3, name: 'ven 18/12 alle 16:00' })).toBeInTheDocument()
+  })
+})
+
+describe('Elimina', () => {
+  it('chiede conferma, poi chiama DELETE per ogni id, uno alla volta', async () => {
+    const onCambiate = vi.fn()
+    const righe = Array.from({ length: 3 }, () => riga(VEN_16))
+    await monta(righe, { onCambiate })
+    fireEvent.click(screen.getByRole('button', { name: 'Elimina i contenuti di ven 18/12 alle 16:00' }))
+    const dialogo = await screen.findByRole('dialog')
+    expect(within(dialogo).getByText('Eliminare 3 contenuti programmati? Finiscono nel cestino.')).toBeInTheDocument()
+    expect(deletes()).toHaveLength(0)
+    server.elimina = () => { server.righe = []; return risposta(200, { success: true }) }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Elimina' }))
+    await waitFor(() => expect(deletes()).toHaveLength(3))
+    expect(deletes().map((c) => c.url)).toEqual(righe.map((r) => `/api/gallery?id=${r.id}`))
+    await waitFor(() => expect(onCambiate).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('status')).toHaveTextContent('3 contenuti eliminati.')
+  })
+
+  it('al primo rifiuto si ferma, dice quanti ne ha eliminati e rilegge', async () => {
+    const righe = [riga(VEN_16), riga(VEN_16), riga(VEN_16)]
+    await monta(righe)
+    let n = 0
+    server.elimina = (id) => {
+      n += 1
+      if (n === 2) return risposta(500, { error: 'Errore' })
+      server.righe = server.righe.filter((r) => r.id !== id)
+      return risposta(200, { success: true })
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Elimina i contenuti di/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Elimina' }))
+    const errore = await screen.findByRole('alert')
+    expect(errore).toHaveTextContent('Eliminato 1 contenuto su 3: l’eliminazione si è fermata.')
+    expect(deletes()).toHaveLength(2)
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Programmate (2)' })).toBeInTheDocument())
+  })
+
+  it('un 404 vale come eliminato (il contenuto non c’è già più)', async () => {
+    await monta([riga(VEN_16), riga(VEN_16)])
+    server.elimina = () => risposta(404, { error: 'x' })
+    fireEvent.click(screen.getByRole('button', { name: /Elimina i contenuti di/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Elimina' }))
+    await waitFor(() => expect(deletes()).toHaveLength(2))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('un 403 mostra il testo del catalogo nel messaggio', async () => {
+    await monta([riga(VEN_16)])
+    server.elimina = () => risposta(403, { error: 'x', codice: 'SEDE_NON_ACCESSIBILE' })
+    fireEvent.click(screen.getByRole('button', { name: /Elimina i contenuti di/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Elimina' }))
+    const errore = await screen.findByRole('alert')
+    expect(errore).toHaveTextContent('Nessun contenuto eliminato su 1: l’eliminazione si è fermata.')
+    expect(errore.textContent?.length).toBeGreaterThan(70)
+  })
+
+  it('«Elimina» sul gruppo Ferme elimina solo le ferme', async () => {
+    const f1 = ferma('liberatoria')
+    const f2 = ferma('ripristino')
+    await monta([riga(VEN_16), f1, f2])
+    fireEvent.click(screen.getByRole('button', { name: 'Elimina i contenuti fermi' }))
+    const dialogo = await screen.findByRole('dialog')
+    expect(within(dialogo).getByText('Eliminare 2 contenuti programmati? Finiscono nel cestino.')).toBeInTheDocument()
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Elimina' }))
+    await waitFor(() => expect(deletes()).toHaveLength(2))
+    expect(deletes().map((c) => c.url).sort()).toEqual([`/api/gallery?id=${f1.id}`, `/api/gallery?id=${f2.id}`].sort())
+  })
+})
+
+describe('Apri e correggi', () => {
+  it('mostra i contenuti fermi uno per uno col testo del motivo e i tre comandi', async () => {
+    const lib = ferma('liberatoria')
+    const rip = ferma('ripristino')
+    await monta([riga(VEN_16), lib, rip])
+    fireEvent.click(screen.getByRole('button', { name: 'Apri e correggi i contenuti fermi' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Apri e correggi' })
+    expect(within(dialogo).getByText(itShared.galleriaProgrammateFermeSpiegaLiberatoria)).toBeInTheDocument()
+    expect(within(dialogo).getByText('Questo contenuto è stato ripristinato dal cestino. Scegli quando farlo uscire.')).toBeInTheDocument()
+    expect(within(dialogo).getByRole('heading', { level: 3, name: 'Foto 1 di 2' })).toBeInTheDocument()
+    expect(within(dialogo).getByRole('button', { name: 'Riprova a pubblicare: foto 1 di 2' })).toBeInTheDocument()
+    expect(within(dialogo).getByRole('button', { name: 'Cambia orario di foto 2 di 2' })).toBeInTheDocument()
+    expect(within(dialogo).getByRole('button', { name: 'Elimina foto 1 di 2' })).toBeInTheDocument()
+    // Miniatura: la foto ha il suo indirizzo firmato, decorativa.
+    expect(dialogo.querySelector('img')).toHaveAttribute('src', lib.file_url as string)
+  })
+
+  it('«Riprova a pubblicare» chiede conferma e manda la PATCH su quell’id solo', async () => {
+    const lib = ferma('liberatoria')
+    const altra = ferma('liberatoria')
+    await monta([lib, altra])
+    fireEvent.click(screen.getByRole('button', { name: 'Apri e correggi i contenuti fermi' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Apri e correggi' })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Riprova a pubblicare: foto 1 di 2' }))
+    const conferma = (await screen.findAllByRole('dialog')).at(-1) as HTMLElement
+    expect(within(conferma).getByText('Pubblicare adesso 1 contenuto? Le famiglie lo vedranno e riceveranno un avviso.')).toBeInTheDocument()
+    server.patch = ({ ids }) => {
+      server.righe = server.righe.filter((r) => r.id !== ids[0])
+      return risposta(200, { esiti: [{ id: ids[0], esito: 'pubblicata' }] })
+    }
+    fireEvent.click(within(conferma).getByRole('button', { name: 'Pubblica subito' }))
+    await waitFor(() => expect(patches()).toHaveLength(1))
+    expect(corpoDi(patches()[0])).toEqual({ ids: [lib.id], azione: 'pubblica_subito' })
+    // Resta una ferma: il dialogo «Apri e correggi» è ancora lì, con un solo contenuto.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 3, name: 'Foto 1 di 1' })).toBeInTheDocument())
+  })
+
+  it('«Cambia orario» su un contenuto fermo manda la PATCH su quell’id', async () => {
+    const lib = ferma('ripristino')
+    await monta([lib])
+    fireEvent.click(screen.getByRole('button', { name: 'Apri e correggi i contenuti fermi' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Apri e correggi' })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cambia orario di foto 1 di 1' }))
+    const orario = (await screen.findAllByRole('dialog')).at(-1) as HTMLElement
+    fireEvent.change(within(orario).getByLabelText(itShared.galleriaQuandoGiorno), { target: { value: '18/12/2026' } })
+    fireEvent.change(within(orario).getByLabelText(itShared.galleriaQuandoOra), { target: { value: '16:00' } })
+    fireEvent.click(within(orario).getByRole('button', { name: 'Cambia orario' }))
+    await waitFor(() => expect(patches()).toHaveLength(1))
+    expect(corpoDi(patches()[0])).toEqual({ ids: [lib.id], azione: 'cambia_orario', programmata_per: '2026-12-18T16:00' })
+  })
+
+  it('quando non resta niente di fermo il dialogo si chiude da solo e il fuoco torna in sezione', async () => {
+    const lib = ferma('liberatoria')
+    await monta([riga(VEN_16), lib])
+    fireEvent.click(screen.getByRole('button', { name: 'Apri e correggi i contenuti fermi' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Apri e correggi' })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Elimina foto 1 di 1' }))
+    const conferma = (await screen.findAllByRole('dialog')).at(-1) as HTMLElement
+    server.elimina = () => { server.righe = server.righe.filter((r) => r.id !== lib.id); return risposta(200, {}) }
+    fireEvent.click(within(conferma).getByRole('button', { name: 'Elimina' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 })))
+  })
+})
+
+describe('fuoco e annunci', () => {
+  it('chiuso il dialogo, se il gruppo sparisce il fuoco va al titolo della sezione, non sul body', async () => {
+    await monta([riga(OGGI_16), riga(VEN_16)])
+    const pulsante = screen.getByRole('button', { name: 'Pubblica subito i contenuti di oggi alle 16:00' })
+    pulsante.focus()
+    fireEvent.click(pulsante)
+    const dialogo = await screen.findByRole('dialog')
+    server.patch = ({ ids }) => {
+      server.righe = server.righe.filter((r) => !ids.includes(r.id))
+      return risposta(200, { esiti: ids.map((id) => ({ id, esito: 'pubblicata' })) })
+    }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Pubblica subito' }))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Programmate (1)' })).toBeInTheDocument())
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 })))
+  })
+
+  it('se il gruppo resta, il fuoco torna al comando che aveva aperto il dialogo', async () => {
+    await monta([riga(OGGI_16)])
+    const pulsante = screen.getByRole('button', { name: 'Cambia orario di oggi alle 16:00' })
+    pulsante.focus()
+    fireEvent.click(pulsante)
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Annulla' }))
+    expect(document.activeElement).toBe(pulsante)
+  })
+
+  it('gli esiti stanno in una regione viva che c’è già prima dell’azione', async () => {
+    const { container } = await monta([riga(OGGI_16)])
+    const regione = container.querySelector('[role="status"]')
+    expect(regione).not.toBeNull()
+    expect(regione).toHaveAttribute('aria-live', 'polite')
+  })
+})
+
+describe('accessibilità e lingua', () => {
+  it('nessuna violazione axe: sezione, dialogo Cambia orario, conferma, Apri e correggi', async () => {
+    const { container } = await monta(bozzetto())
+    expect(await axe(container)).toHaveNoViolations()
+
+    fireEvent.click(screen.getByRole('button', { name: /Cambia orario di ven/ }))
+    await screen.findByRole('dialog')
+    expect(await axe(container)).toHaveNoViolations()
+    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
+
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti di ven/ }))
+    await screen.findByRole('dialog')
+    expect(await axe(container)).toHaveNoViolations()
+    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apri e correggi i contenuti fermi' }))
+    await screen.findByRole('dialog', { name: 'Apri e correggi' })
+    expect(await axe(container)).toHaveNoViolations()
+  })
+
+  it('le chiavi nuove hanno la loro traduzione inglese con gli stessi segnaposto', () => {
+    const it = itShared as Record<string, string>
+    const en = enShared as Record<string, string>
+    const chiavi = Object.keys(it).filter((k) => k.startsWith('galleriaProgrammate'))
+    expect(chiavi.length).toBeGreaterThan(30)
+    // Gli ARGOMENTI ICU, letti dal parser vero (le etichette dei rami, come `{Foto}`, non lo sono).
+    const segnaposto = (m: string): string => {
+      const nomi = new Set<string>()
+      const visita = (els: MessageFormatElement[]): void => {
+        for (const e of els) {
+          if (e.type === TYPE.pound || e.type === TYPE.literal) continue
+          nomi.add(e.value)
+          if (e.type === TYPE.plural || e.type === TYPE.select) for (const o of Object.values(e.options)) visita(o.value)
+        }
+      }
+      visita(parse(m))
+      return [...nomi].sort().join(',')
+    }
+    for (const k of chiavi) {
+      expect(en[k], k).toBeTruthy()
+      expect(segnaposto(en[k]), k).toBe(segnaposto(it[k]))
+    }
+  })
+})
