@@ -171,6 +171,16 @@ test.describe('pagina /visita · con JavaScript', () => {
     await expect(page.locator('label[for="g-primaria"]')).toBeHidden();
   });
 
+  test('dal riquadro si arriva all’informativa della pagina e si torna al modulo', async ({ page }) => {
+    await page.goto('/visita');
+    await page.locator('#biscotti a', { hasText: 'Privacy' }).click();
+    await expect(page).toHaveURL(/\/visita\/privacy$/);
+    await expect(page.getByRole('heading', { name: 'La visita fissata' })).toBeVisible();
+    await page.locator('a[href="/visita#modulo"]').first().click();
+    await expect(page).toHaveURL(/\/visita#modulo$/);
+    await expect(page.locator('#modulo form')).toBeInViewport();
+  });
+
   test('il video parte solo quando lo si tocca', async ({ page }) => {
     await page.goto('/visita');
     await page.locator('#biscotti .no').click();

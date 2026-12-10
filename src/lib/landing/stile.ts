@@ -322,3 +322,19 @@ main.grazie{flex:1}
 
 export const CSS_VISITA = (BASE + VISITA).replace(/\n+/g, '\n').trim()
 export const CSS_GRAZIE = (BASE + GRAZIE).replace(/\n+/g, '\n').trim()
+
+/** `/visita/privacy`: una colonna di testo da leggere, sotto la fascia verde col logo. */
+const INFORMATIVA = `
+.testata{background:var(--vh);padding:22px 20px}
+.testata .logo{width:min(56vw,220px)}
+.informativa{padding:32px 0 48px}
+.informativa h1{font-size:40px;line-height:1;margin-bottom:8px}
+.informativa section{padding:22px 0 0}
+.informativa h2{font-size:24px;line-height:1.1;margin-bottom:8px}
+.informativa p+p,.informativa ul+p,.informativa p+ul{margin-top:10px}
+.informativa ul{margin:0;padding-left:20px}
+.informativa li+li{margin-top:6px}
+.informativa .data{margin-top:28px;font-size:14px}
+.informativa .torna{margin-top:20px;text-align:center}
+`
+export const CSS_INFORMATIVA = (BASE + INFORMATIVA).replace(/\n+/g, '\n').trim()

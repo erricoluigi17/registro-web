@@ -176,7 +176,7 @@ describe('pagina /visita · le fasce', () => {
     const piede = fascia('piede')
     expect(piede.textContent).toContain(CONTENUTI.piede.ragioneSociale)
     expect(piede.querySelector('.unito')?.textContent).toBe(`P.IVA ${CONTENUTI.piede.partitaIva}`)
-    expect(piede.querySelector('a[href="/privacy"]')).not.toBeNull()
+    expect(piede.querySelector('a[href="/visita/privacy"]')).not.toBeNull()
   })
 
   it('niente WhatsApp sulla pagina delle visite: è sulla pagina di grazie', () => {
@@ -232,7 +232,7 @@ describe('pagina /visita · il modulo, come quello dell’anno scorso, funziona 
     expect(casella.getAttribute('value')).toBe('si')
     const etichetta = casella.closest('label')!
     expect(etichetta.textContent).toBe(FRASE_CONSENSO)
-    expect(etichetta.querySelector('a[href="/privacy"]')?.textContent).toBe("l'Informativa sulla Privacy")
+    expect(etichetta.querySelector('a[href="/visita/privacy"]')?.textContent).toBe("l'Informativa sulla Privacy")
     expect(FRASE_CONSENSO).toMatch(/accetto di essere ricontattato, anche su WhatsApp\.$/)
   })
 
@@ -265,6 +265,15 @@ describe('pagina /visita · il modulo, come quello dell’anno scorso, funziona 
   it('i due pulsanti hanno lo stesso peso: una regola sola per tutti e due, nessuna per il sì o per il no', () => {
     expect(html).toMatch(/\.scelta-cookie label\{/)
     expect(html).not.toMatch(/\.scelta-cookie[^{}]*(\[value|\.si\b|\.no\b|:first|:last|:nth)/)
+  })
+
+  it('riquadro, casella e piè di pagina portano all’informativa della pagina; nessun link all’informativa dell’app', () => {
+    for (const [d, h] of [[doc, html], [grazie, htmlGrazie]] as const) {
+      expect(d.querySelector('#biscotti a')?.getAttribute('href')).toBe('/visita/privacy')
+      expect(d.querySelector('footer.piede a')?.getAttribute('href')).toBe('/visita/privacy')
+      expect(h).not.toContain('href="/privacy"')
+    }
+    expect(f.querySelector('label.consenso a')?.getAttribute('href')).toBe('/visita/privacy')
   })
 
   it('il riquadro dei cookie nomina Meta e Google; l’avviso dei dati nomina la risposta sui cookie', () => {

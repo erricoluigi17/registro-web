@@ -26,7 +26,7 @@ afterEach(() => {
 })
 
 describe('middleware · /visita', () => {
-  it.each(['/visita', '/visita/grazie'])('%s passa senza client Supabase e senza rete', async (percorso) => {
+  it.each(['/visita', '/visita/grazie', '/visita/privacy'])('%s passa senza client Supabase e senza rete', async (percorso) => {
     const { middleware } = await import('@/middleware')
     const { createServerClient } = await import('@supabase/ssr')
     const passaggio = await middleware(new NextRequest('https://app.invalid' + percorso + '?sede=cesa'))

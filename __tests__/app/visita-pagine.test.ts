@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as visita from '@/app/visita/route'
 import * as grazie from '@/app/visita/grazie/route'
+import * as informativa from '@/app/visita/privacy/route'
 
 /**
  * Le due pagine sono Route Handler statici: Next le rende una volta alla build e le serve uguali a tutti. Qui si
@@ -12,6 +13,7 @@ const chiedi = (h: typeof visita.GET, percorso: string) => h(new Request('https:
 describe.each([
   { nome: '/visita', modulo: visita, cerca: 'Richiedi informazioni' },
   { nome: '/visita/grazie', modulo: grazie, cerca: 'Vi scriviamo su WhatsApp' },
+  { nome: '/visita/privacy', modulo: informativa, cerca: 'La visita fissata' },
 ])('pagina $nome', ({ nome, modulo, cerca }) => {
   it('è statica', () => {
     expect(modulo.dynamic).toBe('force-static')

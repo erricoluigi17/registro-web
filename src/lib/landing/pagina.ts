@@ -48,7 +48,7 @@ function sindaco(prima: boolean): string {
   return `<img class="sindaco" src="/visita/sindaco.webp" width="360" height="540" alt="${alt}"${carica} decoding="async">`
 }
 
-const logo = (prima: boolean) =>
+export const logo = (prima: boolean) =>
   `<img class="logo" src="/visita/logo-giallo.webp" width="600" height="159" alt="Kidville"${prima ? '' : ' loading="lazy"'} decoding="async">`
 
 /** La stella del bollino: 24 punte corte, come quella della landing dell'anno scorso. */
@@ -90,7 +90,7 @@ const duePesi = (t: DuePesi) => `<span>${e(t.leggero)}</span> <strong>${e(t.fort
 /** Le parti fra `**` diventano nere. */
 const grassetti = (s: string) => s.split('**').map((x, i) => (i % 2 ? `<strong>${e(x)}</strong>` : e(x))).join('')
 
-function testa(c: ContenutiVisita, titolo: string, css: string): string {
+export function testa(c: ContenutiVisita, titolo: string, css: string): string {
   const descrizione = 'Nido, infanzia e primaria a Giugliano, Cesa e Aversa. Prenotate la visita: vi scriviamo su WhatsApp.'
   const font = (f: string) => `<link rel="preload" href="/visita/${f}.woff2" as="font" type="font/woff2" crossorigin>`
   return `<!doctype html><html lang="it"><head><meta charset="utf-8">` +
@@ -104,16 +104,17 @@ function testa(c: ContenutiVisita, titolo: string, css: string): string {
     `<script>${SCRIPT_TESTA}</script><style>${css}</style></head>`
 }
 
-function piede(c: ContenutiVisita, conFisso: boolean): string {
+export function piede(c: ContenutiVisita, conFisso: boolean): string {
   // Sulla pagina delle visite il fondo lascia spazio al pulsante fisso; sulla pagina di grazie il pulsante non c'è.
   return `<footer class="piede${conFisso ? ' con-fisso' : ''}" data-blocco="piede"><div class="dentro">` +
     `<p>${e(c.piede.ragioneSociale)} · <span class="unito">P.IVA ${e(c.piede.partitaIva)}</span></p>` +
-    `<p><a href="/privacy">Privacy</a> · <button type="button" id="rivedi-cookie">Cookie</button></p></div></footer>`
+    `<p><a href="/visita/privacy">Privacy</a> · <button type="button" id="rivedi-cookie">Cookie</button></p></div></footer>`
 }
 
-function bannerCookie(): string {
+/** Il riquadro dei cookie, uguale sulle tre pagine. Il link porta all'informativa della pagina, non a quella dell'app. */
+export function bannerCookie(): string {
   return `<div id="biscotti" class="biscotti" role="region" aria-label="Cookie"><p>Cookie di Meta e Google, solo per sapere ` +
-    `se gli annunci funzionano. <a href="/privacy">Privacy</a></p>` +
+    `se gli annunci funzionano. <a href="/visita/privacy">Privacy</a></p>` +
     `<div><button type="button" class="no">No</button><button type="button" class="si">Accetto</button></div></div>`
 }
 
@@ -244,7 +245,7 @@ function come(c: ContenutiVisita): string {
 function testoConsenso(): string {
   const chiave = "l'Informativa sulla Privacy"
   const [prima, dopo] = FRASE_CONSENSO.split(chiave)
-  return `${e(prima)}<a href="/privacy">${e(chiave)}</a>${e(dopo ?? '')}`
+  return `${e(prima)}<a href="/visita/privacy">${e(chiave)}</a>${e(dopo ?? '')}`
 }
 
 /** Un campo del modulo. Su tablet e computer nome, cognome, telefono ed email stanno a due a due (`mezzo`). */
