@@ -24,7 +24,8 @@ section{padding:36px 0}
 .testata{background:var(--v);color:var(--c);padding:10px 0}
 .testata .dentro{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .logo{display:block;width:112px;height:38px;background:url(/visita/logo.webp) no-repeat 0 50%/contain}
-.testata p{margin:0;font-size:13px;line-height:1.2;text-align:right;max-width:12em}
+.testata p{margin:0;font-size:13px;line-height:1.2;text-align:right}
+@media (min-width:360px){.testata p{white-space:nowrap}}
 .bottone{display:block;width:100%;border:0;border-radius:999px;background:var(--g);color:var(--vs);font-size:22px;text-transform:uppercase;text-decoration:none;text-align:center;padding:14px 20px;cursor:pointer;box-shadow:0 3px 0 #c99b00}
 .bottone:focus-visible,.scelta input:focus-visible+span{outline:3px solid var(--v);outline-offset:3px}
 .bottone[disabled]{opacity:.6}
@@ -58,10 +59,10 @@ form{background:var(--b);border-radius:var(--r);padding:18px 16px;box-shadow:0 2
 fieldset{border:0;margin:0 0 16px;padding:0;min-width:0}
 legend,.etichetta{font-weight:700;font-size:18px;margin-bottom:8px;padding:0;color:var(--vs)}
 .scelte{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.scelta{position:relative}
+.scelta{position:relative;display:flex}
 .scelta input{position:absolute;opacity:0;inset:0;margin:0}
-.scelta span{display:flex;flex-direction:column;justify-content:center;min-height:56px;border-radius:14px;border:2px solid var(--v);color:var(--v);text-align:center;font-size:20px;line-height:1.05;padding:6px 4px;cursor:pointer}
-.scelta small{font-family:system-ui,sans-serif;font-weight:400;font-size:12px;margin-top:2px}
+.scelta span{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:56px;border-radius:14px;border:2px solid var(--v);color:var(--v);text-align:center;font-size:20px;line-height:1.05;padding:6px 4px;cursor:pointer}
+.scelta small{font-family:system-ui,sans-serif;font-weight:400;font-size:12px;margin-top:2px;white-space:nowrap}
 .scelta input:checked+span{background:var(--v);color:#fff}
 .scelta input:disabled+span{opacity:.35;border-style:dashed;cursor:not-allowed}
 .nota-aversa{display:none;font-size:14px;color:var(--t2);margin:6px 0 0}
@@ -92,12 +93,15 @@ const SEZIONI = `
 .pannello{display:none}
 #g-nido:checked~.pannelli [data-giornata=nido],#g-infanzia:checked~.pannelli [data-giornata=infanzia],#g-primaria:checked~.pannelli [data-giornata=primaria]{display:block}
 .momento img{border-radius:14px;aspect-ratio:4/3;object-fit:cover;width:100%}
+.momento [data-foto]{display:none}
+.momento [data-foto=base]{display:block}
+html[data-sede=giugliano] .momento[data-alt~=giugliano] [data-foto=base],html[data-sede=aversa] .momento[data-alt~=aversa] [data-foto=base],html[data-sede=cesa] .momento[data-alt~=cesa] [data-foto=base]{display:none}
+html[data-sede=giugliano] .momento [data-foto=giugliano],html[data-sede=aversa] .momento [data-foto=aversa],html[data-sede=cesa] .momento [data-foto=cesa]{display:block}
 .momento h3{margin-top:10px;font-size:21px}
 .momento p{margin:0;font-size:15px}
 .elenco{list-style:none;margin:0;padding:0}
 .elenco li{position:relative;padding:8px 0 8px 40px;border-bottom:1px solid #f0dcc6}
 .elenco li::before{content:"✓";position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--g);color:var(--vs);font-weight:700;text-align:center;line-height:28px}
-.genitori .scorre{align-items:flex-start}
 .genitori .scorre>*{display:flex;flex-direction:column}
 .stelle{color:#e0a800;letter-spacing:2px;font-size:18px}
 blockquote{margin:6px 0 10px;font-size:15px;flex:1}
@@ -130,7 +134,9 @@ html[data-sede=giugliano] [data-sede-scheda=giugliano],html[data-sede=aversa] [d
 `
 
 const FISSI = `
-.piede{background:var(--vs);color:#d7ebe7;font-size:13px;padding:24px 0 110px}
+.piede{background:var(--vs);color:#d7ebe7;font-size:13px;padding:24px 0}
+.piede.con-fisso{padding-bottom:110px}
+.unito{white-space:nowrap}
 .piede a,.piede button{color:#fff}
 .piede button{background:none;border:0;font:inherit;text-decoration:underline;padding:0;cursor:pointer}
 html:not(.js) #rivedi-cookie{display:none}
@@ -146,6 +152,8 @@ html:not(.js) #rivedi-cookie{display:none}
 `
 
 const GRAZIE = `
+body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+main.grazie{flex:1}
 .grazie{padding:32px 0}
 .grazie .spunta{width:64px;height:64px;border-radius:50%;background:var(--v);color:var(--g);font:700 40px/64px system-ui,sans-serif;text-align:center}
 .grazie p{font-size:19px}

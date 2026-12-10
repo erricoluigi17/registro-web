@@ -182,3 +182,38 @@ test.describe('pagina /visita · senza JavaScript (browser dentro le app)', () =
     await expect(page.locator('[data-giornata="nido"]')).toBeHidden();
   });
 });
+
+test.describe('pagina /visita · impaginazione sul telefono', () => {
+  test('le recensioni sono alte uguali: sotto la fila non resta un vuoto', async ({ page }) => {
+    await page.goto('/visita');
+    const altezze = await page.locator('[data-recensione]').evaluateAll((el) => el.map((e) => Math.round(e.getBoundingClientRect().height)));
+    expect(altezze.length).toBeGreaterThan(3);
+    expect(Math.max(...altezze) - Math.min(...altezze)).toBeLessThanOrEqual(1);
+    const fila = await page.locator('#genitori .scorre').boundingBox();
+    expect(fila!.height - Math.max(...altezze)).toBeLessThanOrEqual(20);
+  });
+
+  test('i pulsanti dell’età sono alti uguali, e il motto sta su una riga', async ({ page }) => {
+    await page.goto('/visita?sede=cesa');
+    const eta = await page.locator('#modulo .passo-2 .scelta span').evaluateAll((el) => el.map((e) => Math.round(e.getBoundingClientRect().height)));
+    expect(new Set(eta).size).toBe(1);
+    const motto = await page.locator('.testata p').evaluate((e) => ({ alto: e.getBoundingClientRect().height, riga: parseFloat(getComputedStyle(e).lineHeight) }));
+    expect(motto.alto).toBeLessThanOrEqual(motto.riga * 1.2);
+  });
+
+  test('col link della sede la giornata mostra le foto di quella sede', async ({ page }) => {
+    await page.goto('/visita?sede=aversa&per=nido');
+    await expect(page.locator('[data-giornata="nido"] figure:visible figcaption').first()).toContainText('Kidville Aversa');
+    await page.goto('/visita');
+    await expect(page.locator('[data-giornata="nido"] figure:visible figcaption').first()).toContainText('Kidville Giugliano');
+  });
+
+  test('la pagina di grazie arriva in fondo allo schermo, senza fascia vuota', async ({ page }) => {
+    await page.goto('/visita/grazie?sede=cesa&per=nido&r=00000000-0000-4000-8000-000000000001');
+    await page.locator('#biscotti .no').click();
+    const piede = await page.locator('footer.piede').boundingBox();
+    const schermo = page.viewportSize()!;
+    expect(Math.round(piede!.y + piede!.height)).toBeGreaterThanOrEqual(schermo.height - 1);
+    expect(piede!.height).toBeLessThan(160);
+  });
+});

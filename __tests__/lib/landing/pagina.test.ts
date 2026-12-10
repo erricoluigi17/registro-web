@@ -25,7 +25,22 @@ describe('pagina /visita · i blocchi del piano', () => {
   it('la testata non ha menu né link che portano via', () => {
     const testata = doc.querySelector('[data-blocco="testata"]')!
     expect(testata.querySelectorAll('a, nav')).toHaveLength(0)
-    expect(testata.textContent).toContain('La città dove cresce chi gioca')
+    expect(testata.textContent).toContain('La città dove cresce chi\u00a0gioca')
+  })
+
+  it('il motto non lascia «gioca» da solo, e «P.IVA» resta attaccata al numero', () => {
+    expect(doc.querySelector('[data-blocco="testata"] p')?.textContent).toMatch(/chi\u00a0gioca$/)
+    expect(doc.querySelector('[data-blocco="piede"] .unito')?.textContent).toBe(`P.IVA ${CONTENUTI.piede.partitaIva}`)
+    expect(html).toMatch(/\.unito\{white-space:nowrap\}/)
+  })
+
+  it('le recensioni hanno lunghezze vicine (la fila prende l’altezza della più lunga)', () => {
+    const lunghezze = CONTENUTI.recensioni.map((r) => r.testo.length)
+    expect(Math.max(...lunghezze)).toBeLessThanOrEqual(260)
+  })
+
+  it('sotto il nome dell’età un testo corto, che sta su una riga', () => {
+    for (const p of doc.querySelectorAll('form .scelta small')) expect(p.textContent!.length).toBeLessThanOrEqual(10)
   })
 
   it('il pulsante fisso porta al modulo', () => {
@@ -52,6 +67,38 @@ describe('pagina /visita · i blocchi del piano', () => {
     const radio = doc.querySelectorAll('[data-blocco="giornata"] input[type="radio"][name="giornata"]')
     expect([...radio].map((r) => r.getAttribute('value'))).toEqual(['nido', 'infanzia', 'primaria'])
     expect(doc.querySelectorAll('[data-blocco="giornata"] [data-giornata]')).toHaveLength(3)
+  })
+
+  it('la giornata: col link della sede, le foto di quella sede dove ci sono, con la didascalia giusta', () => {
+    const NOMI = { giugliano: 'Kidville Giugliano', aversa: 'Kidville Aversa', cesa: 'Kidville Cesa' } as const
+    const conAlternative = doc.querySelectorAll('.momento[data-alt]')
+    expect(conAlternative.length).toBeGreaterThanOrEqual(6)
+    for (const a of conAlternative) {
+      const sedi = a.getAttribute('data-alt')!.split(' ')
+      for (const s of sedi) {
+        const fig = a.querySelector(`figure[data-foto="${s}"]`)
+        expect(fig, s).not.toBeNull()
+        expect(fig!.querySelector('figcaption')?.textContent).toContain(NOMI[s as keyof typeof NOMI])
+        expect(fig!.querySelector('img')?.getAttribute('loading')).toBe('lazy')
+      }
+      expect(a.querySelectorAll('figure[data-foto="base"]')).toHaveLength(1)
+    }
+    expect(html).toMatch(/html\[data-sede=cesa\] \.momento\[data-alt~=cesa\] \[data-foto=base\]/)
+    expect(html).toMatch(/html\[data-sede=cesa\] \.momento \[data-foto=cesa\]/)
+  })
+
+  it.each(['generale', 'giugliano', 'aversa', 'cesa'] as const)('la giornata vista da %s: nessuna foto ripetuta nello stesso pannello', (vista) => {
+    for (const eta of ['nido', 'infanzia', 'primaria'] as const) {
+      const file = CONTENUTI.giornate[eta].map((m) => (vista !== 'generale' && m.perSede?.[vista]) || m.foto).map((f) => f.file)
+      expect(new Set(file).size, `${eta} vista da ${vista}`).toBe(file.length)
+    }
+  })
+
+  it('il primo momento del nido e dell’infanzia mostra la sede del link', () => {
+    for (const s of ['aversa', 'cesa'] as const) {
+      expect(CONTENUTI.giornate.nido[0].perSede?.[s]?.didascalia).toContain(s === 'cesa' ? 'Kidville Cesa' : 'Kidville Aversa')
+    }
+    expect(CONTENUTI.giornate.infanzia[0].perSede?.aversa?.didascalia).toContain('Kidville Aversa')
   })
 
   it('le schede delle sedi: Aversa senza primaria, un pulsante che sceglie la sede', () => {
@@ -204,6 +251,12 @@ describe('pagina /visita/grazie', () => {
     expect(errore.textContent).toContain(CONTENUTI.whatsapp.leggibile)
     expect(errore.querySelector('a[href^="tel:"]')).not.toBeNull()
     expect(paginaGrazie(CONTENUTI)).toMatch(/#non-riuscito:target/)
+  })
+
+  it('il piè di pagina non lascia il vuoto del pulsante fisso, che qui non c’è, e la pagina arriva in fondo allo schermo', () => {
+    expect(grazie.querySelector('footer.piede')?.classList.contains('con-fisso')).toBe(false)
+    expect(doc.querySelector('footer.piede')?.classList.contains('con-fisso')).toBe(true)
+    expect(paginaGrazie(CONTENUTI)).toMatch(/main\.grazie\{flex:1\}/)
   })
 
   it('non si indicizza e non carica script esterni', () => {

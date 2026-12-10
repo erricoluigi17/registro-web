@@ -39,6 +39,11 @@ export interface Momento {
   titolo: string
   testo: string
   foto: Foto
+  /**
+   * La foto da mostrare quando il link dice la sede (`?sede=`), se fra le ritoccate ce n'è una adatta di quella sede.
+   * Scelta a mano perché nello stesso pannello una foto non si ripeta; la didascalia della foto dice già la sede giusta.
+   */
+  perSede?: Partial<Record<SedeSlug, Foto>>
 }
 
 export interface SchedaSede {
@@ -148,15 +153,21 @@ export const CONTENUTI: ContenutiVisita = {
   hero: F.festa,
   giornate: {
     nido: [
-      { titolo: 'Accoglienza', testo: 'Ogni mattina le stesse educatrici. Ritrovare le facce del giorno prima rende il distacco più semplice.', foto: F.gGioco },
-      { titolo: 'Gioco e musica', testo: 'Musica, psicomotricità e gioco, sempre nello stesso ordine: così sa cosa arriva dopo.', foto: F.gPsico },
-      { titolo: 'La pappa', testo: 'La pappa ogni giorno alla stessa ora. Quando vede il bavaglino, sa che arriva.', foto: F.cVolte },
+      { titolo: 'Accoglienza', testo: 'Ogni mattina le stesse educatrici. Ritrovare le facce del giorno prima rende il distacco più semplice.', foto: F.gGioco,
+        perSede: { cesa: F.cNido, aversa: F.aIngresso } },
+      { titolo: 'Gioco e musica', testo: 'Musica, psicomotricità e gioco, sempre nello stesso ordine: così sa cosa arriva dopo.', foto: F.gPsico,
+        perSede: { cesa: F.cNidoAula } },
+      { titolo: 'La pappa', testo: 'La pappa ogni giorno alla stessa ora. Quando vede il bavaglino, sa che arriva.', foto: F.cVolte,
+        perSede: { giugliano: F.gToyStory } },
       { titolo: 'La nanna', testo: 'Si dorme in una stanza fatta per il riposo, con la luce bassa e le stelle sul soffitto.', foto: F.gNanna },
-      { titolo: 'L’uscita', testo: 'Quando venite a prenderlo sapete già com’è andata: la giornata ve la raccontano nell’app.', foto: F.gDumbo },
+      { titolo: 'L’uscita', testo: 'Quando venite a prenderlo sapete già com’è andata: la giornata ve la raccontano nell’app.', foto: F.gDumbo,
+        perSede: { cesa: F.cGiardino, aversa: F.aBancone } },
     ],
     infanzia: [
-      { titolo: 'Accoglienza', testo: 'Si entra dalle 7:30, a Cesa dalle 7:00. In sezione ritrova la sua maestra e i compagni di ogni giorno.', foto: F.cVerde },
-      { titolo: 'Inglese', testo: 'Il madrelingua di British Institutes entra in classe durante l’orario di scuola. Jump, e saltano. Stop, e si fermano.', foto: F.gPeterPan },
+      { titolo: 'Accoglienza', testo: 'Si entra dalle 7:30, a Cesa dalle 7:00. In sezione ritrova la sua maestra e i compagni di ogni giorno.', foto: F.cVerde,
+        perSede: { aversa: F.aIngresso } },
+      { titolo: 'Inglese', testo: 'Il madrelingua di British Institutes entra in classe durante l’orario di scuola. Jump, e saltano. Stop, e si fermano.', foto: F.gPeterPan,
+        perSede: { cesa: F.cPianoAlto } },
       { titolo: 'Laboratori', testo: 'Scienze, pittura, musica, danza e teatro: imparano con le mani, e le maestre preparano ogni gioco come una lezione.', foto: F.scienziate },
       { titolo: 'A tavola', testo: 'La merenda e il pranzo tutti insieme: anche assaggiare è una cosa che si impara.', foto: F.merenda },
       { titolo: 'L’uscita', testo: 'Si esce entro le 16, o si resta al Long time fino alle 18. E nell’app trovate com’è andata.', foto: F.pittura },
@@ -177,7 +188,7 @@ export const CONTENUTI: ContenutiVisita = {
   recensioni: [
     { sede: 'cesa', stelle: 5, testo: 'E pensare che i primi giorni piangeva disperato, ad oggi vederlo felice mi riempie il cuore di gioia […] Grazie per la pazienza, vederlo sereno è la dimostrazione che sta in buone mani' },
     { sede: 'giugliano', stelle: 5, testo: 'Consiglio questa struttura. Ho trovato serietà e professionalità. Esperienza positiva e molto costruttiva. Le insegnanti del nido tutte molto dolci, pazienti e capaci.' },
-    { sede: 'giugliano', stelle: 5, testo: 'Ambiente fantastico, educatrici meravigliose, empatiche ma allo stesso tempo preparatissime. […] l’attenzione che mettono nel seguire non solo i bambini nei loro percorsi di crescita ma anche le famiglie mettendosi sempre a disposizione per un confronto o un consiglio. Una tranquillità impagabile per una mamma!' },
+    { sede: 'giugliano', stelle: 5, testo: '[…] l’attenzione che mettono nel seguire non solo i bambini nei loro percorsi di crescita ma anche le famiglie mettendosi sempre a disposizione per un confronto o un consiglio. Una tranquillità impagabile per una mamma!' },
     { sede: 'cesa', stelle: 5, testo: 'vedere la felicità negli occhi dei miei bambini ogni volta che entrano mi riempie il cuore di gioia. […] Una scuola colorata, inclusiva ,innovativa, e soprattutto una scuola dove non lascia indietro nessuno. La loro priorità è il benessere del bambino.' },
     { sede: 'giugliano', stelle: 5, testo: 'Consiglio vivamente questa scuola ..innanzitutto per la professionalità delle maestre e del direttore , i bambini sono veramente il fulcro :dalla didattica ai giochi per i più piccoli, per la creatività, per la mensa.' },
     { sede: 'giugliano', stelle: 5, testo: 'I miei bimbi di 1 e 2 anni hanno partecipato al campo estivo e non vediamo l’ora di iniziare l anno scolastico a settembre! Tutto perfetto, dalla direzione alle maestre♥️' },
@@ -249,5 +260,6 @@ export const CONTENUTI: ContenutiVisita = {
 
 /** Il nome dell'età come lo legge un genitore. */
 export const NOME_ETA: Record<Eta, string> = { nido: 'Nido', infanzia: 'Infanzia', primaria: 'Primaria' }
-export const ANNI_ETA: Record<Eta, string> = { nido: 'dai 3 mesi ai 3 anni', infanzia: 'dai 3 ai 6 anni', primaria: 'dai 6 agli 11 anni' }
+/** Sotto il nome dell'età, nei pulsanti del modulo: corto, perché stia su una riga sola in un terzo di telefono. */
+export const ANNI_ETA: Record<Eta, string> = { nido: '0-3 anni', infanzia: '3-6 anni', primaria: '6-11 anni' }
 export const COMUNE_SEDE: Record<SedeSlug, string> = { giugliano: 'Giugliano', aversa: 'Aversa', cesa: 'Cesa' }

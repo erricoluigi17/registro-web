@@ -55,12 +55,16 @@ function testa(c: ContenutiVisita, titolo: string, css: string, precarica: strin
 
 function testata(c: ContenutiVisita, blocco: boolean): string {
   return `<header class="testata"${blocco ? ' data-blocco="testata"' : ''}><div class="dentro">` +
-    `<span class="logo" role="img" aria-label="Kidville"></span><p>${e(c.payoff)}</p></div></header>`
+    `<span class="logo" role="img" aria-label="Kidville"></span><p>${e(senzaVedova(c.payoff))}</p></div></header>`
 }
 
+/** Lo spazio prima dell'ultima parola diventa indivisibile: se il testo va a capo, l'ultima parola non resta sola. */
+const senzaVedova = (s: string) => s.replace(/ (\S+)$/, '\u00a0$1')
+
 function piede(c: ContenutiVisita, blocco: boolean): string {
-  return `<footer class="piede"${blocco ? ' data-blocco="piede"' : ''}><div class="dentro">` +
-    `<p>${e(c.piede.ragioneSociale)} · P.IVA ${e(c.piede.partitaIva)}</p>` +
+  // Sulla pagina delle visite il fondo lascia spazio al pulsante fisso; sulla pagina di grazie il pulsante non c'è.
+  return `<footer class="piede${blocco ? ' con-fisso' : ''}"${blocco ? ' data-blocco="piede"' : ''}><div class="dentro">` +
+    `<p>${e(c.piede.ragioneSociale)} · <span class="unito">P.IVA ${e(c.piede.partitaIva)}</span></p>` +
     `<p><a href="/privacy">Privacy</a> · <button type="button" id="rivedi-cookie">Cookie</button></p></div></footer>`
 }
 
@@ -99,9 +103,21 @@ function modulo(c: ContenutiVisita, p: 'a' | 'b', conAvviso: boolean): string {
     `<button type="submit" class="bottone" data-testo="Prenotate la visita">Prenotate la visita</button></div></form>`
 }
 
+function figura(f: Foto, chiave: 'base' | SedeSlug): string {
+  const didascalia = f.didascalia ? `<figcaption>${e(f.didascalia)}</figcaption>` : ''
+  return `<figure data-foto="${chiave}">${img(f, MISURE_CARTA)}${didascalia}</figure>`
+}
+
+/**
+ * Un momento della giornata. Con `perSede` porta anche le foto delle sedi: il CSS mostra quella della sede del link
+ * (`html[data-sede]`) e nasconde quella di base. Le foto nascoste non si scaricano (`loading="lazy"` dentro un
+ * elemento non visibile), quindi il peso della pagina non cambia.
+ */
 function momento(m: Momento): string {
-  const didascalia = m.foto.didascalia ? `<figcaption>${e(m.foto.didascalia)}</figcaption>` : ''
-  return `<article class="momento"><figure>${img(m.foto, MISURE_CARTA)}${didascalia}</figure>` +
+  const alternative = SEDI_SLUG.filter((s) => m.perSede?.[s])
+  const attributo = alternative.length ? ` data-alt="${alternative.join(' ')}"` : ''
+  return `<article class="momento"${attributo}>${figura(m.foto, 'base')}` +
+    alternative.map((s) => figura(m.perSede![s]!, s)).join('') +
     `<h3>${e(m.titolo)}</h3><p>${e(m.testo)}</p></article>`
 }
 
