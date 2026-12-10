@@ -41,6 +41,9 @@ type Riga = Record<string, unknown>
 
 const h = vi.hoisted(() => ({
     logEvento: vi.fn(),
+    logErrore: vi.fn(),
+    /** Se valorizzato, l'UPDATE della riga con questo id risponde con un errore generico. */
+    fallisciUpdateDa: null as string | null,
     media: [] as Riga[],
     utenti: [] as Riga[],
     /** Ogni SCRITTURA eseguita sul finto database, in ordine. */
@@ -54,6 +57,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/lib/logging/logger', async (orig) => ({
     ...(await orig<typeof import('@/lib/logging/logger')>()),
     logEvento: h.logEvento,
+    logErrore: h.logErrore,
 }))
 
 // La porta d'uscita e l'annuncio sono i soggetti del Task 8 e hanno i loro test: qui si prova COME la route li chiama.
@@ -123,6 +127,9 @@ function filtra(s: Stato): Riga[] {
 function esegui(s: Stato): { data: Riga[] | null; error: { code: string } | null } {
     const err = erroreDi(s)
     if (err) return { data: null, error: err }
+    if (s.op === 'update' && s.tabella === 'galleria_media_v2' && h.fallisciUpdateDa && s.eq.some(([c, v]) => c === 'id' && v === h.fallisciUpdateDa)) {
+        return { data: null, error: { code: 'XX000' } }
+    }
     if (s.op === 'insert') {
         const riga = { ...(s.patch ?? {}) }
         h.scritture.push({ tabella: s.tabella, op: 'insert', patch: riga, toccate: 1 })
@@ -202,6 +209,7 @@ beforeEach(() => {
     vi.setSystemTime(ADESSO)
     h.scritture = []
     h.colonneAssenti = false
+    h.fallisciUpdateDa = null
     h.utenti = [
         { id: SEGR_A, ruolo: 'segreteria', role: 'segreteria', scuola_id: SEDE_A, nome: 'Anna', cognome: 'Inventata' },
         { id: EDU_A, ruolo: 'educator', role: 'educator', scuola_id: SEDE_A, nome: 'Maestra', cognome: 'Inventata' },
@@ -327,6 +335,42 @@ describe('PATCH /api/gallery/programmate — pubblica subito', () => {
         expect(h.annuncia.mock.calls[0][1]).toBe('gallery/programmate:PATCH')
         // La route non scrive da sé le colonne dell'uscita: le scrive la porta d'uscita.
         expect(scrittureSu('galleria_media_v2')).toHaveLength(0)
+    })
+
+    it('con DUE uscite l’annuncio parte UNA volta sola, DOPO l’ultimo rilascio', async () => {
+        const ordine: string[] = []
+        h.rilascia.mockImplementation(async (_s: unknown, a: { mediaId: string }) => {
+            ordine.push(`rilascia:${a.mediaId}`)
+            if (a.mediaId === PROG_FERMA) return { righe: [{ media_id: a.mediaId, sede_id: SEDE_A, autore_id: EDU_A, esito: 'trattenuta' }] }
+            if (a.mediaId === VIVA) return { righe: [] }
+            return { righe: [{ media_id: a.mediaId, sede_id: SEDE_A, autore_id: EDU_A, esito: 'uscita' }] }
+        })
+        h.annuncia.mockImplementation(async () => { ordine.push('annuncia'); return { annunciati: 2, falliti: 0 } })
+        const res = await chiama({ ids: [PROG_1, PROG_FERMA, PROG_DI_X, VIVA], azione: 'pubblica_subito' }, SEGR_A)
+        expect((await res.json()).esiti.map((e: { esito: string }) => e.esito)).toEqual(['pubblicata', 'ferma-liberatoria', 'pubblicata', 'non-programmata'])
+        expect(h.annuncia).toHaveBeenCalledTimes(1)
+        expect(ordine).toEqual([`rilascia:${PROG_1}`, `rilascia:${PROG_FERMA}`, `rilascia:${PROG_DI_X}`, `rilascia:${VIVA}`, 'annuncia'])
+    })
+
+    it('guasto del rilascio al SECONDO id → 500 di sempre, log con entita_id del secondo e n_fatte 1, nessun annuncio', async () => {
+        h.rilascia
+            .mockResolvedValueOnce({ righe: [{ media_id: PROG_1, sede_id: SEDE_A, autore_id: EDU_A, esito: 'uscita' }] })
+            .mockResolvedValueOnce({ errore: { code: 'XX000', message: 'boom' } })
+        const res = await chiama({ ids: [PROG_1, PROG_DI_X], azione: 'pubblica_subito' }, SEGR_A)
+        expect(res.status).toBe(500)
+        expect((await res.json()).codice).toBe('SCRITTURA_FALLITA')
+        const errore = h.logEvento.mock.calls.filter((c) => c[1] === 'error').map((c) => c[2] as Riga).find((c) => c.evento === 'rpc:galleria_programmate_rilascia')
+        expect(errore).toMatchObject({ entita_id: PROG_DI_X, azione: 'pubblica_subito', n: 2, n_fatte: 1, n_uscite_da_annunciare: 1 })
+        expect(h.annuncia).not.toHaveBeenCalled()
+    })
+
+    it('guasto dell’UPDATE di cambia_orario al SECONDO id → 500, log con entita_id del secondo e n_fatte 1', async () => {
+        h.fallisciUpdateDa = PROG_DI_X
+        const res = await chiama({ ids: [PROG_1, PROG_DI_X], azione: 'cambia_orario', programmata_per: NUOVO_ORARIO }, SEGR_A)
+        expect(res.status).toBe(500)
+        expect((await res.json()).codice).toBe('SCRITTURA_FALLITA')
+        const errore = h.logEvento.mock.calls.filter((c) => c[1] === 'error').map((c) => c[2] as Riga).find((c) => c.evento === 'db:galleria_media_v2')
+        expect(errore).toMatchObject({ entita_id: PROG_DI_X, azione: 'cambia_orario', n: 2, n_fatte: 1 })
     })
 
     it('se nessuna è uscita non si annuncia niente', async () => {

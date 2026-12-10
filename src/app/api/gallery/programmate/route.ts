@@ -149,6 +149,8 @@ export const PATCH = withRoute('gallery/programmate:PATCH', async (request: Requ
 
     // 5. LE AZIONI, una riga per volta.
     let nUscite = 0
+    // Quanti id hanno già un esito che ha cambiato qualcosa: serve al log di un guasto a metà elenco.
+    const nFatte = () => [...esiti.values()].filter((e) => e === 'riprogrammata' || e === 'pubblicata').length
     for (const media of daFare) {
       const id = media.id
 
@@ -164,7 +166,7 @@ export const PATCH = withRoute('gallery/programmate:PATCH', async (request: Requ
         ).select('id')
         if (colonnaCestinoAssente(res.error as { code?: string } | null)) return caricamentoNonDisponibile('scrittura-colonne-assenti')
         if (res.error) {
-          logErrore({ operazione: OPERAZIONE, stato: 500, evento: 'db:galleria_media_v2' }, res.error)
+          logEvento('galleria', 'error', { operazione: OPERAZIONE, esito: 'guasto-a-meta-elenco', stato: 500, evento: 'db:galleria_media_v2', entita_id: id, azione, n: ids.length, n_fatte: nFatte() }, res.error)
           return rispostaGuastoGiaRegistrato('scrittura')
         }
         if ((res.data ?? []).length === 0) {
@@ -190,7 +192,8 @@ export const PATCH = withRoute('gallery/programmate:PATCH', async (request: Requ
         if (colonnaCestinoAssente(rilascio.errore) || FUNZIONE_ASSENTE.has(rilascio.errore.code ?? '')) {
           return caricamentoNonDisponibile('rilascio-non-disponibile')
         }
-        logErrore({ operazione: OPERAZIONE, stato: 500, evento: 'rpc:galleria_programmate_rilascia' }, rilascio.errore)
+        // Le uscite già fatte restano da annunciare: NON si annuncia da qui, lo fa il giro di ogni minuto (entro un minuto).
+        logEvento('galleria', 'error', { operazione: OPERAZIONE, esito: 'guasto-a-meta-elenco', stato: 500, evento: 'rpc:galleria_programmate_rilascia', entita_id: id, azione, n: ids.length, n_fatte: nFatte(), n_uscite_da_annunciare: nUscite }, rilascio.errore)
         return rispostaGuastoGiaRegistrato('scrittura')
       }
       const riga = rilascio.righe.find((r) => r.media_id === id)
