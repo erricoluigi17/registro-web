@@ -48,13 +48,51 @@ async function intercettaInvio(page: Page) {
   return inviati;
 }
 
-/** Compila il modulo come una famiglia: i campi obbligatori e la casella della privacy. */
-async function compila(page: Page, telefono = TELEFONO) {
+/** Compila il modulo come una famiglia: i campi obbligatori, la casella della privacy e la risposta sui cookie. */
+async function compila(page: Page, telefono = TELEFONO, cookie: 'si' | 'no' = 'no') {
   await page.locator('#m-nome').fill(NOME);
   await page.locator('#m-telefono').fill(telefono);
   await page.locator('#m-email').fill(EMAIL);
   await page.locator('#modulo .consenso input').check();
+  await rispondiCookie(page, cookie);
 }
+
+/** Tocca uno dei due pulsanti della domanda sui cookie, come farebbe un genitore (sull'etichetta). */
+async function rispondiCookie(page: Page, cookie: 'si' | 'no') {
+  await page.locator('#modulo .scelta-cookie label', { hasText: cookie === 'si' ? 'Accetto' : 'No, grazie' }).click();
+}
+
+/**
+ * Meta e Google finti: le librerie arrivano vuote, quindi `fbq` e `gtag` restano le code della pagina e le chiamate
+ * si leggono in `window.fbq.queue` e `window.dataLayer`. Si contano tutte le richieste verso i due.
+ */
+async function fingiMetaGoogle(page: Page) {
+  const rete = { meta: [] as string[], google: [] as string[] };
+  await page.route('https://connect.facebook.net/**', async (route) => {
+    rete.meta.push(route.request().url());
+    await route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
+  });
+  await page.route('https://www.googletagmanager.com/**', async (route) => {
+    rete.google.push(route.request().url());
+    await route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
+  });
+  await page.route(/google-analytics\.com|analytics\.google\.com|doubleclick\.net|facebook\.com\/tr/, async (route) => {
+    rete.google.push(route.request().url());
+    await route.fulfill({ status: 204, body: '' });
+  });
+  return rete;
+}
+
+type Chiamata = [string, ...unknown[]];
+/** Le chiamate rimaste nelle code di Meta e Google. */
+const code = (page: Page) => page.evaluate(() => {
+  const w = window as unknown as { fbq?: { queue?: ArrayLike<unknown>[] }; dataLayer?: ArrayLike<unknown>[] };
+  return {
+    meta: (w.fbq?.queue ?? []).map((a) => Array.from(a)) as Chiamata[],
+    google: (w.dataLayer ?? []).map((a) => Array.from(a)) as Chiamata[],
+  };
+});
+const consenso = async (page: Page) => (await page.context().cookies()).find((c) => c.name === 'kv_consenso')?.value;
 
 test.describe('pagina /visita · con JavaScript', () => {
   test('il pulsante della prima schermata si vede senza scorrere e porta al modulo', async ({ page }) => {
@@ -91,6 +129,18 @@ test.describe('pagina /visita · con JavaScript', () => {
       nome: NOME, cognome: 'Cognomeprova', telefono: TELEFONO, email: EMAIL, sede: 'giugliano', messaggio: 'Messaggio di prova',
       privacy: 'si', per: '', sito_web: '', utm_campaign: 'campagna-prova',
     });
+  });
+
+  test('senza una risposta sui cookie il modulo non parte', async ({ page }) => {
+    const inviati = await intercettaInvio(page);
+    await page.goto('/visita?sede=cesa');
+    await page.locator('#m-nome').fill(NOME);
+    await page.locator('#m-telefono').fill(TELEFONO);
+    await page.locator('#m-email').fill(EMAIL);
+    await page.locator('#modulo .consenso input').check();
+    await page.locator('#modulo button[type="submit"]').click();
+    await expect(page).toHaveURL(/\/visita\?sede=cesa$/);
+    expect(inviati).toHaveLength(0);
   });
 
   test('senza la spunta sulla privacy il modulo non parte', async ({ page }) => {
@@ -141,21 +191,108 @@ test.describe('pagina /visita · con JavaScript', () => {
     await expect(fisso).toBeHidden();
   });
 
-  test('il Pixel di Meta si carica solo dopo «Accetto»', async ({ page }) => {
-    const richiesteMeta: string[] = [];
-    await page.route('https://connect.facebook.net/**', async (route) => {
-      richiesteMeta.push(route.request().url());
-      await route.fulfill({ status: 200, contentType: 'text/javascript', body: '' });
-    });
+  test('prima di «Accetto» nessuna richiesta a Meta o Google; dopo, il Pixel e il tag di Google', async ({ page }) => {
+    const rete = await fingiMetaGoogle(page);
     await page.goto('/visita');
     await expect(page.locator('#biscotti')).toBeVisible();
     await page.locator('#metodo').scrollIntoViewIfNeeded();
-    expect(richiesteMeta).toEqual([]);
+    expect(rete).toEqual({ meta: [], google: [] });
     await page.locator('#biscotti .si').click();
     await expect(page.locator('#biscotti')).toBeHidden();
-    await expect.poll(() => richiesteMeta.length).toBe(1);
+    await expect.poll(() => rete.meta.length).toBe(1);
+    await expect.poll(() => rete.google.filter((u) => u.includes('googletagmanager.com/gtag/js?id=G-')).length).toBe(1);
     await page.reload();
     await expect(page.locator('#biscotti')).toBeHidden();
+  });
+
+  test('«Accetto» nel modulo: riquadro chiuso, kv_consenso=si, Pixel e tag di Google caricati una volta', async ({ page }) => {
+    const rete = await fingiMetaGoogle(page);
+    await page.goto('/visita');
+    await page.locator('#modulo form').scrollIntoViewIfNeeded();
+    expect(rete).toEqual({ meta: [], google: [] });
+    await rispondiCookie(page, 'si');
+    await expect(page.locator('#biscotti')).toBeHidden();
+    expect(await consenso(page)).toBe('si');
+    await expect.poll(() => rete.meta.length).toBe(1);
+    await expect.poll(() => rete.google.filter((u) => u.includes('googletagmanager.com')).length).toBe(1);
+    const { google } = await code(page);
+    expect(google).toContainEqual(['consent', 'default', {
+      ad_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted', analytics_storage: 'granted',
+    }]);
+    expect(google).toContainEqual(['config', 'G-PQ6XBNW9GZ', { client_id: expect.stringMatching(/^\d{9}\.\d{10}$/) }]);
+  });
+
+  test('«No, grazie» nel modulo: riquadro chiuso, kv_consenso=no, nessuna richiesta', async ({ page }) => {
+    const rete = await fingiMetaGoogle(page);
+    await page.goto('/visita');
+    await page.locator('#modulo form').scrollIntoViewIfNeeded();
+    await rispondiCookie(page, 'no');
+    await page.locator('#apertura').scrollIntoViewIfNeeded();
+    await expect(page.locator('#biscotti')).toBeHidden();
+    expect(await consenso(page)).toBe('no');
+    expect(rete).toEqual({ meta: [], google: [] });
+  });
+
+  test('chi ha risposto nel riquadro trova la risposta segnata nel modulo, e può cambiarla', async ({ page }) => {
+    await fingiMetaGoogle(page);
+    await page.goto('/visita');
+    await page.locator('#biscotti .si').click();
+    await expect(page.locator('#modulo .scelta-cookie input[value="si"]')).toBeChecked();
+    await page.reload();
+    await expect(page.locator('#modulo .scelta-cookie input[value="si"]')).toBeChecked();
+    await page.locator('#modulo form').scrollIntoViewIfNeeded();
+    await rispondiCookie(page, 'no');
+    expect(await consenso(page)).toBe('no');
+    // Il ripensamento si dice anche alle librerie già caricate.
+    const { meta, google } = await code(page);
+    expect(meta).toContainEqual(['consent', 'revoke']);
+    expect(google).toContainEqual(['consent', 'update', {
+      ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied',
+    }]);
+  });
+
+  test('Accetto e invio subito: la richiesta porta la scelta e l’id di Analytics', async ({ page }) => {
+    await fingiMetaGoogle(page);
+    let corpo: URLSearchParams | null = null;
+    let biscotti = '';
+    await page.route('**/api/public/visita', async (route) => {
+      corpo = new URLSearchParams(route.request().postData() ?? '');
+      biscotti = (await route.request().allHeaders()).cookie ?? '';
+      await route.fulfill({ status: 303, headers: { location: '/visita/grazie?sede=cesa&r=00000000-0000-4000-8000-000000000001' } });
+    });
+    await page.goto('/visita?sede=cesa');
+    await page.locator('#m-nome').fill(NOME);
+    await page.locator('#m-telefono').fill(TELEFONO);
+    await page.locator('#m-email').fill(EMAIL);
+    await page.locator('#modulo .consenso input').check();
+    await page.evaluate(() => {
+      (document.querySelector('#modulo .scelta-cookie input[value="si"]') as HTMLInputElement).click();
+      (document.querySelector('#modulo button[type="submit"]') as HTMLButtonElement).click();
+    });
+    await expect(page).toHaveURL(/\/visita\/grazie/);
+    expect(corpo!.get('cookie')).toBe('si');
+    expect(biscotti).toContain('kv_consenso=si');
+    expect(biscotti).toMatch(/(?:^|; )_ga=GA1\.1\.\d{9}\.\d{10}(?:;|$)/);
+  });
+
+  test('col modulo a vista il riquadro si fa da parte, e torna se si risale senza aver risposto', async ({ page }) => {
+    await page.goto('/visita');
+    await expect(page.locator('#biscotti')).toBeVisible();
+    await page.locator('#modulo .scelta-cookie').scrollIntoViewIfNeeded();
+    await expect(page.locator('#biscotti')).toBeHidden();
+    await page.locator('#apertura').scrollIntoViewIfNeeded();
+    await expect(page.locator('#biscotti')).toBeVisible();
+  });
+
+  test('con gclid nel link il modulo lo posta', async ({ page }) => {
+    const inviati = await intercettaInvio(page);
+    await page.goto('/visita?sede=cesa&gclid=Cj0KCQprova_1-2&wbraid=CLjQprova12');
+    await compila(page);
+    await page.locator('#modulo button[type="submit"]').click();
+    await expect(page.getByRole('heading', { name: 'Fatto.' })).toBeVisible();
+    expect(inviati[0].get('gclid')).toBe('Cj0KCQprova_1-2');
+    expect(inviati[0].get('wbraid')).toBe('CLjQprova12');
+    expect(inviati[0].get('cookie')).toBe('no');
   });
 
   test('chi dice no non carica niente, neanche alla visita dopo', async ({ page }) => {
@@ -184,6 +321,18 @@ test.describe('pagina /visita · senza JavaScript (browser dentro le app)', () =
     await compila(page);
     await page.locator('#modulo button[type="submit"]').click();
     await uscitaValida(page);
+  });
+
+  test('senza una risposta sui cookie il modulo non parte, anche senza script', async ({ page }) => {
+    await page.goto('/visita?sede=cesa');
+    await page.locator('#m-sede').selectOption('cesa');
+    await page.locator('#m-nome').fill(NOME);
+    await page.locator('#m-telefono').fill(TELEFONO);
+    await page.locator('#m-email').fill(EMAIL);
+    await page.locator('#modulo .consenso input').check();
+    await page.locator('#modulo button[type="submit"]').click();
+    await expect(page).toHaveURL(/\/visita\?sede=cesa$/);
+    await expect(page.locator('#modulo .scelta-cookie input[value="si"]')).not.toBeChecked();
   });
 
   test('un numero sbagliato torna al modulo con l’avviso, sempre senza script', async ({ page }) => {
@@ -288,5 +437,52 @@ test.describe('pagina /visita · tablet e computer', () => {
       const bottone = (await page.locator('#bottone-apertura').boundingBox())!;
       expect(bottone.y + bottone.height).toBeLessThanOrEqual(768);
     });
+  });
+});
+
+/**
+ * LA PAGINA DI GRAZIE E I DUE CONTEGGI. Il «contatto» (Lead a Meta, `invio_modulo_contatti` a Google) parte una volta
+ * sola per richiesta: dopo averlo messo in coda la pagina toglie `r` dall'indirizzo, così un ricaricamento non lo
+ * ripete. La sede di collaudo non conta, salvo le prove fatte apposta (`t=1`).
+ */
+test.describe('pagina /visita/grazie · i conteggi di Meta e Google', () => {
+  const R = '00000000-0000-4000-8000-000000000001';
+
+  test.beforeEach(async ({ page, baseURL }) => {
+    await page.context().addCookies([{ name: 'kv_consenso', value: 'si', url: baseURL! }]);
+  });
+
+  test('il contatto parte una volta sola, anche se si ricarica; il tocco su WhatsApp si conta', async ({ page }) => {
+    await fingiMetaGoogle(page);
+    await page.goto(`/visita/grazie?sede=cesa&r=${R}`);
+    await expect(page.getByRole('heading', { name: 'Fatto.' })).toBeVisible();
+    let { meta, google } = await code(page);
+    expect(google).toContainEqual(['event', 'invio_modulo_contatti', { sede: 'cesa', eta: '' }]);
+    expect(meta).toContainEqual(['track', 'Lead', { sede: 'cesa', eta: '' }, { eventID: R }]);
+    await expect(page).not.toHaveURL(/[?&]r=/);
+    await expect(page).toHaveURL(/\/visita\/grazie\?sede=cesa$/);
+    await page.reload();
+    ({ meta, google } = await code(page));
+    expect(google.filter((c) => c[1] === 'invio_modulo_contatti')).toEqual([]);
+    expect(meta.filter((c) => c[1] === 'Lead')).toEqual([]);
+    // Il tocco su WhatsApp: si ferma l'apertura di wa.me, per leggere le code sulla pagina.
+    await page.evaluate(() => document.addEventListener('click', (e) => e.preventDefault()));
+    await page.locator('.riuscito a[data-whatsapp]').click();
+    ({ meta, google } = await code(page));
+    expect(google).toContainEqual(['event', 'click_whatsapp', { sede: 'cesa', eta: '' }]);
+    expect(meta).toContainEqual(['track', 'Contact', { sede: 'cesa', eta: '' }]);
+  });
+
+  test('la sede di prova non conta niente, salvo con t=1', async ({ page }) => {
+    await fingiMetaGoogle(page);
+    await page.goto(`/visita/grazie?sede=prova&r=${R}`);
+    await expect(page.getByRole('heading', { name: 'Fatto.' })).toBeVisible();
+    let { meta, google } = await code(page);
+    expect(google.filter((c) => c[1] === 'invio_modulo_contatti')).toEqual([]);
+    expect(meta.filter((c) => c[1] === 'Lead')).toEqual([]);
+    await page.goto(`/visita/grazie?sede=prova&r=${R}&t=1`);
+    ({ meta, google } = await code(page));
+    expect(google.filter((c) => c[1] === 'invio_modulo_contatti')).toHaveLength(1);
+    expect(meta.filter((c) => c[1] === 'Lead')).toHaveLength(1);
   });
 });

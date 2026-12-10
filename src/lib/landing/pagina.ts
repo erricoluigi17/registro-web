@@ -8,7 +8,7 @@
  * Le tredici fasce sono quelle approvate dal titolare il 10/12/2026, nell'ordine della landing dell'anno scorso.
  */
 import {
-  COMUNE_SEDE, ETA, FRASE_CONSENSO, NOME_ETA, SEDI_DEL_MENU, SEDI_SLUG,
+  COMUNE_SEDE, DOMANDA_COOKIE, ETA, FRASE_CONSENSO, NOME_ETA, SEDI_DEL_MENU, SEDI_SLUG,
   type ContenutiVisita, type DuePesi, type Foto, type Momento, type Sede,
 } from './contenuti'
 import { SCRIPT_GRAZIE, SCRIPT_TESTA, SCRIPT_VISITA, scriptConsenso } from './script'
@@ -112,8 +112,8 @@ function piede(c: ContenutiVisita, conFisso: boolean): string {
 }
 
 function bannerCookie(): string {
-  return `<div id="biscotti" class="biscotti" role="region" aria-label="Cookie"><p>Cookie di Meta solo per sapere se gli ` +
-    `annunci funzionano. <a href="/privacy">Privacy</a></p>` +
+  return `<div id="biscotti" class="biscotti" role="region" aria-label="Cookie"><p>Cookie di Meta e Google, solo per sapere ` +
+    `se gli annunci funzionano. <a href="/privacy">Privacy</a></p>` +
     `<div><button type="button" class="no">No</button><button type="button" class="si">Accetto</button></div></div>`
 }
 
@@ -254,6 +254,16 @@ function campo(nome: string, etichetta: string, tipo: string, completa: string, 
     `${obbligatorio ? ' required' : ''}></div>`
 }
 
+/**
+ * La domanda sui cookie nel modulo: due pulsanti di pari peso, obbligatoria (anche senza JavaScript, coi `required`),
+ * nessuna risposta già scelta. Lo script la allinea al riquadro: è una scelta sola.
+ */
+function sceltaCookie(): string {
+  return `<fieldset class="scelta-cookie"><legend>${e(DOMANDA_COOKIE)} <a href="/visita/privacy">Informativa</a></legend>` +
+    `<label><input type="radio" name="cookie" value="si" required><span>Accetto</span></label>` +
+    `<label><input type="radio" name="cookie" value="no" required><span>No, grazie</span></label></fieldset>`
+}
+
 /** 13 · Il modulo, come quello dell'anno scorso. La sede si sceglie dal menu (lo script la prende dal link). */
 function modulo(c: ContenutiVisita): string {
   const m = c.modulo
@@ -261,7 +271,7 @@ function modulo(c: ContenutiVisita): string {
   return `<section class="modulo crema" id="modulo" data-blocco="modulo"><div class="dentro"><h2 class="grande">${e(m.titolo)}</h2>` +
     `<p class="sottotitolo">${e(m.sottotitolo)}</p><form class="kv" method="post" action="/api/public/visita">` +
     `<p class="avviso" id="modulo-errore" role="alert">Controllate i dati: servono il nome, un numero di telefono e ` +
-    `un’email giusti, la sede e la spunta sulla privacy.</p>` +
+    `un’email giusti, la sede, la risposta sui cookie e la spunta sulla privacy.</p>` +
     campo('nome', 'Nome', 'text', 'given-name', 60, true) +
     campo('cognome', 'Cognome', 'text', 'family-name', 60, false) +
     `<div class="campo mezzo"><label class="nascosta" for="m-telefono">Telefono</label>` +
@@ -273,6 +283,7 @@ function modulo(c: ContenutiVisita): string {
     `<div class="campo"><label class="nascosta" for="m-messaggio">Messaggio</label>` +
     `<textarea id="m-messaggio" name="messaggio" rows="4" maxlength="1000" placeholder="Messaggio"></textarea></div>` +
     `<label class="consenso"><input type="checkbox" name="privacy" value="si" required><span>${testoConsenso()}</span></label>` +
+    sceltaCookie() +
     `<div class="esca" aria-hidden="true"><label for="m-sito">Lasciate vuoto questo campo</label>` +
     `<input id="m-sito" name="sito_web" type="text" tabindex="-1" autocomplete="off"></div>` +
     `<input type="hidden" name="per" value=""><input type="hidden" name="v" value="${e(c.versione)}">` +
@@ -287,7 +298,7 @@ export function paginaVisita(c: ContenutiVisita): string {
     `<section class="posti verde" id="posti" data-blocco="posti"><div class="dentro"><p>${grassetti(c.posti)}</p></div></section>` +
     come(c) + modulo(c) + '</main>' + piede(c, true) + bannerCookie() +
     `<a id="pulsante-fisso" class="fisso bottone giallo" href="#modulo">${e(c.apertura.pulsante)}</a>` +
-    `<script>${scriptConsenso(c.pixelId)}</script><script>${SCRIPT_VISITA}</script></body></html>`
+    `<script>${scriptConsenso(c.pixelId, c.googleId)}</script><script>${SCRIPT_VISITA}</script></body></html>`
 }
 
 /** La pagina `/visita/grazie`. Riceve dal link solo sede, età e un identificativo casuale: mai nome o numero. */
@@ -306,5 +317,5 @@ export function paginaGrazie(c: ContenutiVisita): string {
     `<p>Vi scriviamo su WhatsApp per scegliere giorno e ora della visita.</p>` +
     `<h2>Preferite scriverci voi adesso?</h2>${wa}${reel}</div></div></main>` +
     piede(c, false) + bannerCookie() +
-    `<script>${scriptConsenso(c.pixelId)}</script><script>${SCRIPT_GRAZIE}</script></body></html>`
+    `<script>${scriptConsenso(c.pixelId, c.googleId)}</script><script>${SCRIPT_GRAZIE}</script></body></html>`
 }

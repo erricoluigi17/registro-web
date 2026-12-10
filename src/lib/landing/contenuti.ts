@@ -19,12 +19,18 @@ export const ETA = ['nido', 'infanzia', 'primaria'] as const
 export type Eta = (typeof ETA)[number]
 
 /** Cambia a ogni versione dei testi: finisce nell'evento `richiesta_sito`, così si sa quale pagina ha convinto. */
-export const VERSIONE_PAGINA = '2026-12-10.2'
+export const VERSIONE_PAGINA = '2026-12-10.3'
 
 /**
  * Il testo della casella del modulo: quello della landing dell'anno scorso più la riga su WhatsApp, senza la quale
  * l'assistente non può scrivere per primo (decisione del 10/12/2026). Il server lo registra con l'ora nell'evento.
  */
+/**
+ * La domanda sui cookie dentro il modulo (spec del 10/12/2026): rispondere è obbligatorio, accettare no. È la stessa
+ * scelta del riquadro in fondo allo schermo. Bozza: la approva il titolare sull'anteprima.
+ */
+export const DOMANDA_COOKIE = 'Possiamo usare i cookie di Meta e Google per capire se i nostri annunci funzionano?'
+
 export const FRASE_CONSENSO =
   "Ho letto e accetto l'Informativa sulla Privacy. Il trattamento dei miei dati personali avverrà nel rispetto del " +
   'Regolamento UE 2016/679 (GDPR) e accetto di essere ricontattato, anche su WhatsApp.'

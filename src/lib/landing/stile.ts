@@ -187,6 +187,14 @@ form.kv{margin:28px auto 0;max-width:420px;text-align:left;display:grid;gap:12px
 .tendina::after{content:"";position:absolute;right:22px;top:26px;border-style:solid;border-width:8px 7px 0;border-color:var(--v) transparent transparent;pointer-events:none}
 .consenso{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;margin-top:2px;cursor:pointer}
 .consenso input{flex:0 0 auto;width:20px;height:20px;margin:1px 0 0;accent-color:var(--v)}
+.scelta-cookie{border:0;margin:2px 0 0;padding:0;min-width:0}
+.scelta-cookie legend{padding:0;margin-bottom:10px;font-size:15px;line-height:1.4}
+.scelta-cookie label{position:relative;display:inline-block;width:calc(50% - 6px);vertical-align:top;cursor:pointer}
+.scelta-cookie label+label{margin-left:12px}
+.scelta-cookie input{position:absolute;left:50%;top:50%;width:1px;height:1px;margin:0;opacity:0}
+.scelta-cookie span{display:flex;align-items:center;justify-content:center;min-height:52px;padding:8px 12px;border:2px solid var(--v);border-radius:25px;background:#fff;color:var(--v);font:700 20px/1.1 ${TITOLI};text-transform:uppercase;text-align:center}
+.scelta-cookie input:checked+span{background:var(--v);color:#fff}
+.scelta-cookie input:focus-visible+span{outline:3px solid var(--vs);outline-offset:3px}
 .invia{display:block;width:100%;height:66px;border:0;border-radius:25px;background:var(--v);color:#fff;font:500 26px/1 ${TESTO};cursor:pointer;margin-top:4px}
 .invia:disabled{opacity:.7}
 .avviso{display:none;background:#fff;border-radius:20px;padding:12px 18px;color:#8a1c00;font-size:15px}

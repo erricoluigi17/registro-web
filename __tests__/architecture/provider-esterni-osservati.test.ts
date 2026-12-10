@@ -193,6 +193,10 @@ const HOST_NON_CHIAMATI = new Map<string, string>([
         'lo script del Pixel di Meta (`fbevents.js`) che la pagina delle visite (`src/lib/landing/script.ts`) aggiunge '
         + 'SOLO dopo «Accetto» nel banner dei cookie: lo scarica il telefono del genitore, il nostro server non ci parla. '
         + 'Il conteggio dal server passa da `graph.facebook.com`, fra i provider qui sopra.'],
+    ['www.googletagmanager.com',
+        'il tag di Google Analytics (`gtag/js`) che la pagina delle visite (`src/lib/landing/script.ts`) aggiunge accanto '
+        + 'al Pixel, SOLO dopo «Accetto» nel riquadro o nel modulo: lo scarica il telefono del genitore, il nostro server '
+        + 'non ci parla (piano dei tracciamenti del 10/12/2026).'],
     ['wa.me',
         'il collegamento «Scrivi su WhatsApp» della scheda di una famiglia del CRM '
         + '(`src/components/features/crm/schede/contatti-link.ts`): è un `<a href>` che la segreteria '

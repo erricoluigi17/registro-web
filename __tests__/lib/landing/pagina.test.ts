@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CONTENUTI, FRASE_CONSENSO, type ContenutiVisita } from '@/lib/landing/contenuti'
+import { CONTENUTI, DOMANDA_COOKIE, FRASE_CONSENSO, type ContenutiVisita } from '@/lib/landing/contenuti'
 import { escapeHtml, paginaGrazie, paginaVisita } from '@/lib/landing/pagina'
 
 /**
@@ -196,10 +196,11 @@ describe('pagina /visita · il modulo, come quello dell’anno scorso, funziona 
   })
 
   it('i campi, nell’ordine del sito: nome, cognome, telefono, email, sede, messaggio', () => {
-    const campi = [...f.querySelectorAll('input:not([type=hidden]):not([type=checkbox]), select, textarea')]
+    const campi = [...f.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea')]
       .filter((x) => !x.closest('.esca')).map((x) => x.getAttribute('name'))
     expect(campi).toEqual(['nome', 'cognome', 'telefono', 'email', 'sede', 'messaggio'])
-    expect([...f.querySelectorAll('[required]')].map((x) => x.getAttribute('name'))).toEqual(['nome', 'telefono', 'email', 'sede', 'privacy'])
+    expect([...f.querySelectorAll('[required]')].map((x) => x.getAttribute('name')))
+      .toEqual(['nome', 'telefono', 'email', 'sede', 'privacy', 'cookie', 'cookie'])
   })
 
   it('il telefono apre la tastiera dei numeri, l’email quella dell’email', () => {
@@ -238,9 +239,38 @@ describe('pagina /visita · il modulo, come quello dell’anno scorso, funziona 
   it('ogni campo ha la sua etichetta (nascosta alla vista, letta da chi non vede), e gli id non si ripetono', () => {
     const id = [...doc.querySelectorAll('[id]')].map((e) => e.id)
     expect(new Set(id).size).toBe(id.length)
-    for (const x of f.querySelectorAll('input:not([type=hidden]):not([type=checkbox]), select, textarea')) {
+    // I due pulsanti dei cookie stanno DENTRO la loro etichetta (prova della domanda sui cookie).
+    for (const x of f.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea')) {
       expect(doc.querySelector(`label[for="${x.id}"]`), x.getAttribute('name') ?? '').not.toBeNull()
     }
+  })
+
+  it('la domanda sui cookie: «Accetto» e «No, grazie», obbligatoria, nessuna risposta già scelta', () => {
+    const radio = [...f.querySelectorAll('input[type="radio"][name="cookie"]')]
+    expect(radio.map((r) => r.getAttribute('value'))).toEqual(['si', 'no'])
+    for (const r of radio) {
+      expect(r.hasAttribute('required')).toBe(true)
+      expect(r.hasAttribute('checked')).toBe(false)
+    }
+    expect(radio.map((r) => r.closest('label')?.textContent)).toEqual(['Accetto', 'No, grazie'])
+    const scelta = f.querySelector('fieldset.scelta-cookie')!
+    expect(scelta.querySelector('legend')?.textContent).toContain(DOMANDA_COOKIE)
+    expect(DOMANDA_COOKIE).toBe('Possiamo usare i cookie di Meta e Google per capire se i nostri annunci funzionano?')
+    expect(scelta.querySelector('legend a')?.getAttribute('href')).toBe('/visita/privacy')
+    // Dopo la casella della privacy, prima dell'esca e del pulsante.
+    expect(scelta.previousElementSibling?.matches('label.consenso')).toBe(true)
+    expect(scelta.nextElementSibling?.matches('.esca')).toBe(true)
+  })
+
+  it('i due pulsanti hanno lo stesso peso: una regola sola per tutti e due, nessuna per il sì o per il no', () => {
+    expect(html).toMatch(/\.scelta-cookie label\{/)
+    expect(html).not.toMatch(/\.scelta-cookie[^{}]*(\[value|\.si\b|\.no\b|:first|:last|:nth)/)
+  })
+
+  it('il riquadro dei cookie nomina Meta e Google; l’avviso dei dati nomina la risposta sui cookie', () => {
+    for (const d of [doc, grazie]) expect(d.querySelector('#biscotti p')?.textContent).toContain('Cookie di Meta e Google, solo per sapere se gli annunci funzionano.')
+    expect(f.querySelector('#modulo-errore')?.textContent).toBe(
+      'Controllate i dati: servono il nome, un numero di telefono e un’email giusti, la sede, la risposta sui cookie e la spunta sulla privacy.')
   })
 
   it('l’esca c’è, nascosta, e non è un campo che il browser riempie da sé', () => {
@@ -271,15 +301,27 @@ describe('pagina /visita · peso e regole', () => {
     expect(html + htmlGrazie).not.toMatch(/dopo le 16/i)
   })
 
-  it('niente script esterni nell’HTML: il Pixel si carica solo dopo «Accetto»', () => {
-    expect(doc.querySelectorAll('script[src]')).toHaveLength(0)
-    expect(html).not.toContain('<iframe')
+  it('niente script esterni nell’HTML: Pixel e tag di Google si caricano solo dopo «Accetto», da dentro gli script', () => {
+    for (const [d, h] of [[doc, html], [grazie, htmlGrazie]] as const) {
+      expect(d.querySelectorAll('script[src]')).toHaveLength(0)
+      expect(h).not.toContain('<iframe')
+      const senzaScript = h.replace(/<script>[\s\S]*?<\/script>/g, '')
+      expect(senzaScript).not.toMatch(/googletagmanager\.com|connect\.facebook\.net/)
+      const script = [...d.querySelectorAll('script')].map((x) => x.textContent ?? '').join('\n')
+      expect(script).toContain('https://connect.facebook.net/')
+      expect(script).toContain('https://www.googletagmanager.com/gtag/js?id=')
+      // gtag deve spingere `arguments`: con un array Google non legge i comandi.
+      expect(script).toContain('push(arguments)')
+      expect(script).toContain(JSON.stringify(CONTENUTI.googleId))
+    }
   })
 
-  it('gli script inline pesano al massimo 8 KB in tutto', () => {
-    const peso = [...doc.querySelectorAll('script')].reduce((n, s) => n + new TextEncoder().encode(s.textContent ?? '').length, 0)
-    expect(peso).toBeGreaterThan(500)
-    expect(peso).toBeLessThanOrEqual(8 * 1024)
+  it('gli script inline pesano al massimo 8 KB in tutto, su tutte e due le pagine', () => {
+    for (const d of [doc, grazie]) {
+      const peso = [...d.querySelectorAll('script')].reduce((n, s) => n + new TextEncoder().encode(s.textContent ?? '').length, 0)
+      expect(peso).toBeGreaterThan(500)
+      expect(peso).toBeLessThanOrEqual(8 * 1024)
+    }
   })
 
   it('caratteri del marchio dalla pagina stessa, mai da Google, e quelli del primo schermo precaricati', () => {
