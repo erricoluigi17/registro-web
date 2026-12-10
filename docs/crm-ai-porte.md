@@ -218,9 +218,19 @@ curl -X POST "$BASE_URL/api/crm/ai/contatti" \
   --data '{"sede":"<uuid della sede>","telefono":"333 000 0001","origine":"sito"}'
 ```
 
-## 11. Contatti nuovi della segreteria — GET /api/crm/ai/contatti/nuovi
+## 11. Contatti nuovi della segreteria e del sito — GET /api/crm/ai/contatti/nuovi
 
 Query `sede`, `dopo`, `dopoId` facoltativo. **200** — `{contatti, prossimoDopo, prossimoDopoId}` con `Cache-Control: no-store`, come per le visite non venute. Dettagli in [accesso](crm-accesso-ai.md), sezione 6.
+
+Dal 10/12/2026 restituisce le schede con `creato_via` **`segreteria` oppure `sito`** (quelle nate dal modulo della pagina `/visita`, funzione `crm_sito_richiesta`). Stesso permesso `contatti_nuovi`. Ogni contatto ha in più:
+
+| Campo | Quando | Valore |
+|---|---|---|
+| `via` | sempre | `'segreteria'` o `'sito'` |
+| `nome` | solo `via: 'sito'` | il solo nome di battesimo (prima parola di `genitore_nome`), o `null` |
+| `eta` | solo `via: 'sito'` | `'nido'`, `'infanzia'`, `'primaria'` dall'ultimo evento `richiesta_sito`, o `null` |
+
+Le schede della segreteria non portano `nome` né `eta`. È il contratto col motore della vendita: cambiarlo vuol dire cambiare `vendita/crm_azioni.py`.
 
 ```sh
 curl --get "$BASE_URL/api/crm/ai/contatti/nuovi" \
