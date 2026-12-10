@@ -8,7 +8,7 @@
  */
 
 const BASE = `
-@font-face{font-family:KvBarlow;src:url(/visita/barlow-700.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:KvBarlow;src:url(/visita/barlow-700.woff2) format("woff2");font-weight:700;font-display:optional}
 :root{--v:#006A5F;--vs:#004d45;--g:#FDC400;--c:#FEF1E4;--t:#1f2d2b;--t2:#4d5f5c;--b:#fff;--r:18px}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
@@ -30,7 +30,7 @@ section{padding:36px 0}
 .bottone[disabled]{opacity:.6}
 .secondario{background:var(--b);color:var(--v);box-shadow:inset 0 0 0 2px var(--v)}
 .nascosto{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.scorre{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 16px 12px;margin:0 -16px;scrollbar-width:none}
+.scorre{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 16px;padding:4px 16px 12px;margin:0 -16px;scrollbar-width:none}
 .scorre::-webkit-scrollbar{display:none}
 .scorre>*{scroll-snap-align:start;flex:0 0 78%;max-width:320px}
 figure{margin:0}
@@ -40,7 +40,7 @@ figcaption{font-size:13px;color:var(--t2);margin-top:4px}
 
 const PRIMO_SCHERMO = `
 .primo{padding:0 0 8px}
-.primo .foto{margin:0 -16px;aspect-ratio:16/10;overflow:hidden;background:#dfe9e7}
+.primo .foto{margin:0 -16px;aspect-ratio:2/1;overflow:hidden;background:#dfe9e7}
 .primo .foto img{width:100%;height:100%;object-fit:cover;object-position:50% 35%}
 [data-titolo]{display:none}
 [data-titolo=generale]{display:inline}
@@ -97,6 +97,7 @@ const SEZIONI = `
 .elenco{list-style:none;margin:0;padding:0}
 .elenco li{position:relative;padding:8px 0 8px 40px;border-bottom:1px solid #f0dcc6}
 .elenco li::before{content:"✓";position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--g);color:var(--vs);font-weight:700;text-align:center;line-height:28px}
+.genitori .scorre{align-items:flex-start}
 .genitori .scorre>*{display:flex;flex-direction:column}
 .stelle{color:#e0a800;letter-spacing:2px;font-size:18px}
 blockquote{margin:6px 0 10px;font-size:15px;flex:1}
@@ -135,11 +136,11 @@ html:not(.js) #rivedi-cookie{display:none}
 const FISSI = `
 .fisso{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:5;display:none;max-width:520px;margin:0 auto}
 .js .fisso.visibile{display:block}
-.biscotti{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;box-shadow:0 -2px 12px rgba(0,0,0,.15);padding:12px 16px max(12px,env(safe-area-inset-bottom));font-size:14px;display:none}
-.biscotti.aperto{display:block}
-.biscotti p{margin:0 0 8px;max-width:680px}
-.biscotti div{display:flex;gap:8px;max-width:680px}
-.biscotti button{flex:1;font:700 15px system-ui,sans-serif;border-radius:999px;padding:10px;border:2px solid var(--v);background:#fff;color:var(--v);cursor:pointer}
+.biscotti{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;box-shadow:0 -2px 12px rgba(0,0,0,.15);padding:8px 12px max(8px,env(safe-area-inset-bottom));font-size:13px;line-height:1.3;display:none;align-items:center;gap:8px}
+.biscotti.aperto{display:flex}
+.biscotti p{margin:0;flex:1}
+.biscotti div{display:flex;gap:6px}
+.biscotti button{font:700 14px system-ui,sans-serif;border-radius:999px;padding:8px 12px;border:2px solid var(--v);background:#fff;color:var(--v);cursor:pointer;white-space:nowrap}
 .biscotti button.si{background:var(--v);color:#fff}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 `

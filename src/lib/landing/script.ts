@@ -13,7 +13,7 @@
 export const SCRIPT_TESTA =
   `(function(h,q){h.className+=' js';var s=q.get('sede'),p=q.get('per');` +
   `if(/^(giugliano|aversa|cesa|prova)$/.test(s)){h.setAttribute('data-sede',s);h.className+=' kv-s'}` +
-  `if(/^(nido|infanzia|primaria)$/.test(p)){h.setAttribute('data-per',p);if(!(s=='aversa'&&p=='primaria'))h.className+=' kv-p'}` +
+  `if(/^(nido|infanzia|primaria)$/.test(p)&&!(s=='aversa'&&p=='primaria')){h.setAttribute('data-per',p);h.className+=' kv-p'}` +
   `})(document.documentElement,new URLSearchParams(location.search))`
 
 /**

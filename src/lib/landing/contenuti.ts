@@ -100,7 +100,7 @@ const A = 'Kidville Aversa'
 const C = 'Kidville Cesa'
 
 const F = {
-  festa: foto('kidville-infanzia-festa-del-gelato', 'Bambini di Kidville alla festa del gelato, con la tuta della scuola', 1600, 1600),
+  festa: foto('kidville-infanzia-festa-del-gelato', 'Bambini di Kidville alla festa del gelato, con la tuta della scuola', 1600, 1000),
   scienziate: foto('kidville-infanzia-laboratorio-scienze', 'Due bambine col camice da scienziate durante un laboratorio', 1600, 1600),
   lente: foto('kidville-infanzia-scienziata-con-lente', 'Una bambina col camice guarda con la lente d’ingrandimento', 1600, 1600),
   biscotti: foto('kidville-infanzia-biscotti-di-natale', 'Bambini che decorano i biscotti di Natale', 1600, 1600),

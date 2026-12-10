@@ -65,9 +65,9 @@ function piede(c: ContenutiVisita, blocco: boolean): string {
 }
 
 function bannerCookie(): string {
-  return `<div id="biscotti" class="biscotti" role="region" aria-label="Cookie"><p>Usiamo i cookie di Meta solo per capire ` +
-    `se gli annunci funzionano. Potete dire di no: la pagina funziona lo stesso. <a href="/privacy">Privacy</a></p>` +
-    `<div><button type="button" class="no">No, grazie</button><button type="button" class="si">Accetto</button></div></div>`
+  return `<div id="biscotti" class="biscotti" role="region" aria-label="Cookie"><p>Cookie di Meta solo per sapere se gli ` +
+    `annunci funzionano. <a href="/privacy">Privacy</a></p>` +
+    `<div><button type="button" class="no">No</button><button type="button" class="si">Accetto</button></div></div>`
 }
 
 function modulo(c: ContenutiVisita, p: 'a' | 'b', conAvviso: boolean): string {
