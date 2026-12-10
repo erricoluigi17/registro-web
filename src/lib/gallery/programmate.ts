@@ -184,9 +184,11 @@ export async function avvisaAutoriFerme(
         entitaId: autore,
         bufferMin: 0,
       })
-      // Evento critico: anche il SUCCESSO, solo conteggi e uuid.
-      logEvento('galleria', 'info', { operazione, esito: 'autore-avvisato-contenuti-fermi', sede_id: sede, n })
+      // Qui si sa solo che l'avviso è stato CHIESTO: l'esito vero (accodato, tipo spento per la sede, zero destinatari,
+      // inserimento fallito) lo scrive `notificaEvento` nei suoi log, perché non lancia e non restituisce niente.
+      logEvento('galleria', 'info', { operazione, esito: 'avviso-autore-fermo-richiesto', sede_id: sede, n })
     } catch (e) {
+      // Cintura: `notificaEvento` ha il suo try/catch e di norma non arriva qui; copre un guasto di trasporto o un'eccezione imprevista.
       logEvento('galleria', 'error', { operazione, esito: 'avviso-autore-fermo-non-accodato', sede_id: sede, n }, e)
     }
   }

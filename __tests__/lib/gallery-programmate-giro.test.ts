@@ -275,6 +275,15 @@ describe('avvisaAutoriFerme', () => {
     expect(trig.notificaEvento).not.toHaveBeenCalled()
   })
 
+  it('l’esito loggato dice «richiesto», mai «avvisato»; se la notifica risolve senza fare niente (tipo spento) il giro prosegue', async () => {
+    trig.notificaEvento.mockResolvedValue(undefined)
+    await avvisaAutoriFerme(c(), [ferma(M1, AUTORE_A), ferma(M2, AUTORE_B)], 'giro-prova')
+    expect(trig.notificaEvento).toHaveBeenCalledTimes(2)
+    const esiti = log.logEvento.mock.calls.map((x) => String(x[2].esito))
+    expect(esiti.filter((e) => e === 'avviso-autore-fermo-richiesto')).toHaveLength(2)
+    expect(esiti.some((e) => /avvisato/.test(e))).toBe(false)
+  })
+
   it('se la notifica lancia, non lancia nemmeno lei: riga `error` e si passa all’autore dopo', async () => {
     trig.notificaEvento.mockRejectedValueOnce(new Error('coda giù'))
     await avvisaAutoriFerme(c(), [ferma(M1, AUTORE_A), ferma(M2, AUTORE_B)], 'giro-prova')
