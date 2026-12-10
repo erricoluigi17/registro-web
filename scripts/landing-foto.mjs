@@ -27,8 +27,10 @@ const USCITA = join(process.cwd(), 'public', 'visita', 'foto')
 const LARGHEZZE = [480, 640, 828, 1200]
 
 /**
- * Codice della foto ritoccata (dentro il nome del file: `NN_<codice>-…`) → nome sul web. Fuori le stanze coi disegni
- * Disney sui muri (G02, G08, G12): sulla pagina non vanno immagini con pupazzi o disegni Disney (10/12/2026).
+ * Codice della foto ritoccata (dentro il nome del file: `NN_<codice>-…`) → nome sul web. Sulla pagina non vanno
+ * immagini con pupazzi o disegni Disney (regola del titolare): le foto che ne hanno si ritagliano qui sotto (`RITAGLI`),
+ * senza toccare i pixel. G02, G08 e G12 sono fuori dal 10/12/2026: nei ritocchi i personaggi Disney sono già sostituiti
+ * dal Sindaco, ma si rimettono solo col sì del titolare.
  */
 const RITOCCATE = {
   L03: 'kidville-infanzia-festa-del-gelato',
@@ -61,12 +63,22 @@ const FOTOGRAMMI = {
 }
 
 /**
- * La festa del gelato (la foto di «Perché scegliere Kidville») si vede in 16:10: la si ritaglia QUI, non col CSS, così
- * il telefono non scarica pixel che poi non mostra. La foto di gruppo del personale e l'aula rossa di Cesa non sono più
- * nella pagina (struttura del 10/12/2026, sera).
+ * Ritagli fatti QUI e non col CSS, così il telefono non scarica pixel che poi non mostra.
+ *  · `rapporto` + `dallAlto`: la festa del gelato (la foto di «Perché scegliere Kidville») si vede in 16:10.
+ *  · `zona` [sinistra, alto, larghezza, altezza] in pixel della foto ritoccata: tiene fuori pupazzi e disegni Disney
+ *    (10/12/2026, sera). Le foto escono più strette di 1200 px: i file grandi restano della larghezza del ritaglio.
+ *      G11 sala gioco di Giugliano: fuori Paperino sul muro in alto e i pupazzi sul bordo della vasca delle palline.
+ *      S07 la stessa sala da un altro lato: stesso motivo; resta il lato con gli armadietti e il tappeto.
+ *      G06 stanza della nanna: fuori i pupazzi sui materassini (c'è Ih-Oh); restano stelle, tenda, Sindaco e culla.
+ *      C08 sala del nido di Cesa: fuori lo scaffale col Topolino di peluche, a destra.
+ * La foto di gruppo del personale e l'aula rossa di Cesa non sono più nella pagina (struttura del 10/12/2026, sera).
  */
 const RITAGLI = {
   L03: { rapporto: 16 / 10, dallAlto: 0.35 },
+  G11: { zona: [0, 280, 940, 782] },
+  S07: { zona: [0, 440, 740, 1160] },
+  G06: { zona: [436, 0, 1164, 727] },
+  C08: { zona: [0, 100, 1230, 984] },
 }
 
 /** Ritaglio a `rapporto` (larghezza/altezza), spostato verso il basso di `dallAlto` dello spazio che avanza. */
@@ -92,7 +104,12 @@ for (const [codice, nome] of Object.entries(RITOCCATE)) {
   const file = fileRitoccate.find((f) => f.includes(`_${codice}-`))
   if (!file) throw new Error(`Manca la foto ritoccata ${codice} in ${ritoccate}`)
   const r = RITAGLI[codice]
-  await tre(r ? await ritaglia(join(ritoccate, file), r.rapporto, r.dallAlto) : join(ritoccate, file), nome)
+  const sorgente = join(ritoccate, file)
+  if (!r) await tre(sorgente, nome)
+  else if (r.zona) {
+    const [left, top, width, height] = r.zona
+    await tre(await sharp(sorgente).rotate().extract({ left, top, width, height }).toBuffer(), nome)
+  } else await tre(await ritaglia(sorgente, r.rapporto, r.dallAlto), nome)
 }
 for (const [file, nome] of Object.entries(FOTOGRAMMI)) await tre(join(fotogrammi, file), nome, true)
 

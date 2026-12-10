@@ -141,7 +141,10 @@ const G = 'Kidville Giugliano'
 const A = 'Kidville Aversa'
 const C = 'Kidville Cesa'
 
-/** Le foto, una volta sola. Le stanze coi disegni Disney sui muri sono fuori (decisione del 10/12/2026). */
+/**
+ * Le foto, una volta sola. Mai pupazzi o disegni Disney: quattro foto sono ritagliate per lasciarli fuori
+ * (`scripts/landing-foto.mjs`, `RITAGLI`), e le misure qui sotto sono quelle del ritaglio.
+ */
 const F = {
   festa: foto('kidville-infanzia-festa-del-gelato', 'Bambini di Kidville alla festa del gelato, con la tuta della scuola', 1600, 1000),
   scienziate: foto('kidville-infanzia-laboratorio-scienze', 'Due bambine col camice da scienziate durante un laboratorio', 1600, 1600),
@@ -149,18 +152,18 @@ const F = {
   biscotti: foto('kidville-infanzia-biscotti-di-natale', 'Bambini che decorano i biscotti di Natale', 1600, 1600),
   merenda: foto('kidville-infanzia-merenda', 'Una bambina col fiocco rosso fa merenda con la frutta', 1200, 1200),
   pittura: foto('kidville-infanzia-pittura-cavalletto', 'Bambini che dipingono al cavalletto', 1200, 1200),
-  gNanna: foto('kidville-giugliano-nido-stanza-nanna', 'Stanza della nanna con le stelle sul soffitto', 1600, 1195, `La stanza della nanna · ${G}`),
+  gNanna: foto('kidville-giugliano-nido-stanza-nanna', 'Stanza della nanna con le stelle sul soffitto', 1164, 727, `La stanza della nanna · ${G}`),
   gPsico: foto('kidville-giugliano-nido-psicomotricita', 'Sala di psicomotricità con il percorso morbido', 1600, 1062, `Psicomotricità · ${G}`),
   gPrimaria: foto('kidville-giugliano-primaria-aula', 'Aula della primaria con la lavagna digitale', 1600, 1062, `Aula della primaria · ${G}`),
-  gGioco: foto('kidville-giugliano-nido-sala-gioco', 'Sala gioco del nido', 1600, 1062, `Sala gioco del nido · ${G}`),
-  gGioco2: foto('kidville-giugliano-nido-sala-gioco-2', 'Sala gioco del nido vista dall’ingresso', 1600, 1600, `Sala gioco del nido · ${G}`),
+  gGioco: foto('kidville-giugliano-nido-sala-gioco', 'Sala gioco del nido con gli armadietti e il tappeto', 940, 782, `Sala gioco del nido · ${G}`),
+  gGioco2: foto('kidville-giugliano-nido-sala-gioco-2', 'Angolo della sala gioco del nido con i cubi e le sedioline', 740, 1160, `Sala gioco del nido · ${G}`),
   gPrimaria2: foto('kidville-giugliano-primaria-aula-2', 'Banchi di un’aula della primaria', 1600, 1600, `Aula della primaria · ${G}`),
   cFacciata: foto('kidville-cesa-facciata', 'La scuola di Cesa vista dall’alto', 1600, 1195, `La scuola · ${C}`),
   cGiardino: foto('kidville-cesa-facciata-giardino', 'La scuola di Cesa vista dal giardino', 1600, 1600, `Il giardino · ${C}`),
   cNido: foto('kidville-cesa-nido-sezione', 'Sezione del nido', 1600, 1195, `Sezione del nido · ${C}`),
   cVerde: foto('kidville-cesa-infanzia-aula-verde', 'Aula verde dell’infanzia', 1600, 1195, `Aula dell’infanzia · ${C}`),
   cPianoAlto: foto('kidville-cesa-aula-piano-alto', 'Aula luminosa al piano alto', 1600, 1195, `Aula · ${C}`),
-  cVolte: foto('kidville-cesa-nido-sala-volte', 'Sala del nido con il soffitto a volte', 1600, 1195, `Sala del nido · ${C}`),
+  cVolte: foto('kidville-cesa-nido-sala-volte', 'Sala del nido con il soffitto a volte', 1230, 984, `Sala del nido · ${C}`),
   cPrimaria: foto('kidville-cesa-primaria-aula', 'Aula della primaria', 1600, 1195, `Aula della primaria · ${C}`),
   cNidoAula: foto('kidville-cesa-nido-aula', 'Aula del nido', 1600, 1600, `Aula del nido · ${C}`),
   aGiardino: foto('kidville-aversa-giardino-scivolo', 'Giardino con lo scivolo', 1600, 1600, `Il giardino · ${A}`),

@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { CONTENUTI, FOTO_DELLA_PAGINA } from '@/lib/landing/contenuti'
 
@@ -36,6 +37,26 @@ describe('foto della pagina /visita', () => {
     const inCartella = readdirSync(join(PUBBLICA, 'visita', 'foto')).filter((f) => f.endsWith('.webp'))
     expect(inCartella.filter((f) => !usate.has(f))).toEqual([])
     expect(inCartella.join(' ')).not.toMatch(/toy-story|peter-pan|dumbo/)
+  })
+
+  it.each(FOTO_DELLA_PAGINA.map((f) => [f.file, f]))('%s: le misure dichiarate hanno la forma del file', async (_, f) => {
+    // Le misure finiscono negli attributi width/height dell'immagine: se il file è stato ritagliato e le misure no, il
+    // telefono riserva un riquadro della forma sbagliata e la pagina salta mentre carica.
+    const { width, height } = await sharp(join(PUBBLICA, 'visita', 'foto', `${f.file}-1200.webp`)).metadata()
+    expect(Math.abs(width! / height! - f.larghezza / f.altezza)).toBeLessThan(0.01)
+  })
+
+  // Le stanze con pupazzi o disegni Disney (Paperino sul muro e pupazzi sulla vasca della sala gioco di Giugliano,
+  // pupazzi sui materassini della nanna, il Topolino di peluche nella sala del nido di Cesa) escono ritagliate da
+  // `scripts/landing-foto.mjs`: se qualcuno rigenera le foto senza ritaglio, il file torna grande e qui si vede.
+  it.each([
+    ['kidville-giugliano-nido-sala-gioco', 940, 782],
+    ['kidville-giugliano-nido-sala-gioco-2', 740, 1160],
+    ['kidville-giugliano-nido-stanza-nanna', 1164, 727],
+    ['kidville-cesa-nido-sala-volte', 1200, 960],
+  ])('%s: esce ritagliata, senza pupazzi né disegni Disney', async (file, larghezza, altezza) => {
+    const { width, height } = await sharp(join(PUBBLICA, 'visita', 'foto', `${file}-1200.webp`)).metadata()
+    expect([width, height]).toEqual([larghezza, altezza])
   })
 
   it('le immagini del primo schermo sono leggere: logo, Sindaco e casette insieme sotto i 60 KB', () => {
