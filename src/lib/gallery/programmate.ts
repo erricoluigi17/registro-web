@@ -28,8 +28,12 @@
 // (e il timbro si mette lo stesso); se il perimetro non si legge, niente avviso e niente timbro: si ritenta al giro dopo.
 //
 // ─── IL GIORNO DELL'ANNUNCIO È QUELLO DELL'USCITA ──────────────────────────────
-// Non si passa nessuna `politica`: `notificaGenitoriGalleria` usa allora `oggiRoma()`. Un contenuto caricato tre giorni
-// fa e uscito adesso è «di oggi» (è il giorno che raccoglie la raffica di avvisi di una famiglia).
+// Il giorno è il giorno di Roma di `pubblicata_il` della riga (non quello in cui si annuncia): un contenuto caricato tre
+// giorni fa e uscito oggi è «di oggi», ed è il giorno che raccoglie la raffica di avvisi di una famiglia. Si passa come
+// `politica` (`giornoCompetenza` = `giornoOperazioneRoma` = giorno dell'uscita, `sopprimiGenitori` falso): la funzione SQL
+// `notifiche_galleria_accoda` ricontrolla per famiglia, giorno e contenuto, quindi se l'accodamento riesce ma il timbro
+// `annuncio_il` no, il ritentativo del minuto dopo (anche se cade dopo mezzanotte) SI UNISCE all'avviso già accodato e non
+// ne crea un secondo. Non è una rettifica storica: `sopprimiGenitori` resta falso e l'avviso alle famiglie parte.
 //
 // ─── LOG ───────────────────────────────────────────────────────────────────────
 // Solo conteggi e uuid. Le chiavi che contengono `media` e la chiave `job` escono redatte: l'id va sotto `entita_id`,
@@ -44,6 +48,7 @@ import { notificaEvento } from '@/lib/notifiche/triggers'
 import { soloVive } from '@/lib/gallery/cestino'
 import { notificaGenitoriGalleria } from '@/lib/gallery/notifica-genitori'
 import { leggiPerimetro } from '@/lib/gallery/pubblicazione-video-automatica'
+import { oggiRoma } from '@/lib/storici/retroattivita'
 
 export const OPERAZIONE_GIRO_PROGRAMMATE = 'galleria-programmate'
 /** Quanto attende la push delle famiglie all'uscita: i contenuti programmati per la stessa ora collassano in un avviso. */
@@ -93,6 +98,7 @@ interface RigaDaAnnunciare {
   uploaded_by: string
   tag_students: string[] | null
   target_classes: string[] | null
+  pubblicata_il: string | null
 }
 
 /**
@@ -109,7 +115,7 @@ export async function annunciaUscite(
   const { data, error } = await soloVive(
     supabase
       .from('galleria_media_v2')
-      .select('id, scuola_id, uploaded_by, tag_students, target_classes'),
+      .select('id, scuola_id, uploaded_by, tag_students, target_classes, pubblicata_il'),
   )
     .not('pubblicata_il', 'is', null)
     .is('annuncio_il', null)
@@ -140,6 +146,9 @@ export async function annunciaUscite(
     }
     const nUsciti = taggati.length - tagEffettivi.length
     const classi = Array.isArray(riga.target_classes) ? riga.target_classes.filter(Boolean) : []
+    // Il giorno dell'uscita (Roma). `pubblicata_il` qui c'è sempre (il filtro della lettura la vuole valorizzata): il ripiego su
+    // «adesso» copre solo una riga che arrivasse senza.
+    const giornoUscita = oggiRoma(riga.pubblicata_il ? new Date(riga.pubblicata_il) : new Date())
 
     // Tutti i taggati hanno lasciato la sede e non ci sono classi: nessuno da avvisare (e NON si ricade sull'avviso a tutta
     // la sede, che è ciò che `notificaGenitoriGalleria` farebbe con zero bambini e zero classi). Esito buono: si timbra.
@@ -154,6 +163,7 @@ export async function annunciaUscite(
           classi: riga.target_classes,
           operazione,
           bufferMin: MINUTI_BUFFER_USCITA_PROGRAMMATA,
+          politica: { giornoCompetenza: giornoUscita, giornoOperazioneRoma: giornoUscita, sopprimiGenitori: false },
         })
     // `null` = preparazione dell'avviso fallita (la riga `error` l'ha già scritta la funzione): niente timbro, si ritenta.
     // Un numero, ZERO compreso, è un esito buono: nessuna famiglia da avvisare.

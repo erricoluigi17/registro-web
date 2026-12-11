@@ -243,17 +243,28 @@ describe('annunciaUscite — avviso e timbro', () => {
     expect(e[2].entita_id).toBe(M1)
   })
 
-  it('il GIORNO dell’annuncio è quello dell’uscita (oggi a Roma), non quello del caricamento', async () => {
+  it('il GIORNO dell’annuncio è quello dell’USCITA (giorno di Roma di `pubblicata_il`), non quello in cui si annuncia né quello del caricamento', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-10T10:00:00Z'))
-    // Caricato tre giorni fa e uscito adesso: `created_at` della riga non viene nemmeno letta.
-    db.righe = [riga(M1, { created_at: '2026-12-07T08:00:00Z' })]
+    // Caricato tre giorni fa, uscito ieri sera alle 23:30 di Roma e annunciato oggi: il giorno è ieri.
+    db.righe = [riga(M1, { created_at: '2026-12-07T08:00:00Z', pubblicata_il: '2026-12-09T22:30:00Z' })]
     await annunciaUscite(c(), 'giro-prova')
     const accoda = db.rpc.find((x) => x.nome === 'notifiche_galleria_accoda')!
-    const politica = accoda.args.p_politica_operazione as { giornoCompetenza: string; giornoOperazioneRoma: string }
+    const politica = accoda.args.p_politica_operazione as { giornoCompetenza: string; giornoOperazioneRoma: string; sopprimiGenitori: boolean }
+    expect(politica.giornoCompetenza).toBe('2026-12-09')
+    expect(politica.giornoOperazioneRoma).toBe('2026-12-09')
+    // non è una rettifica storica: l'avviso alle famiglie parte
+    expect(politica.sopprimiGenitori).toBe(false)
+    expect(db.letture[0].select).toContain('pubblicata_il')
+    expect(db.letture[0].select).not.toContain('created_at')
+  })
+
+  it('un’uscita di oggi dà il giorno di oggi (e l’avviso non è soppresso)', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-10T10:00:00Z'))
+    db.righe = [riga(M1, { pubblicata_il: '2026-12-10T09:58:00Z' })]
+    await annunciaUscite(c(), 'giro-prova')
+    const politica = db.rpc.find((x) => x.nome === 'notifiche_galleria_accoda')!.args.p_politica_operazione as { giornoCompetenza: string }
     expect(politica.giornoCompetenza).toBe(oggiRoma())
     expect(politica.giornoCompetenza).toBe('2026-12-10')
-    expect(politica.giornoOperazioneRoma).toBe('2026-12-10')
-    expect(db.letture[0].select).not.toContain('created_at')
   })
 })
 
