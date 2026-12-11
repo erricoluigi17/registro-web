@@ -408,7 +408,7 @@ I compiti si eseguono **in fila, dall'1 al 12**, uno alla volta nella stessa cop
 1. Revisione dell'intero ramo; confronto in sola lettura fra le funzioni ridefinite e la produzione (`md5(prosrc)` di partenza: script `impronte_funzioni.py` della sessione).
 2. `git push origin HEAD:refs/heads/feat/galleria-programmata`, PR verso `main`, attesa dei controlli con `scripts/ci/attendi-controlli.sh`.
 3. Unione **solo dopo il sì scritto del titolare**, con i controlli verdi. Poi le verifiche in sola lettura della spec e la prova nella sede Demo.
-4. PR di pulizia: fotografie (`migrazioni-applicate-snapshot.json`, `funzioni-scrivono-registro.json`), `get_advisors` a 0 ERROR, PRD da 🟡 a ✅. «DB migrate (CI)» e `e2e/gallery-programmata.spec.ts` sono passati a un lavoro a parte: vedi «Esito della PR di pulizia» in fondo.
+4. PR di pulizia: fotografie (`migrazioni-applicate-snapshot.json`, `funzioni-scrivono-registro.json`), `get_advisors` a 0 ERROR, PRD da 🟡 a ✅. «DB migrate (CI)» e `e2e/gallery-programmata.spec.ts` sono passati a un lavoro a parte (poi nella PR #340): vedi «Esito della PR di pulizia» in fondo.
 
 ## Scelte prese scrivendo il piano (da dire al titolare)
 
@@ -448,10 +448,9 @@ La PR di pulizia non porta migrazioni.
 
 **Rimandato, col motivo**
 
-- «DB migrate (CI)» e `e2e/gallery-programmata.spec.ts`: il database delle prove automatiche è fermo al 04/11/2026, prima
-  dell'anno scolastico. La migrazione della galleria ridefinisce funzioni che lì si creerebbero senza errore e si romperebbero
-  alla chiamata, rompendo le prove di tutte le PR aperte. È un lavoro a parte: riallineare la CI, poi la prova E2E. Fino ad
-  allora la prova end-to-end è quella nella sede Demo.
+- «DB migrate (CI)» e `e2e/gallery-programmata.spec.ts`: rimandati qui, poi fatti nella PR [#340](https://github.com/erricoluigi17/registro-web/pull/340) (11/12/2026). La migrazione
+  intera sul database delle prove avrebbe creato funzioni che si rompono alla chiamata: lì sono entrate solo le sezioni 1, 3 e
+  5 (`supabase/ci/galleria_programmata_solo_ci.sql`). Il resto della catena delle migrazioni sulla CI resta indietro.
 - Tetto ai tentativi per una riga che rilascio o annuncio non chiudono mai (un errore al minuto nei log, visibile ma senza
   freno), e ritentativo dell'avviso a chi ha caricato un contenuto rimasto fermo: chiedono una colonna nuova, cioè una
   migrazione e un'altra pulizia.
