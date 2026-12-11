@@ -940,6 +940,6 @@
   "galleriaProgrammateErroreLettura": "Unable to read the scheduled items right now. Please try again shortly.",
   "galleriaProgrammateErroreAzione": "The operation on the scheduled items could not be completed. Please try again shortly.",
   "galleriaProgrammateVuoto": "No scheduled items.",
-  "galleriaProgrammateTroncate": "The first {n} scheduled items are shown. The others appear as these go out.",
+  "galleriaProgrammateTroncate": "{n, plural, one {Only the first scheduled item is shown. The others appear as this one goes out.} other {The first # scheduled items are shown. The others appear as these go out.}}",
   "galleriaProgrammateSenzaRete": "You are offline: scheduled items show up when you are back online."
 }
