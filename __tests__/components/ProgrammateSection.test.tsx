@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { useLayoutEffect } from 'react'
+import { createRoot } from 'react-dom/client'
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
 import { axe, toHaveNoViolations } from 'jest-axe'
 
@@ -316,6 +318,43 @@ describe('cambio di perimetro', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Programmate (2)' })).toBeInTheDocument()
     await act(async () => { rispondiA(risposta(200, { media: [riga(VEN_16)], total: 1, limit: 100, offset: 0 })) })
     expect(screen.getByRole('heading', { level: 2, name: 'Programmate (2)' })).toBeInTheDocument()
+  })
+})
+
+describe('una rilettura in volo mentre cambia la classe', () => {
+  it('la risposta della classe lasciata che arriva DOPO il disegno della classe nuova e PRIMA dei suoi effetti non scrive righe vecchie', async () => {
+    // Fuori da `act`: i commit passano dal pianificatore vero, e fra il commit e gli effetti passivi c'è un confine di compito in
+    // cui le risposte di rete già pronte possono entrare. È la finestra stretta di cui parla il contatore letto in `useLayoutEffect`.
+    const ambiente = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const eraAct = ambiente.IS_REACT_ACT_ENVIRONMENT
+    ambiente.IS_REACT_ACT_ENVIRONMENT = false
+    let rispondiA: (r: Response) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (String(url).includes('classe=2A')) return new Promise<Response>((r) => { rispondiA = r })
+      return new Promise<Response>(() => undefined) // la classe nuova non risponde mai: se qualcosa compare, viene da A
+    }))
+    // Una sonda DOPO la sezione: il suo effetto di layout gira nello stesso commit della classe nuova, prima degli effetti passivi.
+    let commitB: () => void = () => {}
+    function Sonda({ quando }: { quando: string }) {
+      useLayoutEffect(() => { if (quando === '3B') commitB() }, [quando])
+      return null
+    }
+    const contenitore = document.createElement('div')
+    document.body.appendChild(contenitore)
+    const radice = createRoot(contenitore)
+    try {
+      radice.render(<><ProgrammateSection query="classe=2A" ricarica={0} /><Sonda quando="2A" /></>)
+      await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1))
+      commitB = () => rispondiA(risposta(200, { media: [riga(VEN_16), riga(VEN_16)], total: 2, limit: 100, offset: 0 }))
+      radice.render(<><ProgrammateSection query="classe=3B" ricarica={0} /><Sonda quando="3B" /></>)
+      await new Promise((r) => setTimeout(r, 80))
+      expect(contenitore.querySelector('h2')).toBeNull()
+      expect(contenitore.textContent).toBe('')
+    } finally {
+      radice.unmount()
+      contenitore.remove()
+      ambiente.IS_REACT_ACT_ENVIRONMENT = eraAct
+    }
   })
 })
 

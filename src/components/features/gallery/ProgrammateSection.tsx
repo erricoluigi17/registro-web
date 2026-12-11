@@ -113,6 +113,10 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
   // Con un effetto passivo resterebbe una finestra in cui la risposta di un'azione della classe vecchia passa ancora il controllo.
   useLayoutEffect(() => {
     perimetroRef.current += 1
+    // La stessa tecnica per la RILETTURA: una lettura partita per la classe (o il perimetro) lasciata e ancora in volo non deve
+    // scrivere righe vecchie nella vista nuova. Affidarsi solo alla pulizia dell'effetto di lettura (che è passivo) lascia aperta
+    // la finestra fra il commit e gli effetti passivi, in cui una risposta già pronta passa ancora il controllo `mia !== …`.
+    richiestaRef.current += 1
   }, [query])
   const fuocoDaRidareRef = useRef(false)
   const fermeRef = useRef<HTMLDivElement>(null)
