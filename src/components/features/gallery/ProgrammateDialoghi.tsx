@@ -63,10 +63,10 @@ export function ConfermaProgrammate({ titolo, messaggio, etichettaConferma, peri
       <h2 id={idTitolo} className={TITOLO}>{titolo}</h2>
       <p className="font-maven text-[13px] text-kidville-ink">{messaggio}</p>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
-        <Btn variant="ghost" size="sm" aria-disabled={inCorso} onClick={chiudiSePossibile}>
+        <Btn variant="ghost" size="sm" className="min-h-[44px]" aria-disabled={inCorso} onClick={chiudiSePossibile}>
           {t('galleryAnnulla')}
         </Btn>
-        <Btn variant={pericolo ? 'danger' : 'primary'} size="sm" aria-disabled={inCorso} onClick={() => void conferma()}>
+        <Btn variant={pericolo ? 'danger' : 'primary'} size="sm" className="min-h-[44px]" aria-disabled={inCorso} onClick={() => void conferma()}>
           {inCorso && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
           {inCorso ? t('galleriaProgrammateInCorso') : etichettaConferma}
         </Btn>
@@ -141,12 +141,12 @@ export function CambiaOrarioProgrammate({ istanteIniziale, quanti, onConferma, o
         )}
       </div>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
-        <Btn variant="ghost" size="sm" aria-disabled={inCorso} onClick={chiudiSePossibile}>
+        <Btn variant="ghost" size="sm" className="min-h-[44px]" aria-disabled={inCorso} onClick={chiudiSePossibile}>
           {t('galleryAnnulla')}
         </Btn>
         {/* `disabled` vero SOLO per l'orario che il server rifiuterebbe: lì non c'è nessuna richiesta in volo, e il fuoco non
             si perde perché il bottone non è stato premuto. Durante l'invio vale invece la guardia nello stato. */}
-        <Btn variant="primary" size="sm" disabled={rifiuto !== null} aria-disabled={inCorso} onClick={() => void conferma()}>
+        <Btn variant="primary" size="sm" className="min-h-[44px]" disabled={rifiuto !== null} aria-disabled={inCorso} onClick={() => void conferma()}>
           {inCorso && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
           {inCorso ? t('galleriaProgrammateInCorso') : titolo}
         </Btn>

@@ -514,6 +514,23 @@ describe('comandi alti 44 px', () => {
   })
 })
 
+describe('comandi dei dialoghi di conferma alti 44 px', () => {
+  it('«Annulla» e «Conferma» di «Pubblica subito», «Elimina» e «Cambia orario» hanno il minimo di 44 px', async () => {
+    await monta([riga(VEN_16)])
+    const controlla = async (apri: string, conferma: string) => {
+      fireEvent.click(screen.getByRole('button', { name: apri }))
+      const dialogo = await screen.findByRole('dialog')
+      for (const nome of ['Annulla', conferma]) {
+        expect(within(dialogo).getByRole('button', { name: nome }).className, `${apri} · ${nome}`).toContain('min-h-[44px]')
+      }
+      fireEvent.click(within(dialogo).getByRole('button', { name: 'Annulla' }))
+    }
+    await controlla('Pubblica subito i contenuti di ven 18/12 alle 16:00', 'Pubblica subito')
+    await controlla('Elimina i contenuti di ven 18/12 alle 16:00', 'Elimina')
+    await controlla('Cambia orario di ven 18/12 alle 16:00', 'Cambia orario')
+  })
+})
+
 describe('Cambia orario', () => {
   it('apre giorno e ora precompilati; conferma spenta con un orario passato; alla conferma manda TUTTI gli id in cifre di Roma', async () => {
     const onCambiate = vi.fn()
