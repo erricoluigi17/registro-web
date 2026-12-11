@@ -471,6 +471,27 @@ describe('galleria programmata · porta d’uscita', () => {
     expect(messo((await riga(nelCestino)).programmata_per)).toBe(true)
   })
 
+  it('8a · una riga ferma per LIBERATORIA, nel cestino e ripristinata (motivo `ripristino`), alla pubblicazione la liberatoria si RICONTROLLA lo stesso', async () => {
+    // Come la route di ripristino scrive la riga: fuori dal cestino, ferma, motivo `ripristino` (il vincolo di coerenza lo accetta).
+    const ripristinaDalCestino = (id: string) => db.query(
+      `UPDATE public.galleria_media_v2
+          SET eliminato_il = NULL, trattenuta_il = now(), trattenuta_motivo = 'ripristino' WHERE id = $1`,
+      [id],
+    )
+    const aposto = await inserisci({ programmata: "now() + interval '1 day'", trattenuta: 'liberatoria', eliminato: true, tag: [CON_CONSENSO, CON_CONSENSO_2] })
+    const ancoraSenza = await inserisci({ programmata: "now() + interval '1 day'", trattenuta: 'liberatoria', eliminato: true, tag: [CON_CONSENSO, SENZA_CONSENSO] })
+    await ripristinaDalCestino(aposto)
+    await ripristinaDalCestino(ancoraSenza)
+    expect((await riga(aposto)).trattenuta_motivo).toBe('ripristino')
+    expect((await riga(ancoraSenza)).trattenuta_motivo).toBe('ripristino')
+
+    // Il giro non le guarda (sono ferme), la pubblicazione immediata sì, e ricontrolla la liberatoria.
+    expect(await rilascia(null, false, 200)).toEqual([])
+    expect((await rilascia(aposto, true, 1)).map((u) => u.esito)).toEqual(['uscita'])
+    expect((await rilascia(ancoraSenza, true, 1)).map((u) => u.esito)).toEqual(['trattenuta'])
+    expect((await riga(ancoraSenza)).trattenuta_motivo).toBe('liberatoria')
+  })
+
   it('8b · i due soli versi: ogni altra combinazione solleva 22023', async () => {
     const id = await inserisci({ programmata: "now() - interval '1 hour'" })
     await expect(rilascia(id, false, 1)).rejects.toMatchObject({ code: '22023' })

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextResponse } from 'next/server'
 const h = vi.hoisted(() => ({
   auth: vi.fn(), sede: vi.fn(), scope: vi.fn(), consenso: vi.fn(), rpc: vi.fn(),
@@ -85,6 +85,25 @@ describe('POST foto programmata', () => {
     expect(await res.json()).toMatchObject({ codice: 'PROGRAMMAZIONE_ORARIO_NON_VALIDO' })
     expect(h.rpc).not.toHaveBeenCalled()
     expect(h.insert).not.toHaveBeenCalled()
+  })
+
+  describe('il confine dei 60 giorni, attraverso la route', () => {
+    // Adesso = 2026-12-10T10:00Z: il limite è 2027-02-08T10:00Z, cioè le 11:00 a Roma.
+    beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-10T10:00:00Z')) })
+    afterEach(() => { vi.useRealTimers() })
+
+    it('un minuto DENTRO il limite: 201, e l\u2019istante nel payload è quello giusto', async () => {
+      const res = await POST(req({ ...BODY, programmata_per: '2027-02-08T10:59' }))
+      expect(res.status).toBe(201)
+      expect(h.rpc.mock.calls[0][1].p_payload.programmata_per).toBe('2027-02-08T09:59:00.000Z')
+    })
+
+    it('un minuto FUORI dal limite: 400 PROGRAMMAZIONE_ORARIO_NON_VALIDO, nessuna RPC', async () => {
+      const res = await POST(req({ ...BODY, programmata_per: '2027-02-08T11:01' }))
+      expect(res.status).toBe(400)
+      expect(await res.json()).toMatchObject({ codice: 'PROGRAMMAZIONE_ORARIO_NON_VALIDO' })
+      expect(h.rpc).not.toHaveBeenCalled()
+    })
   })
 
   it('con giorno_competenza: 400 PROGRAMMAZIONE_CON_COMPETENZA', async () => {
