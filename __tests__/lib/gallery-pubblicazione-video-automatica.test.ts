@@ -1589,6 +1589,24 @@ describe('un video PROGRAMMATO (l’intento porta `programmata_per`)', () => {
     })
   })
 
+  it('i bambini usciti dalla sede nel frattempo si DICONO anche a chi ha programmato, come per i «Subito» (e le famiglie restano non avvisate)', async () => {
+    h.intento = intentoDi({ programmata_per: ORARIO })
+    h.alunni = [
+      { id: BAMBINO_A, scuola_id: SEDE, stato: 'iscritto', consenso_privacy: true },
+      { id: BAMBINO_B, scuola_id: ALTRA_SEDE, stato: 'iscritto', consenso_privacy: true },
+      { id: BAMBINO_C, scuola_id: SEDE, stato: 'ritirato', consenso_privacy: true },
+    ]
+
+    await pubblica()
+
+    expect(notificheDi('video_esito')[0]).toMatchObject({
+      titolo: 'Video pronto',
+      corpo: 'Il tuo video è pronto: esce all’orario che hai scelto. 2 bambini non sono più nella sede e non lo vedranno.',
+    })
+    expect(notificheDi('galleria')).toEqual([])
+    expect(logDi('pubblicato-senza-bambini-usciti')[0].campi).toMatchObject({ n_usciti: 2 })
+  })
+
   it('niente avviso di liberatoria alla pubblicazione tecnica: si ricontrolla all’USCITA', async () => {
     h.intento = intentoDi({ programmata_per: ORARIO })
     h.alunni = h.alunni.map((a) => (a.id === BAMBINO_B ? { ...a, consenso_privacy: false } : a))

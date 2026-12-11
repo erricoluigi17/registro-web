@@ -123,3 +123,30 @@ describe('galleria PATCH/DELETE storico — prima blocca i replay, poi ritira la
     expect(h.rpc).not.toHaveBeenCalled()
   })
 })
+
+describe('galleria PATCH — il giorno di un contenuto già uscito è quello dell\u2019USCITA (`pubblicata_il`) quando c\u2019è', () => {
+  const patchDidascalia = () =>
+    PATCH(new Request('http://localhost/api/gallery', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: MEDIA, caption: 'Corretta' }) }))
+
+  it('caricato giorni fa e uscito OGGI: la modifica non è una rettifica storica (nessun silenzio scritto, nessun ritiro)', async () => {
+    Object.assign(h.db.galleria_media_v2[0], {
+      giorno_competenza: null, politica_operazione: null,
+      created_at: '2026-01-05T09:00:00Z', pubblicata_il: new Date().toISOString(),
+    })
+    const res = await patchDidascalia()
+    expect(res.status).toBe(200)
+    expect(h.db.galleria_media_v2[0].caption).toBe('Corretta')
+    expect(h.db.galleria_media_v2[0].politica_operazione).toBeNull()
+    expect(h.rpc).not.toHaveBeenCalled()
+  })
+
+  it('l’opposto: caricato OGGI ma uscito giorni fa → il giorno è quello dell’uscita, quindi è una rettifica storica e il silenzio si scrive', async () => {
+    Object.assign(h.db.galleria_media_v2[0], {
+      giorno_competenza: null, politica_operazione: null,
+      created_at: new Date().toISOString(), pubblicata_il: '2026-01-12T10:00:00Z',
+    })
+    const res = await patchDidascalia()
+    expect(res.status).toBe(200)
+    expect(h.db.galleria_media_v2[0].politica_operazione).toMatchObject({ sopprimiGenitori: true, giornoCompetenza: '2026-01-12' })
+  })
+})

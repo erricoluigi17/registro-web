@@ -931,6 +931,7 @@
   "galleriaProgrammateElemento": "{tipo, select, video {video} other {photo}} {n} of {totale}",
   "galleriaProgrammateMancaLiberatoria": "A consent form is still missing: they stay on hold.",
   "galleriaProgrammateNonTuoi": "Some items are not yours: they were left untouched.",
+  "galleriaProgrammateAnnoChiuso": "The school year of these items is closed: they can no longer be changed from here. Those still waiting go out on their own at the chosen time; for those on hold, ask the school office.",
   "galleriaProgrammateEsitoOrario": "{count, plural, one {# item rescheduled.} other {# items rescheduled.}}",
   "galleriaProgrammateEsitoPubblicati": "{count, plural, one {# item published.} other {# items published.}}",
   "galleriaProgrammateEsitoEliminati": "{count, plural, one {# item deleted.} other {# items deleted.}}",
@@ -938,5 +939,7 @@
   "galleriaProgrammateNonDisponibile": "Scheduling is not available right now. Please try again shortly.",
   "galleriaProgrammateErroreLettura": "Unable to read the scheduled items right now. Please try again shortly.",
   "galleriaProgrammateErroreAzione": "The operation on the scheduled items could not be completed. Please try again shortly.",
-  "galleriaProgrammateVuoto": "No scheduled items."
+  "galleriaProgrammateVuoto": "No scheduled items.",
+  "galleriaProgrammateTroncate": "{n, plural, one {Only the first scheduled item is shown. The others appear as this one goes out.} other {The first # scheduled items are shown. The others appear as these go out.}}",
+  "galleriaProgrammateSenzaRete": "You are offline: scheduled items show up when you are back online."
 }

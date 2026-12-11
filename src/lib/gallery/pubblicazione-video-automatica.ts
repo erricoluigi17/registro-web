@@ -460,7 +460,7 @@ async function avvisa(
       intentId: ctx.intentId,
       ownerId: d.ownerId,
       scuolaId: d.scuolaId,
-      esito: d.programmato ? { tipo: 'programmato' } : { tipo: 'pubblicato', nUsciti: d.nUsciti },
+      esito: d.programmato ? { tipo: 'programmato', nUsciti: d.nUsciti } : { tipo: 'pubblicato', nUsciti: d.nUsciti },
       operazione: ctx.operazione,
     })
     if (d.nUsciti > 0) {

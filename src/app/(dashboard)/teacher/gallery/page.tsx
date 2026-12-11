@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, useId, Suspense } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Upload, Tag, WifiOff, X } from 'lucide-react';
@@ -171,6 +171,8 @@ function TeacherGalleryContent() {
     // Il server ha pubblicato SUBITO ciò che l'insegnante aveva programmato (è più vecchio del client): le famiglie lo vedono
     // già, e l'unico modo che l'insegnante ha per saperlo è questo dialogo, che resta finché non lo chiude.
     const [nonProgrammateAperto, setNonProgrammateAperto] = useState(false);
+    // Il dialogo prende il nome dal suo titolo visibile (`labelledBy`): con `title` E un `<h2>` uguale il nome si leggeva due volte.
+    const idTitoloNonProgrammate = useId();
     // Un avviso fuori dallo schermo non esiste: la pagina dei bambini è lunga, e il pulsante
     // «Pubblica» sta in fondo. Quando arriva qualcosa lo si porta in vista (jsdom non ha
     // `scrollIntoView`, e un browser vecchio nemmeno: chi non ce l'ha resta dov'è).
@@ -215,6 +217,10 @@ function TeacherGalleryContent() {
     const ambitoAttivoRef = useRef({ ownerId: teacherId, schoolId: sedeVideo, active: true });
     useEffect(() => {
         ambitoAttivoRef.current = { ownerId: teacherId, schoolId: sedeVideo, active: true };
+        // Il conto della coda che fa rileggere le programmate è di QUESTO ambito (docente e sede): cambiato l'ambito riparte da zero,
+        // altrimenti la prima lettura nel nuovo ambito lo confronta col conto del vecchio e scatta a vuoto (o non scatta quando deve).
+        // Sta qui perché questo effetto è dichiarato prima di quello che legge la coda, quindi gira prima della sua prima lettura.
+        codaPrecedenteRef.current = 0;
         return () => { ambitoAttivoRef.current.active = false; };
     }, [teacherId, sedeVideo]);
     const ambitoCorrente = useCallback(() =>
@@ -823,11 +829,21 @@ function TeacherGalleryContent() {
             if (videoNativiAvviati > 0) {
                 avvisiDelGiro.push({ tono: 'ok', testo: t('galleryVideoAvviatoNativo', { count: videoNativiAvviati }) });
             }
-            // «Programmati: escono…» solo per ciò che il server ha davvero programmato: se ha risposto che non conosceva la
-            // programmazione (`nonProgrammate`), quei contenuti sono già visibili e la frase sarebbe falsa — parla il dialogo.
-            if (programmata && nonProgrammate === 0 && pubblicate + videoAvviati + videoNativiAvviati > 0) {
+            // «Programmati: escono…» solo per ciò che il server ha davvero programmato. Le foto che ha pubblicato SUBITO perché non
+            // conosceva la programmazione (`nonProgrammate`) sono già visibili: la frase intera sarebbe falsa per loro. Un lotto MISTO
+            // (foto non programmate, video programmati davvero) dice quindi tutte e due le cose: quanti sono programmati e quando
+            // escono, e quante foto no — oltre al dialogo, che resta finché non lo si chiude.
+            const fotoProgrammate = Math.max(0, pubblicate - nonProgrammate);
+            const programmateDavvero = fotoProgrammate + videoAvviati + videoNativiAvviati;
+            if (programmata && programmateDavvero > 0) {
                 const quando = quandoRelativo(istanteScelto, new Date().getTime(), locale);
-                if (quando) avvisiDelGiro.push({ tono: 'ok', testo: t('galleryProgrammatiEsito', { giorno: quando.giorno, ora: quando.ora, data: quando.data }) });
+                if (quando) {
+                    const dati = { giorno: quando.giorno, ora: quando.ora, data: quando.data };
+                    avvisiDelGiro.push({ tono: 'ok', testo: nonProgrammate === 0
+                        ? t('galleryProgrammatiEsito', dati)
+                        : t('galleryProgrammatiEsitoMisto', { count: programmateDavvero, ...dati }) });
+                }
+                if (nonProgrammate > 0) avvisiDelGiro.push({ tono: 'errore', testo: t('galleryNonProgrammateConto', { count: nonProgrammate }) });
             }
             if (nonProgrammate > 0) setNonProgrammateAperto(true);
             mostraAvvisi(avvisiDelGiro);
@@ -1335,10 +1351,11 @@ function TeacherGalleryContent() {
                 open={nonProgrammateAperto}
                 onClose={() => setNonProgrammateAperto(false)}
                 title={t('galleryNonProgrammateTitolo')}
+                labelledBy={idTitoloNonProgrammate}
                 closeOnBackdrop={false}
                 className="w-full max-w-md rounded-card bg-kidville-white p-5"
             >
-                <h2 className="font-barlow text-lg font-black uppercase text-kidville-green">{t('galleryNonProgrammateTitolo')}</h2>
+                <h2 id={idTitoloNonProgrammate} className="font-barlow text-lg font-black uppercase text-kidville-green">{t('galleryNonProgrammateTitolo')}</h2>
                 <p className="mt-3 font-maven text-sm text-kidville-ink">{t('galleryNonProgrammate')}</p>
                 <div className="mt-5 flex justify-end">
                     <Btn variant="primary" onClick={() => setNonProgrammateAperto(false)}>{tShared('chiudi')}</Btn>

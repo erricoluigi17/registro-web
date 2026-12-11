@@ -50,6 +50,10 @@ const h = vi.hoisted(() => ({
     scritture: [] as Array<{ tabella: string; op: 'insert' | 'update'; patch: Record<string, unknown>; toccate: number }>,
     /** Le colonne nuove non esistono (database non migrato): le query che le nominano rispondono come PostgREST. */
     colonneAssenti: false,
+    /** Solo l'UPDATE di «Cambia orario» risponde `PGRST204` (colonna assente): la lettura prima ha funzionato. */
+    soloUpdateColonnaAssente: false,
+    /** Per id: il codice con cui il controllo dell'anno scolastico rifiuta (`SEZIONE_SOLA_LETTURA` / `SEZIONE_IN_CHIUSURA`). */
+    annoRifiutatoPer: {} as Record<string, string>,
     rilascia: vi.fn(),
     annuncia: vi.fn(),
     segnalaErroreLoggato: vi.fn(),
@@ -74,11 +78,18 @@ vi.mock('@/lib/gallery/programmate', async (orig) => ({
     annunciaUscite: h.annuncia,
 }))
 
-// L'anno scolastico è un'altra regola, con i suoi test: qui non si chiude.
-vi.mock('@/lib/auth/scope', async (orig) => ({
-    ...(await orig<typeof import('@/lib/auth/scope')>()),
-    assertRigaDiAnnoScrivibile: async () => null,
-}))
+// L'anno scolastico è un'altra regola, con i suoi test: qui non si chiude, salvo per gli id che il test dichiara in
+// `annoRifiutatoPer` (la risposta è quella vera: 403 con il codice `SEZIONE_*`).
+vi.mock('@/lib/auth/scope', async (orig) => {
+    const { NextResponse } = await import('next/server')
+    return {
+        ...(await orig<typeof import('@/lib/auth/scope')>()),
+        assertRigaDiAnnoScrivibile: async (_s: unknown, _u: unknown, riga: { id?: string } | null) => {
+            const codice = riga?.id ? h.annoRifiutatoPer[riga.id] : undefined
+            return codice ? NextResponse.json({ error: 'Anno non scrivibile', codice }, { status: 403 }) : null
+        },
+    }
+})
 
 // ⚠️ NON si mockano: `@/lib/auth/require-staff` (il gate è il soggetto), `@/lib/gallery/cestino` (i filtri li deve
 // scegliere il codice di produzione), `@/lib/gallery/titolo-su-media` (la regola del titolo è il soggetto), `@/lib/audit/scrittura`.
@@ -103,6 +114,7 @@ function righeDi(tabella: string): Riga[] {
 }
 
 function erroreDi(s: Stato): { code: string } | null {
+    if (h.soloUpdateColonnaAssente && s.tabella === 'galleria_media_v2' && s.op === 'update') return { code: 'PGRST204' }
     if (!h.colonneAssenti || s.tabella !== 'galleria_media_v2') return null
     const nomina = (dove: string) => COLONNE_NUOVE.some((c) => dove.includes(c))
     if (s.op === 'update' && nomina(Object.keys(s.patch ?? {}).join(','))) return { code: 'PGRST204' }
@@ -216,6 +228,8 @@ beforeEach(() => {
     vi.setSystemTime(ADESSO)
     h.scritture = []
     h.colonneAssenti = false
+    h.soloUpdateColonnaAssente = false
+    h.annoRifiutatoPer = {}
     h.fallisciUpdateDa = null
     h.utenti = [
         { id: SEGR_A, ruolo: 'segreteria', role: 'segreteria', scuola_id: SEDE_A, nome: 'Anna', cognome: 'Inventata' },
@@ -462,6 +476,69 @@ describe('PATCH /api/gallery/programmate — chi può agire', () => {
     })
 })
 
+describe('PATCH /api/gallery/programmate — anno scolastico chiuso: il motivo vero', () => {
+    it.each(['SEZIONE_SOLA_LETTURA', 'SEZIONE_IN_CHIUSURA'])(
+        'rifiuto %s → esito `anno-chiuso` per quell’id (non «non-autorizzata»), il warn porta il codice, nessuna scrittura su di lui',
+        async (codice) => {
+            h.annoRifiutatoPer = { [PROG_DI_X]: codice }
+            h.rilascia.mockResolvedValue({ righe: [{ media_id: PROG_1, sede_id: SEDE_A, autore_id: EDU_A, esito: 'uscita' }] })
+            const res = await chiama({ ids: [PROG_1, PROG_DI_X], azione: 'pubblica_subito' }, SEGR_A)
+            expect(res.status).toBe(200)
+            expect((await res.json()).esiti).toEqual([
+                { id: PROG_1, esito: 'pubblicata' },
+                { id: PROG_DI_X, esito: 'anno-chiuso' },
+            ])
+            // Per l'id dell'anno chiuso non si scrive niente: il rilascio parte solo per l'altro.
+            expect(h.rilascia).toHaveBeenCalledTimes(1)
+            expect(h.rilascia.mock.calls[0][1]).toMatchObject({ mediaId: PROG_1 })
+            const warn = eventi().find((c) => c[1] === 'warn' && (c[2] as Riga).entita_id === PROG_DI_X)?.[2] as Riga
+            expect(warn).toMatchObject({ operazione: 'gallery/programmate:PATCH', esito: 'anno-chiuso', error_code: codice })
+            // e NON il vecchio esito del rifiuto per titolo
+            expect(eventi().some((c) => (c[2] as Riga).esito === 'non-autorizzata' && (c[2] as Riga).entita_id === PROG_DI_X)).toBe(false)
+        },
+    )
+
+    it('anche per «Cambia orario»: `anno-chiuso`, l’orario della riga non cambia', async () => {
+        h.annoRifiutatoPer = { [PROG_1]: 'SEZIONE_SOLA_LETTURA' }
+        const res = await chiama({ ids: [PROG_1], azione: 'cambia_orario', programmata_per: NUOVO_ORARIO }, SEGR_A)
+        expect((await res.json()).esiti).toEqual([{ id: PROG_1, esito: 'anno-chiuso' }])
+        expect(mediaDi(PROG_1).programmata_per).toBe(PROGRAMMATA_ORIGINALE)
+        expect(scrittureSu('galleria_media_v2')).toHaveLength(0)
+    })
+
+    it('ORDINE dei controlli: l’anno viene DOPO il permesso: un contenuto non tuo, in anno chiuso, è `non-autorizzata`', async () => {
+        h.annoRifiutatoPer = { [PROG_1]: 'SEZIONE_SOLA_LETTURA' }
+        const res = await chiama({ ids: [PROG_1], azione: 'pubblica_subito' }, EDU_X)
+        expect((await res.json()).esiti).toEqual([{ id: PROG_1, esito: 'non-autorizzata' }])
+        expect(eventi().some((c) => (c[2] as Riga).esito === 'anno-chiuso')).toBe(false)
+        expect(h.rilascia).not.toHaveBeenCalled()
+    })
+
+    it('ORDINE dei controlli: l’anno viene DOPO «ancora programmata»: un contenuto già uscito, in anno chiuso, è `non-programmata` (niente «usciranno da soli»)', async () => {
+        h.annoRifiutatoPer = { [VIVA]: 'SEZIONE_IN_CHIUSURA', [PROG_CESTINATA]: 'SEZIONE_IN_CHIUSURA' }
+        const res = await chiama({ ids: [VIVA, PROG_CESTINATA], azione: 'cambia_orario', programmata_per: NUOVO_ORARIO }, SEGR_A)
+        expect((await res.json()).esiti).toEqual([
+            { id: VIVA, esito: 'non-programmata' },
+            { id: PROG_CESTINATA, esito: 'non-programmata' },
+        ])
+        expect(eventi().some((c) => (c[2] as Riga).esito === 'anno-chiuso')).toBe(false)
+        expect(h.scritture).toHaveLength(0)
+    })
+
+    it('un rifiuto vero (nessun titolo) resta `non-autorizzata`, con il suo warn di sempre', async () => {
+        const res = await chiama({ ids: [PROG_1], azione: 'cambia_orario', programmata_per: NUOVO_ORARIO }, EDU_X)
+        expect((await res.json()).esiti).toEqual([{ id: PROG_1, esito: 'non-autorizzata' }])
+        expect(eventi().some((c) => c[1] === 'warn' && (c[2] as Riga).esito === 'non-autorizzata' && (c[2] as Riga).entita_id === PROG_1)).toBe(true)
+        expect(eventi().some((c) => (c[2] as Riga).esito === 'anno-chiuso')).toBe(false)
+    })
+
+    it('un altro 403 della regola del titolo (es. anno senza riga) NON diventa `anno-chiuso`', async () => {
+        h.annoRifiutatoPer = { [PROG_1]: 'ANNO_RIGA_ASSENTE' }
+        const res = await chiama({ ids: [PROG_1], azione: 'cambia_orario', programmata_per: NUOVO_ORARIO }, SEGR_A)
+        expect((await res.json()).esiti).toEqual([{ id: PROG_1, esito: 'non-autorizzata' }])
+    })
+})
+
 describe('PATCH /api/gallery/programmate — database non migrato', () => {
     it('colonne assenti in lettura → 503 CARICAMENTO_NON_DISPONIBILE, nessuna scrittura', async () => {
         h.colonneAssenti = true
@@ -469,6 +546,17 @@ describe('PATCH /api/gallery/programmate — database non migrato', () => {
         expect(res.status).toBe(503)
         expect((await res.json()).codice).toBe('CARICAMENTO_NON_DISPONIBILE')
         expect(h.scritture).toHaveLength(0)
+    })
+
+    it('«Cambia orario»: l’UPDATE risponde PGRST204 (colonna assente) dopo una lettura riuscita → 503 col codice, errore già registrato, niente scritto', async () => {
+        h.soloUpdateColonnaAssente = true
+        const res = await chiama({ ids: [PROG_1], azione: 'cambia_orario', programmata_per: NUOVO_ORARIO }, SEGR_A)
+        expect(res.status).toBe(503)
+        expect((await res.json()).codice).toBe('CARICAMENTO_NON_DISPONIBILE')
+        expect(h.segnalaErroreLoggato).toHaveBeenCalledTimes(1)
+        expect(evento('programmate-non-disponibili')).toMatchObject({ motivo: 'scrittura-colonne-assenti' })
+        expect(h.scritture).toHaveLength(0)
+        expect(h.annuncia).not.toHaveBeenCalled()
     })
 
     it('la porta d’uscita non esiste (PGRST202) → 503 CARICAMENTO_NON_DISPONIBILE, e niente annuncio', async () => {

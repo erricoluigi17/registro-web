@@ -33,6 +33,8 @@ const h = vi.hoisted(() => ({
   elaboraFoto: vi.fn(),
   sync: vi.fn(),
   righeArchivio: [] as Array<Record<string, unknown>>,
+  /** Chi è l'utente della sessione: i test che cambiano docente lo cambiano qui e ridisegnano la pagina. */
+  identita: { userId: '' },
   propsSezione: [] as Array<{ query: string; ricarica: number; onCambiate?: () => void }>,
 }))
 
@@ -47,7 +49,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/teacher/gallery',
 }))
 vi.mock('@/lib/auth/use-session-identity', () => ({
-  useSessionIdentity: () => ({ userId: DOCENTE, role: 'educator', ready: true }),
+  useSessionIdentity: () => ({ userId: h.identita.userId || DOCENTE, role: 'educator', ready: true }),
 }))
 vi.mock('@/lib/native/camera', () => ({
   fotocameraNativaDisponibile: vi.fn(() => false),
@@ -96,6 +98,7 @@ import TeacherGalleryPage from '@/app/(dashboard)/teacher/gallery/page'
 import { cifreRomaDaIstante, orarioProposto } from '@/lib/gallery/orario-programmato'
 
 const DOCENTE = 'aaaa1111-0000-4000-8000-000000000001'
+const ALTRO_DOCENTE = 'aaaa1111-0000-4000-8000-000000000009'
 const SEZIONE = 'TEST Infanzia'
 const ADA = { id: 'bbbb2222-0000-4000-8000-000000000002', nome: 'Ada', cognome: 'Bianchi', consenso_privacy: true }
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -158,6 +161,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   h.propsSezione.length = 0
+  h.identita.userId = DOCENTE
   chiamate = []
   aperture = 0
   rifiutaVideo = false
@@ -336,6 +340,25 @@ describe('«Annulla» e l’orario che scade (C1, C2)', () => {
     expect(bottoneProgramma(1)).toBeDisabled()
     expect(h.accodaFoto).not.toHaveBeenCalled()
     expect(aperturaVideo()).toBeNull()
+  })
+})
+
+describe('l’uscita anticipata quando l’orario è diventato passato (9d)', () => {
+  it('foto e video: niente parte neanche DOPO, quando i passi asincroni avrebbero fatto il loro corso', async () => {
+    await finoAlTag(foto(), video())
+    scegliProgramma()
+    expect(bottoneProgramma(2)).toBeEnabled()
+    vi.setSystemTime(new Date('2026-12-16T15:30:00.000Z')) // le 16:30 a Roma: la proposta (le 16:00) è passata
+    fireEvent.click(bottoneProgramma(2))
+    // Foto (elaborazione, coda) e video (durata, apertura dell'intento) si muovono dopo qualche `await`: si lascia loro il tempo.
+    await new Promise((r) => setTimeout(r, 80))
+    expect(h.accodaFoto).not.toHaveBeenCalled()
+    expect(aperturaVideo()).toBeNull()
+    expect(h.accoda).not.toHaveBeenCalled()
+    // Lo schermo lo dice e i file sono ancora lì, con la scelta ferma su «Programma».
+    expect(screen.getByText(itShared.galleriaQuandoNelPassato)).toBeInTheDocument()
+    expect(radio(itShared.galleriaQuandoProgramma)).toBeChecked()
+    expect(bottoneProgramma(2)).toBeDisabled()
   })
 })
 
@@ -545,6 +568,43 @@ describe('se il server non ha programmato', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('il dialogo bloccante ha UN SOLO titolo: il dialogo prende il nome dal titolo che si vede, non lo ripete', async () => {
+    h.sync.mockResolvedValue({ nonProgrammate: 1 })
+    await finoAlTag(foto())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(1))
+    const dialogo = await screen.findByRole('dialog', { name: itServizi.galleryNonProgrammateTitolo })
+    // Niente `aria-label` accanto al titolo visibile: un lettore di schermo lo leggerebbe due volte.
+    expect(dialogo).not.toHaveAttribute('aria-label')
+    const titolo = within(dialogo).getByRole('heading', { level: 2, name: itServizi.galleryNonProgrammateTitolo })
+    expect(dialogo.getAttribute('aria-labelledby')).toBe(titolo.id)
+    expect(within(dialogo).getAllByText(itServizi.galleryNonProgrammateTitolo)).toHaveLength(1)
+  })
+
+  it('lotto MISTO: alcune foto non programmate e un video davvero programmato — l’esito dice quanti sono programmati e quando escono, e quante foto no', async () => {
+    h.sync.mockResolvedValue({ nonProgrammate: 1 })
+    await finoAlTag(foto(), video())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(2))
+    // Il video è programmato (il server ha confermato l'orario): la sua riga non deve sparire.
+    expect(await within(avvisi()).findByText('1 contenuto è programmato: escono oggi alle 16:00.')).toBeInTheDocument()
+    // E per la foto che il server ha pubblicato subito c'è l'avviso, oltre al dialogo.
+    expect(within(avvisi()).getByText('1 foto non è stata programmata: è stata pubblicata subito.')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: itServizi.galleryNonProgrammateTitolo })).toBeInTheDocument()
+    // Non la frase intera «Programmati: escono…», che parlerebbe anche della foto.
+    expect(screen.queryByText(/^Programmati: escono/)).toBeNull()
+  })
+
+  it('lotto in cui TUTTE le foto non sono programmate e non ci sono video: nessuna riga «escono», parla solo il dialogo', async () => {
+    h.sync.mockResolvedValue({ nonProgrammate: 2 })
+    await finoAlTag(foto('a.jpg'), foto('b.jpg'))
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(2))
+    await screen.findByRole('dialog', { name: itServizi.galleryNonProgrammateTitolo })
+    expect(screen.queryByText(/escono/)).toBeNull()
+    expect(screen.queryByText(/non è stata programmata|non sono state programmate/)).toBeNull()
+  })
+
   it('con «Subito» un `nonProgrammate` non c’è e non si dice niente', async () => {
     await finoAlTag(foto())
     fireEvent.click(bottonePubblica())
@@ -616,6 +676,28 @@ describe('la sezione «Programmate» nella galleria (compito 11)', () => {
     fireEvent.click(bottoneProgramma(1))
     await waitFor(() => expect(h.accodaFoto).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(vista().at(-1)!.ricarica).toBeGreaterThan(prima))
+  })
+
+  it('cambiato il docente il conto della coda riparte da zero: la prima lettura nel nuovo ambito non fa rileggere le programmate a vuoto', async () => {
+    conUnaProgrammata()
+    // Tre foto in coda per il primo docente, una per il secondo: con un conto rimasto del primo, «1 < 3» sembrerebbe una coda che
+    // si accorcia (foto arrivate al server) e farebbe salire `ricarica` senza che sia successo niente.
+    const inCoda = (ownerId: string, quante: number) => Array.from({ length: quante }, (_, i) => ({
+      id: uuid(700 + i), uploaded_by: ownerId, scuola_id: SEDE_A, file_type: 'foto', caption: null, tag_students: [], is_broadcast: true,
+      target_classes: null, file_blob: new Blob(['x']), file_name: `coda-${i}.jpg`, sync_status: 'pending', creato_il: '2026-12-16T09:00:00.000Z',
+    }))
+    h.listaFoto.mockImplementation(async (ambito: { ownerId: string }) => inCoda(ambito.ownerId, ambito.ownerId === DOCENTE ? 3 : 1))
+    const v = render(<TeacherGalleryPage />)
+    await screen.findByRole('heading', { level: 2, name: 'Programmate (1)' })
+    await waitFor(() => expect(h.listaFoto).toHaveBeenCalledWith(expect.objectContaining({ ownerId: DOCENTE })))
+    await new Promise((r) => setTimeout(r, 30))
+    const prima = vista().at(-1)!.ricarica
+
+    h.identita.userId = ALTRO_DOCENTE
+    v.rerender(<TeacherGalleryPage />)
+    await waitFor(() => expect(h.listaFoto).toHaveBeenCalledWith(expect.objectContaining({ ownerId: ALTRO_DOCENTE })))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(vista().at(-1)!.ricarica).toBe(prima)
   })
 
   it('`onCambiate` della sezione rilancia la lettura della griglia, una volta', async () => {
