@@ -89,6 +89,7 @@ export function ProgrammateFerme({ righe, occupato, onRiprova, onCambiaOrario, o
                 <Btn
                   variant="primary"
                   size="sm"
+                  className="min-h-[44px]"
                   aria-disabled={occupato}
                   aria-label={t('galleriaProgrammateRiprovaDi', { elemento: nome })}
                   onClick={() => { if (!occupato) onRiprova(riga) }}
@@ -98,6 +99,7 @@ export function ProgrammateFerme({ righe, occupato, onRiprova, onCambiaOrario, o
                 <Btn
                   variant="secondary"
                   size="sm"
+                  className="min-h-[44px]"
                   aria-disabled={occupato}
                   aria-label={t('galleriaProgrammateCambiaOrarioDi', { quando: nome })}
                   onClick={() => { if (!occupato) onCambiaOrario(riga) }}
@@ -107,6 +109,7 @@ export function ProgrammateFerme({ righe, occupato, onRiprova, onCambiaOrario, o
                 <Btn
                   variant="danger"
                   size="sm"
+                  className="min-h-[44px]"
                   aria-disabled={occupato}
                   aria-label={t('galleriaProgrammateEliminaElemento', { elemento: nome })}
                   onClick={() => { if (!occupato) onElimina(riga) }}
@@ -119,7 +122,7 @@ export function ProgrammateFerme({ righe, occupato, onRiprova, onCambiaOrario, o
         })}
       </ul>
       <div className="mt-4 flex justify-end">
-        <Btn variant="ghost" size="sm" onClick={onChiudi}>{t('chiudi')}</Btn>
+        <Btn variant="ghost" size="sm" className="min-h-[44px]" onClick={onChiudi}>{t('chiudi')}</Btn>
       </div>
     </Modal>
   )

@@ -75,6 +75,8 @@ type Azione =
 
 const MINUTO = 60_000
 const CHIAVE_FERME = 'ferme'
+/** Altezza minima di un comando al tocco (44 px, come i campi dello stesso lavoro): i comandi di un gruppo vanno a capo, non si stringono. */
+const COMANDO = 'min-h-[44px]'
 
 /** Un gruppo per ogni minuto di `programmata_per`, in ordine di orario. Le righe senza orario non hanno gruppo. */
 function raggruppa(righe: RigaProgrammata[]): Gruppo[] {
@@ -349,15 +351,15 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
                   </h3>
                   <p className="font-maven text-sm text-kidville-sub">{contenuti(g.righe)}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Btn variant="secondary" size="sm" aria-disabled={inCorso} aria-label={t('galleriaProgrammateCambiaOrarioDi', { quando: nome })}
+                    <Btn variant="secondary" size="sm" className={COMANDO} aria-disabled={inCorso} aria-label={t('galleriaProgrammateCambiaOrarioDi', { quando: nome })}
                       onClick={() => apri({ tipo: 'orario', ids: idsDi(g.righe), chiave: g.chiave, istante: g.istante })}>
                       {t('galleriaProgrammateCambiaOrario')}
                     </Btn>
-                    <Btn variant="primary" size="sm" aria-disabled={inCorso} aria-label={t('galleriaProgrammatePubblicaSubitoDi', { quando: nome })}
+                    <Btn variant="primary" size="sm" className={COMANDO} aria-disabled={inCorso} aria-label={t('galleriaProgrammatePubblicaSubitoDi', { quando: nome })}
                       onClick={() => apri({ tipo: 'subito', ids: idsDi(g.righe), chiave: g.chiave })}>
                       {t('galleriaProgrammatePubblicaSubito')}
                     </Btn>
-                    <Btn variant="danger" size="sm" aria-disabled={inCorso} aria-label={t('galleriaProgrammateEliminaDi', { quando: nome })}
+                    <Btn variant="danger" size="sm" className={COMANDO} aria-disabled={inCorso} aria-label={t('galleriaProgrammateEliminaDi', { quando: nome })}
                       onClick={() => apri({ tipo: 'elimina', ids: idsDi(g.righe), chiave: g.chiave })}>
                       {t('galleryEliminaConferma')}
                     </Btn>
@@ -376,11 +378,11 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
                   <p key={m} className="font-maven text-sm text-kidville-ink">{m}</p>
                 ))}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Btn variant="primary" size="sm" aria-disabled={occupato === CHIAVE_FERME} aria-label={t('galleriaProgrammateApriECorreggiNome')}
+                  <Btn variant="primary" size="sm" className={COMANDO} aria-disabled={occupato === CHIAVE_FERME} aria-label={t('galleriaProgrammateApriECorreggiNome')}
                     onClick={() => { if (occupato === null) setFermeAperto(true) }}>
                     {t('galleriaProgrammateApriECorreggi')}
                   </Btn>
-                  <Btn variant="danger" size="sm" aria-disabled={occupato === CHIAVE_FERME} aria-label={t('galleriaProgrammateEliminaFerme')}
+                  <Btn variant="danger" size="sm" className={COMANDO} aria-disabled={occupato === CHIAVE_FERME} aria-label={t('galleriaProgrammateEliminaFerme')}
                     onClick={() => apri({ tipo: 'elimina', ids: idsDi(ferme), chiave: CHIAVE_FERME })}>
                     {t('galleryEliminaConferma')}
                   </Btn>

@@ -370,6 +370,36 @@ describe('gruppi', () => {
   })
 })
 
+describe('comandi alti 44 px', () => {
+  it('ogni comando dei gruppi e delle «Ferme» ha l’altezza minima di 44 px e sta in una fila che va a capo', async () => {
+    await monta([riga(VEN_16), ferma('liberatoria')])
+    const nomi = [
+      'Cambia orario di ven 18/12 alle 16:00',
+      'Pubblica subito i contenuti di ven 18/12 alle 16:00',
+      'Elimina i contenuti di ven 18/12 alle 16:00',
+      'Apri e correggi i contenuti fermi',
+      'Elimina i contenuti fermi',
+    ]
+    for (const nome of nomi) {
+      const comando = screen.getByRole('button', { name: nome })
+      expect(comando.className, nome).toContain('min-h-[44px]')
+      // Su 375 px non stanno tutti su una riga: il contenitore deve poterli mandare a capo.
+      expect(comando.parentElement?.className, nome).toContain('flex-wrap')
+    }
+  })
+
+  it('anche i comandi di ogni contenuto fermo, nel dialogo «Apri e correggi», sono alti 44 px', async () => {
+    await monta([ferma('liberatoria')])
+    fireEvent.click(screen.getByRole('button', { name: 'Apri e correggi i contenuti fermi' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Apri e correggi' })
+    for (const nome of ['Riprova a pubblicare: foto 1 di 1', 'Cambia orario di foto 1 di 1', 'Elimina foto 1 di 1']) {
+      const comando = within(dialogo).getByRole('button', { name: nome })
+      expect(comando.className, nome).toContain('min-h-[44px]')
+      expect(comando.parentElement?.className, nome).toContain('flex-wrap')
+    }
+  })
+})
+
 describe('Cambia orario', () => {
   it('apre giorno e ora precompilati; conferma spenta con un orario passato; alla conferma manda TUTTI gli id in cifre di Roma', async () => {
     const onCambiate = vi.fn()
