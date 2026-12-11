@@ -408,7 +408,7 @@ I compiti si eseguono **in fila, dall'1 al 12**, uno alla volta nella stessa cop
 1. Revisione dell'intero ramo; confronto in sola lettura fra le funzioni ridefinite e la produzione (`md5(prosrc)` di partenza: script `impronte_funzioni.py` della sessione).
 2. `git push origin HEAD:refs/heads/feat/galleria-programmata`, PR verso `main`, attesa dei controlli con `scripts/ci/attendi-controlli.sh`.
 3. Unione **solo dopo il sì scritto del titolare**, con i controlli verdi. Poi le verifiche in sola lettura della spec e la prova nella sede Demo.
-4. PR di pulizia: fotografie (`migrazioni-applicate-snapshot.json`, `funzioni-scrivono-registro.json`), `get_advisors` a 0 ERROR, «DB migrate (CI)», `e2e/gallery-programmata.spec.ts`, PRD da 🟡 a ✅.
+4. PR di pulizia: fotografie (`migrazioni-applicate-snapshot.json`, `funzioni-scrivono-registro.json`), `get_advisors` a 0 ERROR, PRD da 🟡 a ✅. «DB migrate (CI)» e `e2e/gallery-programmata.spec.ts` sono passati a un lavoro a parte: vedi «Esito della PR di pulizia» in fondo.
 
 ## Scelte prese scrivendo il piano (da dire al titolare)
 
@@ -420,41 +420,60 @@ I compiti si eseguono **in fila, dall'1 al 12**, uno alla volta nella stessa cop
 - Nelle viste dello staff un contenuto uscito resta ordinato per data di caricamento; per le famiglie vale la data di uscita.
 - Lo stesso video ricaricato con un orario diverso è un caricamento nuovo.
 
-## Coda per la PR di pulizia (dalla revisione finale del 10/12/2026)
+## Esito della PR di pulizia (11/12/2026)
 
-Si aggiunge a quanto scritto in «Dopo i compiti»: fotografie rigenerate, voce tolta da `MIGRAZIONI_ATTESE_AL_MERGE`, advisors a
-zero errori, «DB migrate (CI)», `e2e/gallery-programmata.spec.ts`, PRD da 🟡 a ✅. Niente di ciò che segue cambia che cosa una
-famiglia vede o quando viene avvisata.
+La PR [#337](https://github.com/erricoluigi17/registro-web/pull/337) è stata unita l'11/12/2026 dopo il sì scritto del titolare;
+le due migrazioni le ha applicate l'integrazione, una volta ciascuna. Niente di ciò che segue cambia che cosa una famiglia vede
+o quando viene avvisata, e la PR di pulizia non porta migrazioni.
 
-**Server**
+**Fatto**
 
-- Il giorno dell'avviso va fissato al giorno di `pubblicata_il`. Oggi è il giorno in cui parte l'annuncio: un ritentativo a
-  cavallo della mezzanotte può duplicare l'avviso.
-- Una riga che il rilascio o l'annuncio non riescono mai a chiudere produce un errore al minuto nei log: serve un tetto ai
-  tentativi.
-- Su un contenuto di un anno chiuso «Cambia orario» e «Pubblica subito» rispondono «non sono tuoi»: va detto il motivo vero.
-- L'avviso a chi ha caricato un contenuto rimasto fermo non si ritenta se il server cade fra il rilascio e l'avviso.
-- Video programmati: l'esito a chi carica non porta il numero dei bambini usciti dalla sede; orario e giorno di competenza
-  insieme danno un 400 senza `codice`.
-- Il tetto di 45 secondi vale solo per gli annunci, non per rilascio e avvisi agli autori; mancano i test sui tetti.
+- Verifiche in produzione in sola lettura (colonne, funzioni, vincoli, indici, job attivo, permessi) e `get_advisors` a 0 ERROR.
+- Prova nella sede Demo: foto programmata a +3 minuti; i genitori di prova non la vedono prima, la vedono dopo, un solo avviso a
+  testa. Pulizia: la foto di prova è andata nel cestino, come con «Elimina». Le funzioni `demo_*` non sono state usate: non
+  toccano la galleria e avrebbero cancellato, per finestra di tempo, dati di altre prove.
+- Fotografie del database rigenerate (tutte e undici) e `MIGRAZIONI_ATTESE_AL_MERGE` svuotata, compresa la voce delle «porte di
+  vendita» del CRM del 15/11, mai ripresa.
+- Server: il giorno dell'avviso è il giorno di `pubblicata_il`; anno scolastico chiuso con il suo esito (`anno-chiuso`) e il suo
+  testo; video programmati con lo stesso codice delle foto (`PROGRAMMAZIONE_CON_COMPETENZA`) e con il numero dei bambini usciti
+  dalla sede; il tetto di 45 secondi vale per il giro intero, e ogni giro tenta comunque almeno un annuncio.
+- Schermate: comandi alti 44 px; fuoco dopo un'azione dalle «Ferme»; riga «elenco tagliato» oltre i 500 contenuti; nota
+  tranquilla senza rete, con rilettura al ritorno in linea; lotto misto detto per intero; conto della coda offline azzerato al
+  cambio di sede o di docente; rilettura della classe vecchia che non scrive nella vista nuova; un solo titolo nei dialoghi.
+- Test aggiunti: secondo blocco da 100 che fallisce, esito misto, `onCambiate` dopo zero eliminazioni, uscita anticipata di
+  `handleConfirmUpload`, `politicaModifica` con `pubblicata_il`, 503 su colonna assente nel cambio orario, ripristino di una
+  riga ferma per liberatoria, ora ripetuta di ottobre, confine esatto dei 60 giorni, tetti del giro.
+- PRD da 🟡 a ✅, con la riga «All'uscita» precisata (bambini «in arrivo»; avviso alle classi non filtrato).
 
-**Schermate**
+**Rimandato, col motivo**
 
-- Comandi dei gruppi alti 36 px (i campi dello stesso lavoro sono a 44).
-- Dopo un'azione dalle «Ferme» il fuoco può finire dietro il dialogo.
-- Oltre 500 contenuti l'elenco si tronca senza dirlo.
-- Le intestazioni dei gruppi non si aggiornano a mezzanotte; le miniature delle «Ferme» scadono dopo dieci minuti.
-- Senza rete la sezione mostra un allarme rosso a ogni apertura.
-- Dialoghi con etichette non uniformi; mezzanotte della segreteria con la pagina aperta (basta dire di ricaricare).
-- In un lotto misto «Programmati: escono…» sparisce anche per i video davvero programmati.
-- `ricarica` e coda offline al cambio di sede o di docente.
-- PRD, riga «All'uscita»: dire anche dei bambini «in arrivo» e che l'avviso alle classi non è filtrato.
+- «DB migrate (CI)» e `e2e/gallery-programmata.spec.ts`: il database delle prove automatiche è fermo al 04/11/2026, prima
+  dell'anno scolastico. La migrazione della galleria ridefinisce funzioni che lì si creerebbero senza errore e si romperebbero
+  alla chiamata, rompendo le prove di tutte le PR aperte. È un lavoro a parte: riallineare la CI, poi la prova E2E. Fino ad
+  allora la prova end-to-end è quella nella sede Demo.
+- Tetto ai tentativi per una riga che rilascio o annuncio non chiudono mai (un errore al minuto nei log, visibile ma senza
+  freno), e ritentativo dell'avviso a chi ha caricato un contenuto rimasto fermo: chiedono una colonna nuova, cioè una
+  migrazione e un'altra pulizia.
+- Intestazioni dei gruppi a mezzanotte e miniature delle «Ferme» che scadono dopo dieci minuti: si rifanno alla prima rilettura.
+- Etichette dei dialoghi non uniformi: gusto, nessun difetto indicato.
+- I due 400 della programmazione rispondono prima dei cancelli (orario non valido più destinatari non permessi dà 400 invece
+  di 403): nessuna informazione rivelata, ordine da rivedere insieme alla route delle foto.
 
-**Test da aggiungere**
+**Rilievi minori ancora aperti (dalle revisioni dei compiti)**
 
-- Secondo blocco da 100 del cambio orario che fallisce; esito misto; `onCambiate` dopo zero eliminazioni.
-- `politicaModifica` con `pubblicata_il`; 503 su colonna assente nel cambio orario.
-- Ora ripetuta di ottobre e confine esatto dei 60 giorni.
+- Server: i 60 giorni sono 60×24 ore, non giorni di calendario; una lettura fallita dell'annuncio dà comunque 200 col battito
+  `ok` (`annunci_falliti` nel corpo); nei 5xx che loggano con `logEvento` manca `segnalaErroreLoggato()`, quindi `withRoute`
+  scrive una seconda riga più povera (doppio allarme, nessuna perdita); lo scalino `senza-cestino` della lettura logga
+  `degrado-programmate-colonna-assente` anche quando manca solo il cestino; la sonda di `servizi-comunicazioni.ts` legge senza
+  filtro di sede (usa solo l'errore).
+- Schermate: se l'orario scelto diventa passato a pagina aperta il bottone non fa niente e non lo dice; «Programma» resta
+  scelta dopo un caricamento annullato; i comandi degli altri gruppi durante un'azione non rispondono, in silenzio; un 503
+  qualunque dice «La programmazione non è disponibile»; `nonProgrammate` vive solo nell'esito in memoria della coda.
+- Test e lock: la riapplicazione due volte copre solo la sezione 1 della migrazione; `funzione()` e `permessi()` di
+  `sql-da-migrazioni.ts` non distinguono le maiuscole; due letture dell'ora in `galleria-programmata-avvisi-sql.test.ts`;
+  l'alternativa `segretoCronValido` del lock senza confine di parola; il test «nessun nome nei log» è una regex sul sorgente;
+  `titolo-su-media.ts` fuori dal perimetro di `isolamento-sede-coverage`; in `soglia-fotografia.test.ts` tre test scorrono un
+  elenco ora vuoto.
 
 **Da decidere col titolare**
 
