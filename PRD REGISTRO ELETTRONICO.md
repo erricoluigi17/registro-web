@@ -1,3 +1,12 @@
+## 🧪 Changelog — 2026-12-11 · Galleria programmata: la prova automatica e il database della CI (ramo `claude/elegant-hopper-cb82b1`)
+
+**Stato.** 🟡 Nessuna migrazione e niente che cambi per scuola o famiglie. La prova nuova gira soltanto in CI, sulla PR.
+
+- **Database della CI allineato in parte (11/12/2026).** Applicato `supabase/ci/galleria_programmata_solo_ci.sql` col workflow «DB migrate (CI)», dopo il sì scritto del titolare: le sezioni 1, 3 e 5 della migrazione dello schema (colonne, vincoli, indici, foto programmata, funzione d'uscita). Fuori: visibilità del genitore e avviso in SQL, programmazione dei video, giro di ogni minuto. La cartella `supabase/ci/` vale solo per la CI: in produzione non arriva.
+- **«Pubblica subito» e «Cambia orario» senza `anno_id`.** Su un database senza lo schema dell'anno scolastico (la CI) la lettura delle righe si ripete senza quella colonna, invece di rispondere 503; lascia un `warn` (`degrado-anno-id-assente`). In produzione la colonna c'è e il percorso non cambia.
+- **Prova E2E nuova** (`e2e/gallery-programmata.spec.ts`): la maestra carica una foto con «Programma», la trova in «Programmate», il genitore non la vede, «Pubblica subito», il genitore la vede.
+- **Che cosa non prova.** Il giro automatico, i video programmati e le funzioni SQL di produzione per il genitore e per l'avviso: restano ai test su Postgres in `__tests__/db/`. Come si tiene in pari la CI è scritto in `docs/e2e.md`.
+
 ## 🗓️ Changelog — 2026-12-10 · Galleria: pubblicazione programmata (✅ in produzione dall'11/12/2026)
 
 **Stato.** ✅ In produzione dall'11/12/2026: PR [#337](https://github.com/erricoluigi17/registro-web/pull/337) unita dopo il sì scritto del titolare, con i controlli verdi; le due migrazioni le ha applicate l'integrazione al merge, una volta ciascuna. Verificato lo stesso giorno in produzione, in sola lettura: colonne, funzioni, vincoli, indici, job `galleria-programmate` attivo, funzione d'uscita eseguibile solo dal server, `get_advisors` a 0 ERROR. **Prova nella sede Demo (11/12/2026):** una foto programmata a +3 minuti; prima dell'ora i due genitori di prova non la vedono e non hanno avvisi nuovi; al primo giro dopo l'ora esce (il server risponde «usciti 1, annunciati 1»), entrambi la vedono e ricevono **un solo** avviso a testa; poi la foto di prova è andata nel cestino. Non provati: l'arrivo della push su un telefono vero e il caricamento dall'app.
