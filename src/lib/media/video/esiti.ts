@@ -86,6 +86,13 @@ export function corpoPubblicatoSenzaBambini(nUsciti: number): string {
     : `${CORPO_VIDEO_PUBBLICATO} ${nUsciti} bambini non sono più nella sede e non lo vedranno.`
 }
 
+/** Il «pronto, esce all'orario scelto» di un video programmato, col numero di bambini usciti dalla sede (come per i «Subito»). */
+export function corpoProgrammatoSenzaBambini(nUsciti: number): string {
+  return nUsciti === 1
+    ? `${CORPO_VIDEO_PRONTO_PROGRAMMATO} 1 bambino non è più nella sede e non lo vedrà.`
+    : `${CORPO_VIDEO_PRONTO_PROGRAMMATO} ${nUsciti} bambini non sono più nella sede e non lo vedranno.`
+}
+
 /** L'avviso di sicurezza: SOLO il numero di bambini rimasti senza liberatoria. */
 export function corpoAvvisoLiberatoria(nSenzaLiberatoria: number): string {
   return nSenzaLiberatoria === 1
@@ -133,7 +140,7 @@ export function corpoConversioneFallita(codice: CodiceMostratoVideo | null): str
 export type EsitoPerDocente =
   | { tipo: 'pubblicato'; nUsciti: number }
   /** Il video è convertito e in galleria, ma NASCOSTO: esce all'orario scelto (e le famiglie le avvisa il giro, all'uscita). */
-  | { tipo: 'programmato' }
+  | { tipo: 'programmato'; nUsciti: number }
   | { tipo: 'nessun-destinatario' }
   | { tipo: 'pubblicazione-non-riuscita' }
   | { tipo: 'conversione-fallita'; codice: CodiceMostratoVideo | null }
@@ -147,7 +154,10 @@ export function testoEsitoDocente(esito: EsitoPerDocente): { titolo: string; cor
         corpo: esito.nUsciti > 0 ? corpoPubblicatoSenzaBambini(esito.nUsciti) : CORPO_VIDEO_PUBBLICATO,
       }
     case 'programmato':
-      return { titolo: TITOLO_VIDEO_PRONTO, corpo: CORPO_VIDEO_PRONTO_PROGRAMMATO }
+      return {
+        titolo: TITOLO_VIDEO_PRONTO,
+        corpo: esito.nUsciti > 0 ? corpoProgrammatoSenzaBambini(esito.nUsciti) : CORPO_VIDEO_PRONTO_PROGRAMMATO,
+      }
     case 'nessun-destinatario':
       return { titolo: TITOLO_VIDEO_NON_PUBBLICATO, corpo: CORPO_VIDEO_NESSUN_DESTINATARIO }
     case 'pubblicazione-non-riuscita':

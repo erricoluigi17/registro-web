@@ -846,6 +846,12 @@ export const schemaFileVideoDichiarato = z.object({
 export type FileVideoDichiarato = z.infer<typeof schemaFileVideoDichiarato>
 
 /**
+ * Il messaggio con cui lo schema rifiuta «orario di uscita + giorno di competenza». La route lo riconosce da qui e risponde
+ * col codice `PROGRAMMAZIONE_CON_COMPETENZA`, lo stesso delle foto: gli altri rifiuti di schema restano «Dati non validi».
+ */
+export const MESSAGGIO_PROGRAMMAZIONE_CON_COMPETENZA = 'un video programmato non può avere anche un giorno di competenza'
+
+/**
  * L'apertura di un intento: che cosa si vuole fare, dove, e con quali file.
  *
  * ⚠️ **Ogni scrittura dichiara la sua sede.** `scuolaId` può essere `null`
@@ -955,7 +961,7 @@ export const schemaAperturaIntentVideo = z
         ctx.addIssue({
           code: 'custom',
           path: ['programmata_per'],
-          message: 'un video programmato non può avere anche un giorno di competenza',
+          message: MESSAGGIO_PROGRAMMAZIONE_CON_COMPETENZA,
         })
       }
     }
