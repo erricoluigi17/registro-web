@@ -71,13 +71,13 @@ const SEZIONI: Sezione[] = [
   },
   {
     titolo: 'La visita fissata',
-    corpo: p('Per capire se i nostri annunci funzionano, quando una famiglia fissa una visita comunichiamo a Meta il ' +
-      'solo numero di telefono in forma cifrata. Meta lo usa per riconoscere se chi ha fissato la visita aveva visto ' +
-      'un nostro annuncio. Non comunichiamo il nome, i messaggi né alcun dato dei bambini. Chi non vuole può scriverci ' +
-      'in qualsiasi momento.') +
+    // Frase scelta da Luigi l'11/12/2026 («Numero ed email»): dice quello che `visita-fissata.ts` manda davvero.
+    corpo: p('Per capire se i nostri annunci funzionano, quando una famiglia fissa una visita comunichiamo a Meta i ' +
+      'suoi numeri di telefono e, se c’è, la sua email, in forma cifrata. Meta li usa per riconoscere se chi ha ' +
+      'fissato la visita aveva visto un nostro annuncio. Non comunichiamo il nome, i messaggi né alcun dato dei ' +
+      'bambini. Chi non vuole può scriverci in qualsiasi momento.') +
       elenco([
-        'Vale per ogni famiglia, anche per chi ci scrive o ci telefona senza passare da questa pagina. Se nella ' +
-          'scheda c’è anche l’email, la comunichiamo insieme al numero, cifrata allo stesso modo.',
+        'Vale per ogni famiglia, anche per chi ci scrive o ci telefona senza passare da questa pagina.',
         'Per chi ha risposto «Accetto», comunichiamo la visita fissata anche a Google, con l’identificativo anonimo ' +
           'del suo cookie: a Google non diamo né il numero né l’email.',
         'Chi ha risposto «No, grazie» e ci ha lasciato il numero su questa pagina: la sua visita non la comunichiamo, ' +

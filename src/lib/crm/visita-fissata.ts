@@ -8,8 +8,9 @@
  *
  * Si comunica solo il PRIMO appuntamento mai creato per la scheda (anche se poi annullato): una famiglia, una visita.
  * La scelta sui cookie è quella dell'ultima richiesta dal sito che la porta: «No» vale sempre, anche contro
- * l'interruttore. Chi una scelta non l'ha (non è passato dal modulo) va a Meta col solo numero cifrato, e solo se il
- * titolare ha acceso `META_VISITE_NUMERO_CIFRATO` (a informativa pubblicata). Google solo con «Accetto» e l'id di
+ * l'interruttore. Chi una scelta non l'ha (non è passato dal modulo) va a Meta coi soli contatti cifrati (tutti i
+ * numeri della scheda e l'email, se c'è; niente codici dei cookie), e solo se il titolare ha acceso
+ * `META_VISITE_NUMERO_CIFRATO` (a informativa pubblicata). Google solo con «Accetto» e l'id di
  * Analytics salvato. La sede di collaudo non manda niente, salvo con `META_TEST_EVENT_CODE`, e allora tutto è marcato.
  *
  * Una riga di log per visita, col motivo: mai nomi, numeri o email (i contatti vanno a Meta solo come impronta).

@@ -279,12 +279,12 @@ WhatsApp» · «I cookie di Meta e Google» · «Il contatto comunicato a Meta»
 no» · «I vostri diritti». Titolare, contatti e diritti si **copiano** da `src/app/privacy/page.tsx`: niente si
 inventa. Dove un fatto non sta né lì né nella spec, il testo non lo afferma e la mancanza va nell'elenco «Da
 chiedere al responsabile della protezione dei dati», che chi esegue consegna alla regia. Sotto «La visita fissata»
-sta, parola per parola, la bozza approvata:
+sta, parola per parola, la bozza approvata (frase corretta l'11/12/2026, scelta di Luigi «Numero ed email»):
 
-> Per capire se i nostri annunci funzionano, quando una famiglia fissa una visita comunichiamo a Meta il solo numero
-> di telefono in forma cifrata. Meta lo usa per riconoscere se chi ha fissato la visita aveva visto un nostro
-> annuncio. Non comunichiamo il nome, i messaggi né alcun dato dei bambini. Chi non vuole può scriverci in qualsiasi
-> momento.
+> Per capire se i nostri annunci funzionano, quando una famiglia fissa una visita comunichiamo a Meta i suoi numeri
+> di telefono e, se c’è, la sua email, in forma cifrata. Meta li usa per riconoscere se chi ha fissato la visita
+> aveva visto un nostro annuncio. Non comunichiamo il nome, i messaggi né alcun dato dei bambini. Chi non vuole può
+> scriverci in qualsiasi momento.
 
 In più la pagina dice: che vale per ogni famiglia, anche chi ci scrive o telefona senza passare dalla pagina; che
 per chi ha accettato i cookie la visita fissata si comunica anche a Google, con un identificativo anonimo; che chi

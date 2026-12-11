@@ -26,11 +26,12 @@ const TITOLI = [
   'Il contatto comunicato a Meta', 'La visita fissata', 'Come dire di no', 'I vostri diritti',
 ]
 
+// Scelta di Luigi dell'11/12/2026 («Numero ed email»): la frase dice quello che si manda davvero.
 const BOZZA_APPROVATA =
-  'Per capire se i nostri annunci funzionano, quando una famiglia fissa una visita comunichiamo a Meta il solo numero ' +
-  'di telefono in forma cifrata. Meta lo usa per riconoscere se chi ha fissato la visita aveva visto un nostro ' +
-  'annuncio. Non comunichiamo il nome, i messaggi né alcun dato dei bambini. Chi non vuole può scriverci in qualsiasi ' +
-  'momento.'
+  'Per capire se i nostri annunci funzionano, quando una famiglia fissa una visita comunichiamo a Meta i suoi numeri ' +
+  'di telefono e, se c’è, la sua email, in forma cifrata. Meta li usa per riconoscere se chi ha fissato la visita ' +
+  'aveva visto un nostro annuncio. Non comunichiamo il nome, i messaggi né alcun dato dei bambini. Chi non vuole può ' +
+  'scriverci in qualsiasi momento.'
 
 describe('informativa della pagina delle visite', () => {
   it('gli otto titoli, in quest’ordine', () => {
@@ -39,6 +40,11 @@ describe('informativa della pagina delle visite', () => {
 
   it('sotto «La visita fissata» c’è la bozza approvata, parola per parola', () => {
     expect(sezione('La visita fissata')).toContain(BOZZA_APPROVATA)
+  })
+
+  it('nessuna pagina promette più «il solo numero», e l’email non si ripete nell’elenco', () => {
+    expect(testoVisibile()).not.toMatch(/solo numero/i)
+    expect(sezione('La visita fissata')).not.toContain('cifrata allo stesso modo')
   })
 
   it('la visita fissata: vale per ogni famiglia, Google solo per chi ha accettato, il «No» vale sempre', () => {
