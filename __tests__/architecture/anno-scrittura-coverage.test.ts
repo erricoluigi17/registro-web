@@ -769,7 +769,7 @@ const MINIMI: { chiave: keyof Misure; minimo: number; nota: string }[] = [
   { chiave: 'dichiarateNonPagamenti', minimo: 9, nota: 'misurate 9 il 2026-11-07 (crm 2, enrollment 2, elenco 1, scrutinio 1, sections 1, votazioni 1, certificati 1)' },
   { chiave: 'pagamenti', minimo: 12, nota: 'misurate 12 il 2026-11-07' },
   { chiave: 'sitiAlunni', minimo: 20, nota: 'misurati 20 il 2026-11-07 (bozza: 12; la misura conta anche i file con l’oggetto in una variabile)' },
-  { chiave: 'funzioni', minimo: 71, nota: 'misurate 71 il 2026-11-14 (+1 crm_ai_bambini del CRM per l’assistente, +4 passaggio_* della 4.8 mai fotografate prima); 66 il 2026-11-08 (bozza 55, poi P13: 60, 65 il 2026-11-07; la PR 4.3-B aggiunge frequenza_segue_classe_alunno)' },
+  { chiave: 'funzioni', minimo: 75, nota: 'misurate 75 l’11/12/2026 (la fotografia `funzioni-scrivono-registro.json` ne elenca 75: tre funzioni della galleria programmata, `gallery_publish_photo_programmata`, `galleria_programmate_rilascia`, `video_galleria_intent_apri_programmata`, più una entrata prima); misurate 71 il 2026-11-14 (+1 crm_ai_bambini del CRM per l’assistente, +4 passaggio_* della 4.8 mai fotografate prima); 66 il 2026-11-08 (bozza 55, poi P13: 60, 65 il 2026-11-07; la PR 4.3-B aggiunge frequenza_segue_classe_alunno)' },
 ]
 /** Per ogni tabella dichiarata (esclusa `frequenze` e `pagamenti`) misurati il 2026-11-07: crm_bambini 2, enrollment_submissions 2, il resto 1. */
 const MINIMI_PER_TABELLA: Record<string, number> = {
