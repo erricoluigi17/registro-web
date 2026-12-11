@@ -577,6 +577,37 @@ describe('Cambia orario', () => {
     expect(new Set([...corpoDi(patches()[0]).ids, ...corpoDi(patches()[1]).ids]).size).toBe(150)
   })
 
+  it('su più di 100 contenuti, se il SECONDO blocco da 100 fallisce dice che cosa è riuscito e che cosa no, e rilegge', async () => {
+    const onCambiate = vi.fn()
+    const righe = Array.from({ length: 250 }, () => riga(OGGI_16))
+    await monta(righe, { onCambiate })
+    fireEvent.click(screen.getByRole('button', { name: 'Cambia orario di oggi alle 16:00' }))
+    const dialogo = await screen.findByRole('dialog')
+    fireEvent.change(within(dialogo).getByLabelText(itShared.galleriaQuandoOra), { target: { value: '17:30' } })
+    let blocco = 0
+    server.patch = ({ ids }) => {
+      blocco += 1
+      if (blocco === 2) return risposta(500, { error: 'Errore', codice: 'SCRITTURA_FALLITA' })
+      // Il primo blocco è già scritto: la rilettura lo troverà all'orario nuovo.
+      server.righe = server.righe.map((r) => (ids.includes(r.id) ? { ...r, programmata_per: '2026-12-16T16:30:00+00:00' } : r))
+      return risposta(200, { esiti: ids.map((id) => ({ id, esito: 'riprogrammata' })) })
+    }
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cambia orario' }))
+    // Che cosa è riuscito (i 100 del primo blocco) e che cosa no (l'errore), insieme.
+    // (il testo è quello del catalogo per il codice di scrittura fallita)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Il salvataggio non è riuscito.')
+    expect(screen.getByRole('status')).toHaveTextContent('100 contenuti riprogrammati.')
+    // Si ferma al primo blocco fallito: il terzo non parte.
+    expect(patches()).toHaveLength(2)
+    // E rilegge: i gruppi sono due, quello nuovo da 100 e quello vecchio da 150.
+    // (250 righe = 3 pagine da 100 a ogni lettura: la prima e la rilettura fanno 6 GET)
+    await waitFor(() => expect(gets()).toHaveLength(6))
+    expect(await screen.findByRole('heading', { level: 3, name: 'Oggi alle 17:30' })).toBeInTheDocument()
+    expect(screen.getByText('100 foto')).toBeInTheDocument()
+    expect(screen.getByText('150 foto')).toBeInTheDocument()
+    expect(onCambiate).toHaveBeenCalledTimes(1)
+  })
+
   it('un orario rifiutato dal server (400) dice il messaggio del catalogo e rilegge', async () => {
     await monta([riga(OGGI_16)])
     fireEvent.click(screen.getByRole('button', { name: 'Cambia orario di oggi alle 16:00' }))
@@ -654,6 +685,38 @@ describe('Pubblica subito', () => {
     expect(stato).toHaveTextContent('Alcuni contenuti non sono tuoi: non sono stati toccati.')
     expect(stato).not.toHaveTextContent('pubblicat')
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('un esito MISTO (riusciti, «non più programmati», «non trovati» e fermi) dice solo ciò che ha un testo e rilegge', async () => {
+    const righe = Array.from({ length: 7 }, () => riga(VEN_16))
+    const onCambiate = vi.fn()
+    await monta(righe, { onCambiate })
+    server.patch = ({ ids }) => {
+      server.righe = server.righe.filter((r) => r.id !== ids[0] && r.id !== ids[1])
+      return risposta(200, {
+        esiti: [
+          { id: ids[0], esito: 'pubblicata' },
+          { id: ids[1], esito: 'pubblicata' },
+          { id: ids[2], esito: 'non-programmata' },
+          { id: ids[3], esito: 'non-programmata' },
+          { id: ids[4], esito: 'non-trovata' },
+          { id: ids[5], esito: 'ferma-liberatoria' },
+          { id: ids[6], esito: 'non-autorizzata' },
+        ],
+      })
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pubblica subito' }))
+    const stato = await screen.findByRole('status')
+    await waitFor(() => expect(stato).toHaveTextContent('2 contenuti pubblicati.'))
+    expect(stato).toHaveTextContent('Manca ancora una liberatoria: restano ferme.')
+    expect(stato).toHaveTextContent('Alcuni contenuti non sono tuoi: non sono stati toccati.')
+    // Né «non più programmati» né «non trovati» hanno un testo: sono ciò che la rilettura mostra (ne restano 5 in elenco).
+    expect(stato.querySelectorAll('p')).toHaveLength(3)
+    expect(screen.queryByRole('alert')).toBeNull()
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Programmate (5)' })).toBeInTheDocument())
+    expect(gets()).toHaveLength(2)
+    expect(onCambiate).toHaveBeenCalledTimes(1)
   })
 
   it('«anno-chiuso» ha il suo testo e NON dice «non sono tuoi»', async () => {
@@ -759,6 +822,30 @@ describe('Elimina', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Elimina' }))
     await waitFor(() => expect(deletes()).toHaveLength(2))
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('`onCambiate` NON scatta se «Elimina» non ha eliminato niente (rifiuto al primo id), ma la sezione rilegge', async () => {
+    const onCambiate = vi.fn()
+    await monta([riga(VEN_16), riga(VEN_16)], { onCambiate })
+    server.elimina = () => risposta(500, { error: 'Errore' })
+    fireEvent.click(screen.getByRole('button', { name: /Elimina i contenuti di/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Elimina' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nessun contenuto eliminato su 2')
+    await waitFor(() => expect(gets()).toHaveLength(2))
+    expect(deletes()).toHaveLength(1)
+    // Comportamento di oggi, fissato: la griglia intorno non ha niente di nuovo da leggere, non si fa rileggere.
+    expect(onCambiate).not.toHaveBeenCalled()
+  })
+
+  it('`onCambiate` scatta se almeno un contenuto è stato eliminato, anche se poi l’eliminazione si ferma', async () => {
+    const onCambiate = vi.fn()
+    await monta([riga(VEN_16), riga(VEN_16), riga(VEN_16)], { onCambiate })
+    let n = 0
+    server.elimina = () => { n += 1; return n === 1 ? risposta(200, { success: true }) : risposta(500, { error: 'Errore' }) }
+    fireEvent.click(screen.getByRole('button', { name: /Elimina i contenuti di/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Elimina' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Eliminato 1 contenuto su 3')
+    await waitFor(() => expect(onCambiate).toHaveBeenCalledTimes(1))
   })
 
   it('un 403 mostra il testo del catalogo nel messaggio', async () => {
