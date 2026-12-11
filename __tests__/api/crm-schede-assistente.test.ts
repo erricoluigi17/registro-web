@@ -363,6 +363,92 @@ describe('PATCH /schede/[id] · nonContattare prima della migrazione', () => {
     })
 })
 
+// ── PATCH · «non comunicare a Meta e Google» (regia, 11/12/2026) ─────────────
+
+/** Le colonne che aggiunge la migrazione dell'11/12/2026, a riposo. */
+const ANNUNCI_A_RIPOSO = { non_comunicare_annunci: false, non_comunicare_annunci_il: null }
+
+describe('PATCH /schede/[id] · nonComunicareAnnunci', () => {
+    beforeEach(() => {
+        dopoLaMigrazione()
+        for (const s of h.db.crm_schede) Object.assign(s, ANNUNCI_A_RIPOSO)
+    })
+
+    it('metterla: la colonna diventa vera, l’istante è adesso, e la storia dice chi e «acceso: true»', async () => {
+        const prima = Date.now()
+        const res = await modifica(S2, { nonComunicareAnnunci: true })
+        expect(res.status).toBe(200)
+        expect(await res.json()).toEqual({ id: S2, modificata: true })
+        const riga = rigaScheda(S2)
+        expect(riga.non_comunicare_annunci).toBe(true)
+        expect(Date.parse(riga.non_comunicare_annunci_il as string)).toBeGreaterThanOrEqual(prima - 1000)
+        const eventi = eventiScritti()
+        expect(eventi).toHaveLength(1)
+        expect(eventi[0]).toMatchObject({ tipo: 'modificata', scheda_id: S2, scuola_id: SEDE_A, autore: USER, autore_via: 'segreteria' })
+        expect(eventi[0].dati).toEqual({ campi: 'non_comunicare_annunci', acceso: true })
+        expect(eventi[0].testo ?? null).toBeNull()
+        expect(h.logEvento.mock.calls.some((c) => (c[2] as { esito?: string })?.esito === 'non-comunicare-acceso')).toBe(true)
+    })
+
+    it('toglierla: la colonna torna falsa, l’istante si azzera, la storia dice «acceso: false»', async () => {
+        Object.assign(rigaScheda(S2), { non_comunicare_annunci: true, non_comunicare_annunci_il: '2026-12-10T08:00:00.000Z' })
+        const res = await modifica(S2, { nonComunicareAnnunci: false })
+        expect(res.status).toBe(200)
+        expect(rigaScheda(S2)).toMatchObject({ non_comunicare_annunci: false, non_comunicare_annunci_il: null })
+        expect(eventiScritti()[0].dati).toEqual({ campi: 'non_comunicare_annunci', acceso: false })
+        expect(h.logEvento.mock.calls.some((c) => (c[2] as { esito?: string })?.esito === 'non-comunicare-tolto')).toBe(true)
+    })
+
+    it('già com’è: 200, niente scritto, niente storia', async () => {
+        const res = await modifica(S2, { nonComunicareAnnunci: false })
+        expect(await res.json()).toEqual({ id: S2, modificata: false })
+        expect(h.scritture).toHaveLength(0)
+    })
+
+    it('messa dopo una visita già fissata: non tocca la visita e non chiama nessuno', async () => {
+        const rete = vi.spyOn(globalThis, 'fetch')
+        const visite = JSON.stringify(h.db.crm_appuntamenti)
+        await modifica(S1, { nonComunicareAnnunci: true })
+        expect(rete).not.toHaveBeenCalled()
+        expect(JSON.stringify(h.db.crm_appuntamenti)).toBe(visite)
+        expect(scritto('crm_appuntamenti', 'update')).toHaveLength(0)
+        rete.mockRestore()
+    })
+
+    it('insieme a «non contattare»: due eventi, ciascuno col suo campo', async () => {
+        await modifica(S2, { nonContattare: true, nonComunicareAnnunci: true })
+        expect(eventiScritti().map((e) => e.dati)).toEqual([
+            { campi: 'non_contattare', acceso: true },
+            { campi: 'non_comunicare_annunci', acceso: true },
+        ])
+    })
+
+    it('un valore che non è vero o falso → 400; un’altra sede → 403; il coordinatore → 403', async () => {
+        expect((await modifica(S2, { nonComunicareAnnunci: 'si' })).status).toBe(400)
+        expect((await modifica(S2, { nonComunicareAnnunci: null })).status).toBe(400)
+        expect((await modifica(SB, { nonComunicareAnnunci: true })).status).toBe(403)
+        h.ruolo = 'coordinator'
+        expect((await modifica(S2, { nonComunicareAnnunci: true })).status).toBe(403)
+        expect(h.scritture).toHaveLength(0)
+    })
+
+    it('la scheda aperta porta la spunta e il suo istante', async () => {
+        Object.assign(rigaScheda(S2), { non_comunicare_annunci: true, non_comunicare_annunci_il: '2026-12-10T08:00:00.000Z' })
+        const corpo = await (await apri(S2)).json()
+        expect(corpo.scheda).toMatchObject({ non_comunicare_annunci: true, non_comunicare_annunci_il: '2026-12-10T08:00:00.000Z' })
+    })
+})
+
+describe('PATCH /schede/[id] · nonComunicareAnnunci prima della migrazione', () => {
+    it('la colonna non c’è: 503 CRM_NON_INSTALLATO, niente scritto (nemmeno il resto del corpo)', async () => {
+        dopoLaMigrazione()
+        const res = await modifica(S2, { nonComunicareAnnunci: true, routine: 'Gioca all’aperto' })
+        expect(res.status).toBe(503)
+        expect((await res.json()).codice).toBe('CRM_NON_INSTALLATO')
+        expect(h.scritture).toHaveLength(0)
+    })
+})
+
 // ── GET /schede (elenco) ─────────────────────────────────────────────────────
 
 describe('GET /schede · i segni dell’assistente', () => {

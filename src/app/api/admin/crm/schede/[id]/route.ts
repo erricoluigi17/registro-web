@@ -21,7 +21,8 @@ import { parseBody, parseData } from '@/lib/validation/http'
  *    passato in contabilità — `quota_pagamento_stato`, lo `stato` della voce «Iscrizione» (vedi sotto);
  *  · `PATCH /api/admin/crm/schede/[id]` — contatti, genitore, origine, le tre domande e «non contattare»
  *    (`nonContattare`, vero o falso: la segreteria lo toglie e lo rimette, l'assistente della vendita può solo
- *    accenderlo).
+ *    accenderlo) e la spunta «non comunicare a Meta e Google» (`nonComunicareAnnunci`, vero o falso, solo la
+ *    segreteria: la famiglia l'ha chiesto, e da lì la visita fissata non va a nessuno; `src/lib/crm/visita-fissata.ts`).
  *
  * ── Le colonne della vendita (migrazione del 15/11/2026) ────────────────────────────────────────
  * `ai_stato`, `ai_riassunto`, `ai_aggiornata_il`, `non_contattare` e `non_contattare_il` arrivano alla scheda
@@ -70,6 +71,7 @@ const patchBodySchema = z
     paura: zTesto(2000),
     desiderio: zTesto(2000),
     nonContattare: z.boolean().optional(),
+    nonComunicareAnnunci: z.boolean().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'Nessun campo da modificare' })
 
@@ -247,6 +249,13 @@ export const PATCH = withRoute('admin/crm/schede/[id]:PATCH', async (request: Ne
     return rispostaCrmNonInstallato()
   }
 
+  // «Non comunicare a Meta e Google» (migrazione dell'11/12/2026): stessa regola, colonna sua.
+  const nonComunicare = body.data.nonComunicareAnnunci
+  if (nonComunicare !== undefined && !('non_comunicare_annunci' in corrente)) {
+    logEvento('crm', 'warn', { operazione: OPERAZIONE_PATCH, esito: 'colonne-annunci-assenti', entita_id: id, scuola_id: scuolaId })
+    return rispostaCrmNonInstallato()
+  }
+
   // Solo ciò che cambia DAVVERO: un salvataggio che non cambia niente non scrive e non lascia storia.
   const patch: Record<string, string | string[] | boolean | null> = {}
   const cambiati: string[] = []
@@ -258,7 +267,8 @@ export const PATCH = withRoute('admin/crm/schede/[id]:PATCH', async (request: Ne
     cambiati.push(colonna)
   }
   const cambiaNonContattare = nonContattare !== undefined && nonContattare !== (corrente.non_contattare === true)
-  if (cambiati.length === 0 && !cambiaNonContattare) return NextResponse.json({ id, modificata: false })
+  const cambiaNonComunicare = nonComunicare !== undefined && nonComunicare !== (corrente.non_comunicare_annunci === true)
+  if (cambiati.length === 0 && !cambiaNonContattare && !cambiaNonComunicare) return NextResponse.json({ id, modificata: false })
 
   if (cambiati.some((c) => COLONNE_CONTATTO.has(c))) {
     const dopo = (colonna: 'telefono1' | 'telefono2' | 'email1' | 'email2') =>
@@ -284,6 +294,10 @@ export const PATCH = withRoute('admin/crm/schede/[id]:PATCH', async (request: Ne
     // Spento: l'istante si azzera, perché non c'è più un rifiuto di cui dire da quando.
     patch.non_contattare_il = nonContattare === true ? ((corrente.non_contattare_il as string | null) ?? adesso) : null
   }
+  if (cambiaNonComunicare) {
+    patch.non_comunicare_annunci = nonComunicare === true
+    patch.non_comunicare_annunci_il = nonComunicare === true ? adesso : null
+  }
 
   const { data: scritte, error: erroreScrittura } = await supabase
     .from('crm_schede')
@@ -293,7 +307,7 @@ export const PATCH = withRoute('admin/crm/schede/[id]:PATCH', async (request: Ne
     .select('id')
   if (erroreScrittura) {
     // La colonna che manca (migrazione non ancora applicata) è «non installato», non un guasto.
-    return cambiaNonContattare
+    return cambiaNonContattare || cambiaNonComunicare
       ? rispostaErroreDbSchema(erroreScrittura as ErroreDb, OPERAZIONE_PATCH)
       : rispostaErroreDb(erroreScrittura as ErroreDb, OPERAZIONE_PATCH)
   }
@@ -327,6 +341,24 @@ export const PATCH = withRoute('admin/crm/schede/[id]:PATCH', async (request: Ne
     logEvento('crm', 'info', {
       operazione: OPERAZIONE_PATCH,
       esito: nonContattare === true ? 'non-contattare-acceso' : 'non-contattare-tolto',
+      entita_id: id,
+      scuola_id: scuolaId,
+    })
+  }
+  // «Non comunicare a Meta e Google»: stesso formato. Chi l'ha messa o tolta è l'autore dell'evento, quando è il suo
+  // istante: resta nella storia anche dopo che la spunta è stata tolta. Una visita già comunicata non si richiama.
+  if (cambiaNonComunicare) {
+    await registraEvento(supabase, {
+      schedaId: id,
+      scuolaId,
+      tipo: 'modificata',
+      autore: auth.user.id,
+      autoreVia: 'segreteria',
+      dati: { campi: 'non_comunicare_annunci', acceso: nonComunicare === true },
+    })
+    logEvento('crm', 'info', {
+      operazione: OPERAZIONE_PATCH,
+      esito: nonComunicare === true ? 'non-comunicare-acceso' : 'non-comunicare-tolto',
       entita_id: id,
       scuola_id: scuolaId,
     })

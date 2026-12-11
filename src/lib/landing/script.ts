@@ -30,11 +30,21 @@ export const SCRIPT_TESTA =
  * `click_whatsapp`). Mai `form_start` né altri: li crea Analytics da sé (piano del 10/12/2026).
  *
  * Il riquadro si fa da parte quando il modulo è a vista e non c'è ancora una risposta: la domanda è lì.
+ *
+ * Il «No» dopo l'invio (regia, 11/12/2026): la pagina di grazie, se la scelta non è «No», tiene l'identificativo casuale
+ * della richiesta nel cookie tecnico `kv_richiesta` (180 giorni, solo per le pagine `/visita`) con `kvRicorda(r)`.
+ * Ogni «No», dal riquadro o dal modulo, lo manda a `POST /api/public/visita/ritiro` (nel corpo, mai nell'indirizzo) e lo
+ * cancella: parte una volta sola, e un «Accetto» dopo non manda niente. Il server controlla da sé che la scheda dica «sì».
  */
 export function scriptConsenso(pixelId: string, googleId: string): string {
   return `(function(w,d){var ID=${JSON.stringify(pixelId)},GA=${JSON.stringify(googleId)},b=d.getElementById('biscotti'),` +
     `F=d.querySelectorAll('input[name=cookie]'),M=d.getElementById('modulo'),S=location.protocol=='https:'?'; Secure':'',f,g;` +
     `function letto(){var m=d.cookie.match(/(?:^|; )kv_consenso=(si|no)/);return m?m[1]:null}` +
+    `var K='kv_richiesta=',KP='; Path=/visita; SameSite=Lax'+S;` +
+    `w.kvRicorda=function(r){if(letto()!='no')d.cookie=K+r+'; Max-Age=15552000'+KP};` +
+    `function ritira(){var m=d.cookie.match(/(?:^|; )kv_richiesta=([0-9a-f-]{36})/),u='/api/public/visita/ritiro',c;if(!m)return;` +
+    `d.cookie=K+'; Max-Age=0'+KP;c=JSON.stringify({r:m[1]});var n=navigator;` +
+    `if(!(n.sendBeacon&&n.sendBeacon(u,c))&&w.fetch)fetch(u,{method:'POST',body:c,keepalive:!0}).catch(function(){})}` +
     `function P(v){return{ad_storage:v,ad_user_data:v,ad_personalization:v,analytics_storage:v}}` +
     `function js(u){var t=d.createElement('script');t.async=!0;t.src=u;d.head.appendChild(t)}` +
     `function id(){var m=d.cookie.match(/(?:^|; )_ga=GA\\d\\.\\d\\.(\\d+\\.\\d+)(?:;|$)/);if(m)return m[1];` +
@@ -49,7 +59,7 @@ export function scriptConsenso(pixelId: string, googleId: string): string {
     `else{f('track','Contact',p);g('event','click_whatsapp',p)}}` +
     `w.kvTraccia=function(n,p,i){var a=[n,p,i];if(!f)(w.kvCoda=w.kvCoda||[]).push(a);else if(letto()=='si')manda(a)};` +
     `function segna(v){[].forEach.call(F,function(i){i.checked=i.value==v})}` +
-    `function scegli(v){d.cookie='kv_consenso='+v+'; Max-Age=15552000; Path=/; SameSite=Lax'+S;b.className='biscotti';segna(v);` +
+    `function scegli(v){d.cookie='kv_consenso='+v+'; Max-Age=15552000; Path=/; SameSite=Lax'+S;b.className='biscotti';segna(v);if(v=='no')ritira();` +
     `w['ga-disable-'+GA]=v=='no';if(!f){if(v=='si')carica()}else{f('consent',v=='si'?'grant':'revoke');` +
     `g('consent','update',P(v=='si'?'granted':'denied'))}}` +
     `b.querySelector('.si').onclick=function(){scegli('si')};b.querySelector('.no').onclick=function(){scegli('no')};` +
@@ -95,11 +105,13 @@ const TESTO_WHATSAPP =
  * In fondo a `/visita/grazie`: WhatsApp con sede ed età, il «contatto» (solo se l'invio è riuscito) e il tocco su
  * WhatsApp. Il contatto parte una volta sola per richiesta: messo in coda, `r` si toglie dall'indirizzo, così un
  * ricaricamento non lo ripete. La sede di collaudo non conta niente, salvo con `t=1` (codice di prova di Meta).
+ * Con un invio riuscito `r` si tiene anche per un «No» dato dopo (`kvRicorda`, nello script del consenso).
  */
 export const SCRIPT_GRAZIE =
   `(function(w,d){var q=new URLSearchParams(location.search),s=q.get('sede'),p=q.get('per'),r=q.get('r'),` +
   `o=s!='prova'||q.get('t')=='1';${TESTO_WHATSAPP}` +
   `s=NOMI[s]||s=='prova'?s:'';p=ETA[p]?p:'';[].forEach.call(d.querySelectorAll('a[data-whatsapp]'),function(a){wa(a,s,p);` +
   `a.addEventListener('click',function(){if(o)kvTraccia('whatsapp',{sede:s,eta:p})})});` +
+  `if(r&&/^[0-9a-f-]{36}$/.test(r)&&location.hash!='#non-riuscito'&&w.kvRicorda)kvRicorda(r);` +
   `if(o&&r&&/^[0-9a-f-]{36}$/.test(r)&&location.hash!='#non-riuscito'){kvTraccia('contatto',{sede:s,eta:p},r);q.delete('r');` +
   `var x=q.toString();history.replaceState(null,'',location.pathname+(x?'?'+x:'')+location.hash)}})(window,document)`

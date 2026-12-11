@@ -509,3 +509,105 @@ test.describe('pagina /visita/grazie · i conteggi di Meta e Google', () => {
     expect(meta.filter((c) => c[1] === 'Lead')).toHaveLength(1);
   });
 });
+
+/**
+ * IL «NO» DOPO L'INVIO (regia, 11/12/2026). Chi ha inviato il modulo con «Accetto» e poi sceglie «No» nel riquadro dei
+ * cookie, su una qualsiasi delle tre pagine: la pagina manda a `POST /api/public/visita/ritiro` l'identificativo casuale
+ * della richiesta, che la pagina di grazie ha tenuto nel cookie tecnico `kv_richiesta` (solo per le pagine `/visita`).
+ * Una volta sola; mai nell'indirizzo. Solo da «sì» a «no»: un «Accetto» dopo un «No» non manda niente.
+ */
+test.describe('pagina /visita · il «No» dopo l’invio', () => {
+  const R = '00000000-0000-4000-8000-000000000001';
+
+  /** La porta del «No», finta: si contano i corpi che riceve. */
+  async function intercettaRitiro(page: Page) {
+    const corpi: string[] = [];
+    await page.route('**/api/public/visita/ritiro', async (route) => {
+      corpi.push(route.request().postData() ?? '');
+      await route.fulfill({ status: 204, body: '' });
+    });
+    return corpi;
+  }
+  const richiesta = async (page: Page) => (await page.context().cookies()).find((c) => c.name === 'kv_richiesta');
+  // Come la scrive la pagina di grazie: percorso `/visita` (con `url` Playwright metterebbe `/`).
+  const ricordata = (baseURL: string) => ({ name: 'kv_richiesta', value: R, domain: new URL(baseURL).hostname, path: '/visita' });
+
+  test('«Accetto» nel modulo, poi «No» sulla pagina di grazie: l’identificativo va alla porta una volta sola', async ({ page }) => {
+    await fingiMetaGoogle(page);
+    await intercettaInvio(page);
+    const corpi = await intercettaRitiro(page);
+    await page.goto('/visita?sede=cesa');
+    await compila(page, TELEFONO, 'si');
+    await page.locator('#modulo button[type=submit]').click();
+    await expect(page.getByRole('heading', { name: 'Fatto.' })).toBeVisible();
+    const tenuta = await richiesta(page);
+    expect(tenuta).toMatchObject({ value: R, path: '/visita', sameSite: 'Lax' });
+
+    await page.locator('#rivedi-cookie').click();
+    await page.locator('#biscotti .no').click();
+    await expect.poll(() => corpi.length).toBe(1);
+    expect(JSON.parse(corpi[0])).toEqual({ r: R });
+    expect(await consenso(page)).toBe('no');
+    expect(await richiesta(page)).toBeUndefined();
+    expect(page.url()).not.toContain(R);
+
+    // Di nuovo «No», e «Accetto» seguito da «No»: niente più.
+    await page.locator('#rivedi-cookie').click();
+    await page.locator('#biscotti .si').click();
+    await page.locator('#rivedi-cookie').click();
+    await page.locator('#biscotti .no').click();
+    await page.waitForTimeout(300);
+    expect(corpi).toHaveLength(1);
+  });
+
+  test('giorni dopo, sul modulo, dallo stesso browser: cambiare la risposta in «No, grazie» manda il «No»', async ({ page, baseURL }) => {
+    await page.context().addCookies([{ name: 'kv_consenso', value: 'si', url: baseURL! }, ricordata(baseURL!)]);
+    await fingiMetaGoogle(page);
+    const corpi = await intercettaRitiro(page);
+    await page.goto('/visita?sede=cesa');
+    await rispondiCookie(page, 'no');
+    await expect.poll(() => corpi.length).toBe(1);
+    expect(JSON.parse(corpi[0])).toEqual({ r: R });
+    expect(await richiesta(page)).toBeUndefined();
+  });
+
+  test('anche dall’informativa', async ({ page, baseURL }) => {
+    await page.context().addCookies([{ name: 'kv_consenso', value: 'si', url: baseURL! }, ricordata(baseURL!)]);
+    await fingiMetaGoogle(page);
+    const corpi = await intercettaRitiro(page);
+    await page.goto('/visita/privacy');
+    await page.locator('#rivedi-cookie').click();
+    await page.locator('#biscotti .no').click();
+    await expect.poll(() => corpi.length).toBe(1);
+    expect(JSON.parse(corpi[0])).toEqual({ r: R });
+  });
+
+  test('«No, grazie» nel modulo: la pagina di grazie non tiene niente, e un «Accetto» dopo non manda niente', async ({ page }) => {
+    await fingiMetaGoogle(page);
+    await intercettaInvio(page);
+    const corpi = await intercettaRitiro(page);
+    await page.goto('/visita?sede=cesa');
+    await compila(page, TELEFONO, 'no');
+    await page.locator('#modulo button[type=submit]').click();
+    await expect(page.getByRole('heading', { name: 'Fatto.' })).toBeVisible();
+    expect(await richiesta(page)).toBeUndefined();
+    await page.locator('#rivedi-cookie').click();
+    await page.locator('#biscotti .si').click();
+    await page.locator('#rivedi-cookie').click();
+    await page.locator('#biscotti .no').click();
+    await page.waitForTimeout(300);
+    expect(corpi).toEqual([]);
+  });
+
+  test('senza un invio da questo browser il «No» resta sulla pagina', async ({ page, baseURL }) => {
+    await page.context().addCookies([{ name: 'kv_consenso', value: 'si', url: baseURL! }]);
+    await fingiMetaGoogle(page);
+    const corpi = await intercettaRitiro(page);
+    await page.goto('/visita?sede=cesa');
+    await page.locator('#rivedi-cookie').click();
+    await page.locator('#biscotti .no').click();
+    await page.waitForTimeout(300);
+    expect(corpi).toEqual([]);
+    expect(await consenso(page)).toBe('no');
+  });
+});

@@ -302,6 +302,8 @@ const GATE_A_TOKEN: Record<string, RegExp> = {
  */
 const TETTO_PRIMA_DEL_CORPO: Record<string, RegExp> = {
   'public/visita:POST': /\brateLimit\s*\(/,
+  // 11/12/2026: il «No» ai cookie dato dopo l'invio (corpo `{ r }`), stessa porta anonima di sola scrittura.
+  'public/visita/ritiro:POST': /\brateLimit\s*\(/,
 }
 
 export interface CorpoPrimaDelToken { handler: string; riga: number; motivo: 'corpo-prima-del-token' | 'corpo-senza-token' }

@@ -7,8 +7,11 @@
  * non tocca la visita.
  *
  * Si comunica solo il PRIMO appuntamento mai creato per la scheda (anche se poi annullato): una famiglia, una visita.
- * La scelta sui cookie è quella dell'ultima richiesta dal sito che la porta: «No» vale sempre, anche contro
- * l'interruttore. Chi una scelta non l'ha (non è passato dal modulo) va a Meta coi soli contatti cifrati (tutti i
+ * Prima di tutto la spunta «non comunicare a Meta e Google» della scheda (colonna `non_comunicare_annunci`, la mette la
+ * segreteria quando una famiglia lo chiede): vince su tutto, anche su «Accetto», sull'interruttore e sulla sede di
+ * collaudo. Non richiama niente: una visita già comunicata resta com'è, la spunta vale dalle visite dopo.
+ * La scelta sui cookie è quella dell'ultima richiesta dal sito che la porta, salvo un «No» dato dopo l'invio
+ * (`scelta-cookie.ts`): «No» vale sempre, anche contro l'interruttore. Chi una scelta non l'ha (non è passato dal modulo) va a Meta coi soli contatti cifrati (tutti i
  * numeri della scheda e l'email, se c'è; niente codici dei cookie), e solo se il titolare ha acceso
  * `META_VISITE_NUMERO_CIFRATO` (a informativa pubblicata). Google solo con «Accetto» e l'id di
  * Analytics salvato. La sede di collaudo non manda niente, salvo con `META_TEST_EVENT_CODE`, e allora tutto è marcato.
@@ -24,6 +27,7 @@ import { ETA, type Eta } from '@/lib/landing/contenuti'
 import { inviaVisitaGoogle, segretoGoogle } from '@/lib/landing/google'
 import { codiceProvaMeta, gettoneMeta, inviaVisitaMeta } from '@/lib/landing/meta'
 import { slugDellaSede } from '@/lib/landing/richiesta'
+import { leggiSceltaCookie } from './scelta-cookie'
 
 export type ViaVisita = 'ai' | 'segreteria'
 
@@ -43,10 +47,12 @@ export interface FattiVisita {
   codici: CodiciAnnuncio | null
   interruttore: boolean
   haContatti: boolean
+  /** La spunta «non comunicare a Meta e Google» della scheda. */
+  nonComunicare: boolean
 }
 
 export type MotivoVisita =
-  | 'collaudo' | 'anonimizzata' | 'non-prima' | 'senza-contatti' | 'scelta-no' | 'scelta-si'
+  | 'non-comunicare' | 'collaudo' | 'anonimizzata' | 'non-prima' | 'senza-contatti' | 'scelta-no' | 'scelta-si'
   | 'senza-scelta-spento' | 'senza-scelta-acceso'
 
 export interface DecisioneVisita {
@@ -58,6 +64,7 @@ export interface DecisioneVisita {
 /** La tabella della spec, nell'ordine in cui si controlla. Pura. */
 export function decidiVisitaFissata(f: FattiVisita): DecisioneVisita {
   const niente = (motivo: MotivoVisita): DecisioneVisita => ({ meta: false, google: false, motivo })
+  if (f.nonComunicare) return niente('non-comunicare')
   if (f.collaudo && !f.codiceProva) return niente('collaudo')
   if (f.anonimizzata) return niente('anonimizzata')
   if (!f.primoAppuntamento) return niente('non-prima')
@@ -106,28 +113,26 @@ export async function comunicaVisitaFissata(v: VisitaFissata): Promise<void> {
   const base = { operazione: OPERAZIONE, entita_id: v.appuntamentoId, scuola_id: v.scuolaId }
   try {
     const supabase = await createAdminClient()
-    const [sede, scheda, appuntamenti, richieste] = await Promise.all([
+    // La scheda con `*`: la colonna della spunta arriva con la migrazione dell'11/12/2026, e prima non c'è. Una colonna
+    // chiesta per nome farebbe fallire la lettura; senza colonna, invece, nessuno ha potuto mettere la spunta.
+    const [sede, scheda, appuntamenti, cookie] = await Promise.all([
       supabase.from('schools').select('id, nome').eq('id', v.scuolaId).maybeSingle<{ id: string; nome: string }>(),
-      supabase.from('crm_schede').select('origine, telefoni_norm, email_norm, anonimizzata_il')
+      supabase.from('crm_schede').select('*')
         .eq('id', v.schedaId).eq('scuola_id', v.scuolaId).maybeSingle<Dati>(),
       supabase.from('crm_appuntamenti').select('id, creato_il')
         .eq('scheda_id', v.schedaId).eq('scuola_id', v.scuolaId)
         .order('creato_il', { ascending: true }).order('id', { ascending: true }).limit(2),
-      supabase.from('crm_eventi').select('dati, creato_il')
-        .eq('scheda_id', v.schedaId).eq('scuola_id', v.scuolaId).eq('tipo', 'richiesta_sito')
-        .order('creato_il', { ascending: false }).limit(20),
+      leggiSceltaCookie(supabase, v.schedaId, v.scuolaId),
     ])
-    for (const r of [sede, scheda, appuntamenti, richieste]) if (r.error) throw new Error(`lettura del CRM: ${r.error.code}`)
+    for (const r of [sede, scheda, appuntamenti]) if (r.error) throw new Error(`lettura del CRM: ${r.error.code}`)
 
     const scuola = sede.data ?? { id: v.scuolaId, nome: '' }
     const telefoni = elenco(scheda.data?.telefoni_norm)
     const email = elenco(scheda.data?.email_norm)
     const origine = testo(scheda.data?.origine) ?? 'altro'
-    const datiRichieste = ((richieste.data ?? []) as { dati: unknown }[])
-      .map((r) => (r.dati && typeof r.dati === 'object' ? (r.dati as Dati) : {}))
-    const conScelta = datiRichieste.find((d) => d.cookie === 'si' || d.cookie === 'no')
-    const scelta = (conScelta?.cookie as 'si' | 'no' | undefined) ?? null
-    const eta = etaValida(conScelta?.eta) ?? datiRichieste.map((d) => etaValida(d.eta)).find(Boolean)
+    const { scelta } = cookie
+    const conScelta = cookie.richiesta?.dati
+    const eta = etaValida(conScelta?.eta) ?? cookie.richieste.map((r) => etaValida(r.dati.eta)).find(Boolean)
     const codici = scelta === 'si' ? codiciDi(conScelta?.codici) : null
     const collaudo = isScuolaE2E(scuola)
     const codiceProva = collaudo ? codiceProvaMeta() : null
@@ -141,6 +146,7 @@ export async function comunicaVisitaFissata(v: VisitaFissata): Promise<void> {
       codici,
       interruttore: interruttoreNumeroCifrato(),
       haContatti: telefoni.length + email.length > 0,
+      nonComunicare: scheda.data?.non_comunicare_annunci === true,
     })
 
     const slug = slugDellaSede(scuola) ?? 'altra'

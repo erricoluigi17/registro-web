@@ -32,6 +32,7 @@ import { AvvisoDomandaDaAssociare } from '../collegamento/AvvisoDomandaDaAssocia
 import { BadgeCollegamento } from '../collegamento/BadgeCollegamento'
 import { AzioniScheda } from '../follow-up/AzioniScheda'
 import { AvvisoNonContattare, RiquadroAssistente } from './AssistenteVendita'
+import { NonComunicareAnnunci } from './NonComunicareAnnunci'
 import { CollegaAlunno } from './CollegaAlunno'
 import { linkTelefono, linkWhatsApp } from './contatti-link'
 import { TONO_ESITO } from './filtri-schede'
@@ -193,6 +194,7 @@ function Contenuto({ dati, rileggi }: { dati: Dettaglio; rileggi: () => void }) 
       {/* «Non contattare» acceso sta in cima a tutto: la segreteria deve vederlo prima di telefonare o scrivere. */}
       <AvvisoNonContattare scheda={scheda} onCambiato={rileggi} />
       <Famiglia scheda={scheda} onSalvata={rileggi} />
+      <NonComunicareAnnunci scheda={scheda} onCambiato={rileggi} />
       <RiquadroAssistente scheda={scheda} onCambiato={rileggi} />
       {typeof scheda.domanda_da_associare === 'string' && <AvvisoDomandaDaAssociare scheda={scheda} onAggiornata={rileggi} />}
       <SezioneBambini scheda={scheda} bambini={bambini} rileggi={rileggi} />
@@ -963,6 +965,12 @@ function dettaglioEvento(e: EventoDettaglio, nomiBambini: Map<string, string>, t
     // La segreteria che accende o spegne «non contattare»: il booleano `acceso` dice in che verso (mai un testo).
     return t(dati.acceso ? 'eventoNonContattareSegnato' : 'eventoNonContattareTolto')
   }
+  // La spunta «non comunicare a Meta e Google» (11/12/2026), stesso formato; e il «No» ai cookie che la pagina delle
+  // visite manda dopo l'invio (autore il sistema, `dati.scelta = 'no'`).
+  if (e.tipo === 'modificata' && dati.campi === 'non_comunicare_annunci' && typeof dati.acceso === 'boolean') {
+    return t(dati.acceso ? 'eventoAnnunciSegnato' : 'eventoAnnunciTolto')
+  }
+  if (e.tipo === 'modificata' && dati.campi === 'cookie' && dati.scelta === 'no') return t('eventoCookieNoDopo')
   if (e.tipo === 'modificata' || e.tipo === 'bambino_modificato') {
     const campi = typeof dati.campi === 'string' ? dati.campi.split(',').map((c) => nomeCampo(t, c.trim())) : []
     const noti = campi.filter((c): c is string => c !== null)

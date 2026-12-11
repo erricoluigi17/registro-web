@@ -208,6 +208,10 @@ export interface SchedaRow {
   /** La famiglia ha chiesto di non essere contattata. L'assistente lo accende soltanto; lo spegne una persona. */
   non_contattare: boolean
   non_contattare_il: string | null
+  /** Dall'11/12/2026: la famiglia ha chiesto di non comunicare a Meta e a Google la visita fissata. La mette la
+   *  segreteria. Assente prima della migrazione. */
+  non_comunicare_annunci?: boolean
+  non_comunicare_annunci_il?: string | null
 }
 
 export interface BambinoRow {

@@ -92,7 +92,7 @@ afterEach(() => {
 describe('decidiVisitaFissata · la tabella', () => {
   const F = {
     collaudo: false, codiceProva: null, anonimizzata: false, primoAppuntamento: true, scelta: null,
-    codici: null, interruttore: false, haContatti: true,
+    codici: null, interruttore: false, haContatti: true, nonComunicare: false,
   } as const
 
   it.each([
@@ -110,6 +110,16 @@ describe('decidiVisitaFissata · la tabella', () => {
       { meta: 'con-codici', google: true, motivo: 'scelta-si' }],
     ['collaudo col codice di prova e scelta no', { collaudo: true, codiceProva: 'TEST1', scelta: 'no' },
       { meta: false, google: false, motivo: 'scelta-no' }],
+    // La spunta «non comunicare a Meta e Google» sulla scheda (regia, 11/12/2026): vince su tutto.
+    ['non comunicare vince su «Accetto»', { nonComunicare: true, scelta: 'si', codici: CODICI },
+      { meta: false, google: false, motivo: 'non-comunicare' }],
+    ['non comunicare vince sull’interruttore del numero cifrato', { nonComunicare: true, interruttore: true },
+      { meta: false, google: false, motivo: 'non-comunicare' }],
+    ['non comunicare vince sulla sede di collaudo col codice di prova',
+      { nonComunicare: true, collaudo: true, codiceProva: 'TEST1', scelta: 'si', codici: CODICI },
+      { meta: false, google: false, motivo: 'non-comunicare' }],
+    ['non comunicare viene prima anche del collaudo senza codice', { nonComunicare: true, collaudo: true },
+      { meta: false, google: false, motivo: 'non-comunicare' }],
   ] as const)('%s', (_n, fatti, atteso) => {
     expect(decidiVisitaFissata({ ...F, ...fatti })).toEqual(atteso)
   })
@@ -340,6 +350,99 @@ describe('annunciaVisitaFissata', () => {
     expect(rete).not.toHaveBeenCalled()
     expect(h.dopo).toHaveLength(1)
     await h.dopo[0]()
+    expect(aMeta()).toHaveLength(1)
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────
+// Regia, 11/12/2026: il «No» dato nel riquadro DOPO l'invio arriva alla scheda (evento `modificata`, `dati.campi`
+// `cookie`, scritto dal sistema), e la spunta «non comunicare a Meta e Google» la mette la segreteria.
+const noDopo = (creato_il: string, o: Riga = {}): Riga => ({
+  id: `60000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, scuola_id: SEDE_A, scheda_id: SCHEDA,
+  tipo: 'modificata', autore: null, autore_via: 'sistema', creato_il, dati: { campi: 'cookie', scelta: 'no' }, ...o,
+})
+const VIE = [['dall’agenda (segreteria)', 'segreteria'], ['dall’assistente', 'ai']] as const
+
+describe('comunicaVisitaFissata · «No» dopo l’invio', () => {
+  it.each(VIE)('«Accetto» nel modulo, poi «No» nel riquadro → visita fissata %s: niente a nessuno', async (_n, via) => {
+    vi.stubEnv('META_VISITE_NUMERO_CIFRATO', 'si')
+    h.db.crm_eventi.push(richiesta({ cookie: 'si', codici: CODICI }, '2026-12-09T09:00:00.000Z'), noDopo('2026-12-09T09:05:00.000Z'))
+    await comunicaVisitaFissata({ ...V, via })
+    expect(rete).not.toHaveBeenCalled()
+    expect(riga()).toMatchObject({ esito: 'scelta-no', canale: 'nessuno' })
+  })
+
+  it('un «No» più vecchio dell’ultimo modulo con «Accetto» non conta: la scelta nuova è quella del modulo', async () => {
+    h.db.crm_eventi.push(noDopo('2026-12-08T09:00:00.000Z'), richiesta({ cookie: 'si', codici: CODICI }, '2026-12-09T09:00:00.000Z'))
+    await comunicaVisitaFissata(V)
+    expect(aMeta()).toHaveLength(1)
+    expect(aGoogle()).toHaveLength(1)
+    expect(riga()).toMatchObject({ esito: 'scelta-si' })
+  })
+
+  it('il «No» di un’altra scheda non conta', async () => {
+    h.db.crm_eventi.push(richiesta({ cookie: 'si', codici: CODICI }), noDopo('2026-12-09T10:00:00.000Z', { scheda_id: SCHEDA_DUE }))
+    await comunicaVisitaFissata(V)
+    expect(aMeta()).toHaveLength(1)
+  })
+
+  it('un altro cambio della scheda (non il «No» della pagina) non conta', async () => {
+    h.db.crm_eventi.push(
+      richiesta({ cookie: 'si', codici: CODICI }),
+      noDopo('2026-12-09T10:00:00.000Z', { dati: { campi: 'telefono1' }, autore_via: 'segreteria' }),
+    )
+    await comunicaVisitaFissata(V)
+    expect(aMeta()).toHaveLength(1)
+  })
+})
+
+describe('comunicaVisitaFissata · spunta «non comunicare a Meta e Google»', () => {
+  it.each(VIE)('spunta messa, «Accetto» e interruttore acceso → visita fissata %s: niente a nessuno', async (_n, via) => {
+    vi.stubEnv('META_VISITE_NUMERO_CIFRATO', 'si')
+    h.db.crm_schede = [scheda({ non_comunicare_annunci: true, non_comunicare_annunci_il: '2026-12-09T08:00:00.000Z' })]
+    h.db.crm_eventi.push(richiesta({ cookie: 'si', codici: CODICI }))
+    await comunicaVisitaFissata({ ...V, via })
+    expect(rete).not.toHaveBeenCalled()
+    expect(riga()).toMatchObject({ esito: 'non-comunicare', canale: 'nessuno' })
+  })
+
+  it('anche nella sede di collaudo col codice di prova', async () => {
+    vi.stubEnv('META_TEST_EVENT_CODE', 'TEST123')
+    h.db.crm_schede = [scheda({ scuola_id: SEDE_E2E, non_comunicare_annunci: true })]
+    h.db.crm_appuntamenti = [appuntamento({ scuola_id: SEDE_E2E })]
+    h.db.crm_eventi.push(richiesta({ cookie: 'si', codici: CODICI }, undefined, { scuola_id: SEDE_E2E }))
+    await comunicaVisitaFissata({ ...V, scuolaId: SEDE_E2E })
+    expect(rete).not.toHaveBeenCalled()
+    expect(riga()).toMatchObject({ esito: 'non-comunicare' })
+  })
+
+  it('messa dopo una visita già comunicata: non si richiama niente, e da lì non parte più nulla', async () => {
+    h.db.crm_eventi.push(richiesta({ cookie: 'si', codici: CODICI }))
+    await comunicaVisitaFissata(V)
+    expect(aMeta()).toHaveLength(1)
+    expect(aGoogle()).toHaveLength(1)
+    const prima = rete.mock.calls.length
+
+    h.db.crm_schede = [scheda({ non_comunicare_annunci: true })]
+    // La stessa visita annunciata di nuovo (per esempio da un secondo giro) e una seconda visita: nessuna chiamata,
+    // né per mandare né per chiedere di togliere quella già partita.
+    await comunicaVisitaFissata(V)
+    h.db.crm_appuntamenti.push(appuntamento({ id: '40000000-0000-4000-8000-000000000002', creato_il: '2026-12-11T09:00:00.000Z' }))
+    await comunicaVisitaFissata({ ...V, appuntamentoId: '40000000-0000-4000-8000-000000000002' })
+    expect(rete.mock.calls.length).toBe(prima)
+  })
+
+  it('tolta la spunta, si torna alla scelta della famiglia', async () => {
+    h.db.crm_schede = [scheda({ non_comunicare_annunci: false, non_comunicare_annunci_il: null })]
+    h.db.crm_eventi.push(richiesta({ cookie: 'si', codici: CODICI }))
+    await comunicaVisitaFissata(V)
+    expect(aMeta()).toHaveLength(1)
+  })
+
+  it('prima della migrazione (la scheda non ha la colonna) nessuno può averla messa: si va avanti come prima', async () => {
+    h.db.crm_schede = [scheda()]
+    h.db.crm_eventi.push(richiesta({ cookie: 'si', codici: CODICI }))
+    await comunicaVisitaFissata(V)
     expect(aMeta()).toHaveLength(1)
   })
 })
