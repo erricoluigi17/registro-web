@@ -50,6 +50,8 @@ const h = vi.hoisted(() => ({
     scritture: [] as Array<{ tabella: string; op: 'insert' | 'update'; patch: Record<string, unknown>; toccate: number }>,
     /** Le colonne nuove non esistono (database non migrato): le query che le nominano rispondono come PostgREST. */
     colonneAssenti: false,
+    /** Il database non ha lo schema dell'anno (la CI): chi nomina `anno_id` riceve 42703. */
+    annoAssente: false,
     rilascia: vi.fn(),
     annuncia: vi.fn(),
     segnalaErroreLoggato: vi.fn(),
@@ -103,6 +105,7 @@ function righeDi(tabella: string): Riga[] {
 }
 
 function erroreDi(s: Stato): { code: string } | null {
+    if (h.annoAssente && s.tabella === 'galleria_media_v2' && s.colonne.includes('anno_id')) return { code: '42703' }
     if (!h.colonneAssenti || s.tabella !== 'galleria_media_v2') return null
     const nomina = (dove: string) => COLONNE_NUOVE.some((c) => dove.includes(c))
     if (s.op === 'update' && nomina(Object.keys(s.patch ?? {}).join(','))) return { code: 'PGRST204' }
@@ -216,6 +219,7 @@ beforeEach(() => {
     vi.setSystemTime(ADESSO)
     h.scritture = []
     h.colonneAssenti = false
+    h.annoAssente = false
     h.fallisciUpdateDa = null
     h.utenti = [
         { id: SEGR_A, ruolo: 'segreteria', role: 'segreteria', scuola_id: SEDE_A, nome: 'Anna', cognome: 'Inventata' },
@@ -469,6 +473,20 @@ describe('PATCH /api/gallery/programmate — database non migrato', () => {
         expect(res.status).toBe(503)
         expect((await res.json()).codice).toBe('CARICAMENTO_NON_DISPONIBILE')
         expect(h.scritture).toHaveLength(0)
+    })
+
+    it('manca solo `anno_id` (database senza lo schema dell’anno): «Pubblica subito» funziona, e la sede resta filtrata', async () => {
+        h.annoAssente = true
+        h.rilascia.mockResolvedValue({ righe: [{ media_id: PROG_1, sede_id: SEDE_A, autore_id: EDU_A, esito: 'uscita' }] })
+        h.annuncia.mockResolvedValue({ annunciati: 1, falliti: 0 })
+        const res = await chiama({ ids: [PROG_1, PROG_SEDE_B], azione: 'pubblica_subito' }, SEGR_A)
+        expect(res.status).toBe(200)
+        expect((await res.json()).esiti).toEqual([
+            { id: PROG_1, esito: 'pubblicata' },
+            { id: PROG_SEDE_B, esito: 'non-trovata' },
+        ])
+        expect(h.rilascia).toHaveBeenCalledTimes(1)
+        expect(evento('degrado-anno-id-assente')).toMatchObject({ operazione: 'gallery/programmate:PATCH' })
     })
 
     it('la porta d’uscita non esiste (PGRST202) → 503 CARICAMENTO_NON_DISPONIBILE, e niente annuncio', async () => {

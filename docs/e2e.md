@@ -113,6 +113,26 @@ nono account cambierebbe gli elenchi di personale): gli spec sono seriali (`work
 **Spec a `retries: 0`**, tutti e quattro: scrivono su un database condiviso e un ripescaggio partirebbe da uno stato sporcato
 dal primo tentativo. Non ripetono i controlli di `gallery-caricamento` (le foto): i video hanno la loro pipeline.
 
+## Tenere in pari il database della CI
+
+Il progetto `kidville-web-ci` **non riceve le migrazioni da solo**: l'integrazione le applica soltanto in produzione. Si migra a
+mano con il workflow «DB migrate (CI)» (`migrate-ci.yml`), che applica i file che gli si elencano, ognuno in una transazione
+(`psql --single-transaction`), e non scrive in `supabase_migrations.schema_migrations`.
+
+- **Quando lanciarlo.** Mai con una E2E in corso e un'altra in attesa: il workflow usa lo stesso gruppo (`e2e-ci-db`), in coda
+  c'è un posto solo, e il lancio annullerebbe quella in attesa.
+- **La storia dei lanci non è un inventario.** La CI ha oggetti che nessun lancio registrato ha creato.
+- **Quando una migrazione intera non regge** (ridefinisce funzioni che dipendono da uno schema che la CI non ha: si creano senza
+  errore e si rompono alla chiamata), si scrive un file **solo per la CI** in `supabase/ci/`, che la produzione non vede: le sole
+  parti che reggono, copiate parola per parola, un controllo dei presupposti che ferma tutto senza scrivere, ri-eseguibile, e un
+  test in `__tests__/db/` che lo prova.
+
+**Galleria — pubblicazione programmata.** La CI ha `supabase/ci/galleria_programmata_solo_ci.sql`: colonne, vincoli, indici,
+`gallery_publish_photo_programmata` e `galleria_programmate_rilascia`. **Non** ha la visibilità del genitore in SQL, l'avviso
+via `notifiche_galleria_accoda`, la programmazione dei video né il giro di ogni minuto: lì l'applicazione degrada (filtro del
+genitore nel codice, avviso per la via precedente). `e2e/gallery-programmata.spec.ts` prova il giro maestra → genitore con
+«Pubblica subito»; il resto si prova in `__tests__/db/`.
+
 ## Note e gotcha
 
 - **`utenti.role` live è colonna generata** da `ruolo`: il seed scrive solo `ruolo`.

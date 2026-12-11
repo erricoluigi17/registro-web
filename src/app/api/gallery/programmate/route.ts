@@ -66,6 +66,9 @@ type EsitoId = 'riprogrammata' | 'pubblicata' | 'ferma-liberatoria' | 'non-progr
 /** Le colonne che la regola del titolo legge, più quelle che il log e l'audit usano. Mai la didascalia. */
 const COLONNE = 'id, scuola_id, anno_id, uploaded_by, target_classes, tag_students, programmata_per'
 
+/** Le stesse senza `anno_id`, per un database senza lo schema dell'anno (quello della CI): vedi la lettura delle righe. */
+const COLONNE_SENZA_ANNO = COLONNE.replace('anno_id, ', '')
+
 interface RigaMedia extends MediaPerTitolo {
   id: string
   programmata_per: string | null
@@ -117,16 +120,26 @@ export const PATCH = withRoute('gallery/programmate:PATCH', async (request: Requ
     // verifica su qualunque riga esista (anche nel cestino) PRIMA di dire «non è programmata»: chi non ha titolo non deve poter
     // distinguere «nel cestino» da «già uscita» da «non programmata».
     const plessi = await scuoleDiUtente(supabase, auth.user)
-    const lette = await ancheNelCestino(
+    // Le righe restano `unknown` fino alla conversione più sotto: le due letture hanno colonne diverse.
+    let lette: { data: unknown; error: { code?: string; message: string } | null } = await ancheNelCestino(
       supabase.from('galleria_media_v2').select(COLONNE).in('id', ids).in('scuola_id', plessi),
       'il titolo si verifica su qualunque riga esista nella sede di chi opera, anche nel cestino: chi non ha titolo non deve poter distinguere «nel cestino» da «già uscita» da «non programmata»',
     )
+    // DATABASE SENZA LO SCHEMA DELL'ANNO (la CI): si rilegge senza `anno_id`. Senza la chiave nella riga il controllo dell'anno
+    // chiuso non ha niente da difendere, come per «Elimina», che legge `select('*')`. Se manca altro, fallisce anche questa.
+    if (colonnaCestinoAssente(lette.error)) {
+      lette = await ancheNelCestino(
+        supabase.from('galleria_media_v2').select(COLONNE_SENZA_ANNO).in('id', ids).in('scuola_id', plessi),
+        'stessa lettura di sopra senza la colonna dell’anno, per un database che non l’ha',
+      )
+      if (!lette.error) logEvento('galleria', 'warn', { operazione: OPERAZIONE, esito: 'degrado-anno-id-assente' })
+    }
     if (colonnaCestinoAssente(lette.error)) return caricamentoNonDisponibile('lettura-colonne-assenti')
     if (lette.error) {
       logErrore({ operazione: OPERAZIONE, stato: 500, evento: 'db:galleria_media_v2' }, lette.error)
       return rispostaGuastoGiaRegistrato('lettura')
     }
-    const perId = new Map(((lette.data ?? []) as unknown as RigaMedia[]).map((r) => [r.id, r]))
+    const perId = new Map(((lette.data ?? []) as RigaMedia[]).map((r) => [r.id, r]))
 
     // 4. IL TITOLO di ogni id, TUTTI prima di scrivere: la stessa regola del DELETE.
     const esiti = new Map<string, EsitoId>()
