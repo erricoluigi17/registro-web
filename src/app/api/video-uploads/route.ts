@@ -5,6 +5,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 import { requireDocente } from '@/lib/auth/require-staff'
 import { cancelliDestinatariGalleria, type DestinatariGalleria } from '@/lib/gallery/cancelli-destinatari'
+import { istanteProgrammato } from '@/lib/gallery/orario-programmato'
+import { segnalaErroreLoggato } from '@/lib/logging/context'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { withRoute } from '@/lib/logging/with-route'
 import {
@@ -160,10 +162,17 @@ function percorsoOriginale(ownerId: string, canale: CanaleVideo, f: FileVideoDic
  * né si logga — si leggono i campi che servono, uno per uno.
  */
 type JobRpc = { id?: unknown; original_path?: unknown; status?: unknown }
+
+/** L'istante di uscita che l'apertura ha scritto, in ISO; quello chiesto se la RPC non rimanda la riga. */
+function istanteConfermato(intento: EsitoRpc['intent'], chiesto: string): string {
+  const scritto = intento?.programmata_per
+  const data = typeof scritto === 'string' ? new Date(scritto) : null
+  return data && !Number.isNaN(data.getTime()) ? data.toISOString() : chiesto
+}
 type EsitoRpc = {
   ok?: unknown
   code?: unknown
-  intent?: { id?: unknown; revision?: unknown; status?: unknown } | null
+  intent?: { id?: unknown; revision?: unknown; status?: unknown; programmata_per?: unknown } | null
   job?: JobRpc | null
   /** Solo `video_galleria_intent_apri`: la richiesta era una ripetizione di una già fatta. */
   ripetuta?: unknown
@@ -249,6 +258,30 @@ export const POST = withRoute('video-uploads:POST', async (request: NextRequest)
         codiceMessaggioVideo('DESTINATARI_MANCANTI'),
         statoHttpVideo('DESTINATARI_MANCANTI'),
       )
+    }
+
+    // ── LA PROGRAMMAZIONE. Le cifre di Roma diventano un istante prima di ogni lettura, come in `POST /api/gallery`:
+    //    `ammettiPassato`, perché un orario che a metà del caricamento è già passato NON è un rifiuto (la conversione
+    //    può durare più del previsto: il video esce al primo giro dopo che è pronto); oltre i 60 giorni, o malformato, sì.
+    //    Lo schema ha già escluso la compagnia di `giorno_competenza`, di un canale diverso dalla Galleria e di un client
+    //    senza destinatari.
+    let programmataIstante: string | null = null
+    if (richiesta.programmata_per) {
+      const orario = istanteProgrammato(richiesta.programmata_per, { ammettiPassato: true })
+      if (!orario.ok) {
+        logVideo(canale, 'warn', {
+          operazione: OPERAZIONE,
+          esito: 'programmazione-orario-rifiutato',
+          motivo: orario.motivo,
+          error_code: 'PROGRAMMAZIONE_ORARIO_NON_VALIDO',
+          utente: auth.user.id,
+        })
+        return NextResponse.json(
+          { error: 'Orario di pubblicazione non valido', codice: 'PROGRAMMAZIONE_ORARIO_NON_VALIDO' },
+          { status: 400 },
+        )
+      }
+      programmataIstante = orario.istante
     }
 
     if (richiesta.giorno_competenza && (richiesta.giorno_competenza > oggiRoma() || !puoCorreggereStorico(auth.user))) {
@@ -337,10 +370,17 @@ export const POST = withRoute('video-uploads:POST', async (request: NextRequest)
     //    l'impegno, e da lì il video esce da solo); una News apre soltanto (`video_intent_open`),
     //    e la conferma la dà l'editor.
     const primo = richiesta.file[0]
-    const rpcGalleria = richiesta.giorno_competenza ? 'video_galleria_intent_apri_storico' : 'video_galleria_intent_apri'
+    // Un video programmato apre con la SUA funzione, che scrive l'orario insieme all'intento: l'elaborazione non può
+    // trovare un intento senza il suo orario e pubblicarlo subito. Mai un ripiego sulle altre due (vedi sotto).
+    const rpcGalleria = programmataIstante
+      ? 'video_galleria_intent_apri_programmata'
+      : richiesta.giorno_competenza
+        ? 'video_galleria_intent_apri_storico'
+        : 'video_galleria_intent_apri'
     let rpcApertura = destinatari ? rpcGalleria : 'video_intent_open'
     let { data: apertura, error: erroreApertura } = destinatari
       ? await supabase.rpc(rpcGalleria, {
+          ...(programmataIstante ? { p_programmata_per: programmataIstante } : {}),
           ...(richiesta.giorno_competenza ? { p_giorno_competenza: richiesta.giorno_competenza, p_politica_operazione: politicaNotificaServizio(auth.user, richiesta.giorno_competenza) } : {}),
           p_owner_id: auth.user.id,
           p_scuola_id: scuolaId,
@@ -394,6 +434,14 @@ export const POST = withRoute('video-uploads:POST', async (request: NextRequest)
       })
       apertura = ripiego.data
       erroreApertura = ripiego.error
+    }
+    if (erroreApertura && programmataIstante
+      && (pipelineAssente(erroreApertura) || ['42703', 'PGRST204'].includes(erroreApertura.code ?? ''))) {
+      // La funzione o la colonna non ci sono ancora (la migrazione non è applicata): 503 con riprova, e NIENTE ripiego.
+      // Le altre due aperture pubblicherebbero subito un video che la persona ha chiesto di far uscire più tardi, ed è
+      // il guaio peggiore di questa funzione: meglio che la persona riprovi.
+      segnalaErroreLoggato() // `rispostaPipelineAssente` ha già scritto la riga `error`: `withRoute` non ne aggiunge una doppia
+      return rispostaPipelineAssente(OPERAZIONE, rpcApertura, erroreApertura)
     }
     if (erroreApertura) {
       if (pipelineAssente(erroreApertura)) {
@@ -553,8 +601,14 @@ export const POST = withRoute('video-uploads:POST', async (request: NextRequest)
       n_tag: destinatari ? destinatari.tagAlunni.length : undefined,
       broadcast: destinatari ? destinatari.broadcast : undefined,
       ripetuta: esitoApertura.ripetuta === true ? true : undefined,
+      // Un video programmato lo si conta a parte: senza questa riga «quanti video programmati ieri?» non ha risposta.
+      programmato: programmataIstante ? true : undefined,
     })
 
+    // LA CONFERMA DELL'ORARIO. Per un video aperto come programmato la risposta porta l'istante che il database ha scritto
+    // (anche sulla ripetizione): un client che l'aveva chiesto e non lo trova sa di parlare con un server che l'ha scartato.
+    // Se la RPC non rimandasse la riga, vale l'istante chiesto: l'orario lo scrive solo la funzione `…_programmata`, già riuscita.
+    const programmataPer = programmataIstante ? istanteConfermato(esitoApertura.intent, programmataIstante) : undefined
     return NextResponse.json(
       {
         intentId,
@@ -562,6 +616,7 @@ export const POST = withRoute('video-uploads:POST', async (request: NextRequest)
         revisione,
         canale,
         scadenzaCaricamentoIl: scadenzaFirma(),
+        ...(programmataPer ? { programmataPer } : {}),
         job,
       },
       { status: 201 },

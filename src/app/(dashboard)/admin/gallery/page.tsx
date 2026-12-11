@@ -17,6 +17,7 @@ import {
     contaTagSenzaNome,
     type FotoSede,
 } from '@/components/features/gallery/GalleriaSedeGiornate';
+import { ProgrammateSection } from '@/components/features/gallery/ProgrammateSection';
 
 /* ════════════════════════════════════════════════════════════════════════════
  * LA GALLERIA DI UN PLESSO INTERO — la schermata della segreteria.
@@ -321,13 +322,21 @@ export default function AdminGalleryPage() {
     const [bambinoId, setBambinoId] = useState('');
     const [giorno, setGiorno] = useState('');
     /**
-     * LA VISTA: pubblicate oppure cestino.
+     * LA VISTA: pubblicate, programmate oppure cestino.
      *
      * Sta fra i filtri perche si comporta come loro — cambiarla riporta alla prima
      * pagina, e passa da `cambiaFiltro` come tutti: la pagina 7 delle pubblicate non
      * esiste nel cestino.
+     *
+     * «Programmate» e diversa dalle altre due: non e la stessa griglia con un altro
+     * filtro, e una SEZIONE a parte (`ProgrammateSection`, la stessa dell'insegnante)
+     * che fa le sue letture. In quella vista la griglia non legge niente e i filtri
+     * di classe, bambino e giorno non si vedono: non valgono per l'elenco che resta
+     * a schermo, e lasciarli accesi direbbe una cosa falsa.
      */
-    const [vistaCestino, setVistaCestino] = useState(false);
+    const [vista, setVista] = useState<'vive' | 'programmate' | 'cestino'>('vive');
+    const vistaCestino = vista === 'cestino';
+    const vistaProgrammate = vista === 'programmate';
     /**
      * IL CONTATORE DEI RICARICHI, e serve per una ragione misurata.
      *
@@ -385,7 +394,8 @@ export default function AdminGalleryPage() {
      * si può loggare invece di sparire.
      */
     const caricaFoto = useCallback(async () => {
-        if (!sede) return;
+        // Nella vista «Programmate» la griglia non si legge: l'elenco lo legge la sezione.
+        if (!sede || vista === 'programmate') return;
         // ⚠️ ANTI-SORPASSO. Due cambi di filtro in rapida successione lasciano due
         // richieste in volo, e nulla garantisce che rispondano nell'ordine in cui
         // sono partite: senza questo numero d'ordine la risposta VECCHIA può
@@ -467,7 +477,7 @@ export default function AdminGalleryPage() {
                     // (È anche il motivo per cui `ricarichi` sta fra le dipendenze di
                     // questo callback e non è una dipendenza «inutile»: senza di essa
                     // la lettura non ripartirebbe affatto.)
-                    campi: { ricarico: ricarichi, vista: vistaCestino ? 'cestino' : 'vive' },
+                    campi: { ricarico: ricarichi, vista },
                 });
                 return;
             }
@@ -543,7 +553,7 @@ export default function AdminGalleryPage() {
         // comporta come un filtro, il secondo e cio che fa ripartire la lettura dopo
         // un'eliminazione. Senza la prima, il bottone cambia colore e non l'elenco —
         // cioe la forma peggiore di difetto: un comando che sembra aver funzionato.
-    }, [sede, classeNome, bambinoId, giorno, offset, vistaCestino, ricarichi]);
+    }, [sede, classeNome, bambinoId, giorno, offset, vista, vistaCestino, ricarichi]);
 
     useEffect(() => {
         // ⚠️ `.catch()` E NON `void` NUDO. Una promise rifiutata lasciata cadere
@@ -907,19 +917,19 @@ export default function AdminGalleryPage() {
             {/* ─── Barra: sede + filtri ───────────────────────────────────── */}
             <div className="mb-6 rounded-card bg-kidville-white p-4 shadow-sm">
                 {/*
-                  PUBBLICATE | CESTINO — un gruppo di due bottoni, non una tendina.
-                  Sono due stati esclusivi e sempre visibili entrambi: una tendina
+                  PUBBLICATE | PROGRAMMATE | CESTINO — un gruppo di tre bottoni, non una tendina.
+                  Sono tre stati esclusivi e sempre visibili tutti: una tendina
                   nasconderebbe l'esistenza del cestino a chi non la apre, e il cestino
                   e precisamente la cosa che si deve poter trovare senza sapere che c'e.
                   `role="tablist"` no: non ci sono pannelli fratelli che restano montati,
                   la lista e la stessa e cambia il filtro. `aria-pressed` dice lo stato.
                 */}
                 <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label={t('galSedeVistaGruppo')}>
-                    {([false, true] as const).map((cestino) => {
-                        const attivo = vistaCestino === cestino;
+                    {(['vive', 'programmate', 'cestino'] as const).map((voce) => {
+                        const attivo = vista === voce;
                         return (
                             <button
-                                key={cestino ? 'cestino' : 'vive'}
+                                key={voce}
                                 type="button"
                                 aria-pressed={attivo}
                                 onClick={() => {
@@ -927,7 +937,7 @@ export default function AdminGalleryPage() {
                                     // Passa da `cambiaFiltro` come gli altri: azzera
                                     // l'offset e ricarica. Senza, si resterebbe alla
                                     // pagina 4 di un elenco che nel cestino ha tre righe.
-                                    cambiaFiltro(() => setVistaCestino(cestino));
+                                    cambiaFiltro(() => setVista(voce));
                                 }}
                                 className={
                                     attivo
@@ -935,9 +945,11 @@ export default function AdminGalleryPage() {
                                         : 'rounded-pill border border-kidville-line bg-kidville-white px-4 py-2 font-maven text-[13px] font-semibold text-kidville-ink transition-colors hover:border-kidville-green'
                                 }
                             >
-                                {cestino
+                                {voce === 'cestino'
                                     ? t('galSedeVistaCestino', { giorni: GIORNI_CESTINO })
-                                    : t('galSedeVistaPubblicate')}
+                                    : voce === 'programmate'
+                                        ? t('galSedeVistaProgrammate')
+                                        : t('galSedeVistaPubblicate')}
                             </button>
                         );
                     })}
@@ -963,6 +975,8 @@ export default function AdminGalleryPage() {
                         </div>
                     )}
 
+                    {/* Classe, bambino e giorno non valgono per «Programmate»: li si toglie, non si spengono. */}
+                    {!vistaProgrammate && (<>
                     <div>
                         <label htmlFor="galleria-classe" className={ETICHETTA}>
                             {t('galSedeClasseLabel')}
@@ -1025,9 +1039,10 @@ export default function AdminGalleryPage() {
                             onChange={(e) => cambiaFiltro(() => setGiorno(e.target.value))}
                         />
                     </div>
+                    </>)}
                 </div>
 
-                {filtriAttivi && (
+                {filtriAttivi && !vistaProgrammate && (
                     <div className="mt-3 flex justify-end">
                         <button type="button" onClick={azzeraFiltri} className={BOTTONE}>
                             <RotateCcw size={15} strokeWidth={2} aria-hidden="true" />
@@ -1068,6 +1083,12 @@ export default function AdminGalleryPage() {
                     </h2>
                     <p className="max-w-md font-maven text-sm text-kidville-sub">{t('galSedeSceltaCorpo')}</p>
                 </div>
+            ) : vistaProgrammate ? (
+                <ProgrammateSection
+                    query={`scope=sede&scuolaId=${encodeURIComponent(sede)}`}
+                    ricarica={0}
+                    mostraVuoto
+                />
             ) : stato !== 'pronto' ? (
                 <StatoElenco
                     stato={stato}

@@ -491,6 +491,20 @@ describe('(A) DELETE: archivia, non distrugge', () => {
         expect(aggiornamenti[0].toccate).toBe(1)
     })
 
+    it('un contenuto PROGRAMMATO si elimina come gli altri: la scrittura non filtra per «già uscita»', async () => {
+        // Dal 2026-12 `soloVive` esclude le programmate. La scrittura del cestino passa invece da
+        // `viveAncheProgrammate` (solo `eliminato_il IS NULL`): se tornasse a `soloVive`, l'UPDATE non
+        // toccherebbe nessuna riga e una programmata non si potrebbe più eliminare prima della sua uscita.
+        h.media.find((m) => m.id === FOTO_A)!.programmata_per = '2027-01-15T07:00:00.000Z'
+        const res = await DELETE(delReq(`id=${FOTO_A}`))
+        expect(res.status).toBe(200)
+        expect(await res.json()).toEqual({ success: true, esito: 'nel-cestino' })
+        const aggiornamenti = scrittureSu('galleria_media_v2').filter((w) => w.op === 'update')
+        expect(aggiornamenti).toHaveLength(1)
+        expect(aggiornamenti[0].toccate).toBe(1)
+        expect(typeof h.media.find((m) => m.id === FOTO_A)!.eliminato_il).toBe('string')
+    })
+
     it('l\'identità viene dal gate: un `?userId=` arbitrario non finisce in `eliminato_da`', async () => {
         await DELETE(delReq(`id=${FOTO_A}&userId=${EDU_A}`))
         const patch = scrittureSu('galleria_media_v2')
@@ -846,6 +860,30 @@ describe('(G) le classi del docente si deducono dai soli media VIVI', () => {
                 file_type: 'foto', caption: null, tag_students: [ALU_A1], is_broadcast: false,
                 target_classes: null, created_at: '2026-09-02T08:00:00.000Z',
                 eliminato_il: null, eliminato_da: null, file_rimosso_il: null,
+            },
+        ]
+        const res = await DELETE(delReq(`id=${FOTO_A}`))
+        expect(res.status).toBe(200)
+        expect(evento('nel-cestino')).toMatchObject({ ruolo_attore: 'educator' })
+    })
+
+    it('uno STESSO tag su una foto PROGRAMMATA autorizza ancora: la maestra non perde la classe prima dell\'uscita', async () => {
+        // `alunniTaggatiNeiMieiMediaVivi` passa da `viveAncheProgrammate`: si ragiona sull'AUTORE, non su ciò che
+        // le famiglie vedono. Con `soloVive` questa riga sparirebbe dalla lettura e la DELETE risponderebbe 403.
+        h.requireDocente.mockResolvedValue({ user: { ...MAESTRA_A } })
+        h.media = [
+            {
+                id: FOTO_A, scuola_id: SEDE_A, uploaded_by: SEGR_A, file_url: 'uploads/a/1.jpg',
+                file_type: 'foto', caption: null, tag_students: [ALU_A1], is_broadcast: false,
+                target_classes: ['GIRASOLI'], created_at: '2026-09-01T08:00:00.000Z',
+                eliminato_il: null, eliminato_da: null, file_rimosso_il: null,
+            },
+            {
+                id: FOTO_A2, scuola_id: SEDE_A, uploaded_by: EDU_A, file_url: 'uploads/a/2.jpg',
+                file_type: 'foto', caption: null, tag_students: [ALU_A1], is_broadcast: false,
+                target_classes: null, created_at: '2026-09-02T08:00:00.000Z',
+                eliminato_il: null, eliminato_da: null, file_rimosso_il: null,
+                programmata_per: '2027-01-15T07:00:00.000Z',
             },
         ]
         const res = await DELETE(delReq(`id=${FOTO_A}`))

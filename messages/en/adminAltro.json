@@ -749,6 +749,7 @@
   "appelloPrimariaApri": "Open the class register",
   "galSedeVistaGruppo": "What to show",
   "galSedeVistaPubblicate": "Published",
+  "galSedeVistaProgrammate": "Scheduled",
   "galSedeVistaCestino": "Trash ({giorni, plural, one {# day} other {# days}})",
   "galSedeCestinoEliminataIl": "Deleted on {data}",
   "galSedeCestinoRestanoGiorni": "{n, plural, =0 {Expires today} one {# day left} other {# days left}}",

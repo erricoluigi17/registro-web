@@ -472,6 +472,9 @@ export function posterioriCheContengono(
 // restano 72, `demo_ripristina` con le stesse cinque tabelle).
 export const MIGRAZIONI_ATTESE_AL_MERGE: Readonly<Record<string, string>> = {
   '20261115183417_crm_porte_vendita.sql': 'L’integrazione applica al merge le colonne della vendita e tre funzioni CRM AI; fotografie nella PR-B.',
+  // 10/12/2026 · Galleria programmata: tre vincoli CHECK su `galleria_media_v2` (nessuna chiave esterna verso `utenti`, nessuna ON DELETE: la guardia
+  // scatta per la sola presenza di `ADD CONSTRAINT`). Applicata dall'integrazione al merge; le fotografie si aggiornano nella PR di pulizia (Task 12).
+  '20261210185317_galleria_programmata_schema.sql': 'L’integrazione applica al merge cinque colonne, tre vincoli CHECK e le funzioni della galleria programmata; fotografie nella PR-B (la PR di pulizia, Task 12).',
 }
 
 /**

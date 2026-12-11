@@ -135,6 +135,11 @@ vi.mock('@/lib/context/sede-context', () => ({
     }),
 }));
 
+// La sezione «Programmate» prende l'identità della sessione: qui è un utente finto della segreteria.
+vi.mock('@/lib/auth/use-session-identity', () => ({
+    useSessionIdentity: () => ({ userId: 'segreteria-1', role: 'admin', ready: true }),
+}));
+
 import AdminGalleryPage from '@/app/(dashboard)/admin/gallery/page';
 
 /** Una foto della vista di sede, con i soli campi che la pagina legge. */
@@ -1376,5 +1381,120 @@ describe('(I) «Elimina» nella vista delle foto pubblicate', () => {
             // che vengono dopo, in questo file e negli altri dello stesso worker.
             document.documentElement.removeAttribute('lang');
         }
+    });
+});
+
+/* ════════════════════════════════════════════════════════════════════════════
+ * (J) IL FILTRO «PROGRAMMATE» DELLA SEGRETERIA (compito 12 di «Galleria —
+ * pubblicazione programmata»).
+ *
+ * Il gruppo di bottoni ha tre voci. «Programmate» non è la griglia con un altro
+ * filtro: monta `ProgrammateSection` con la query di plesso, e la griglia delle
+ * vive non legge niente (né comanda niente) finché si resta lì.
+ * ══════════════════════════════════════════════════════════════════════════ */
+describe('(J) il filtro «Programmate» della segreteria', () => {
+    const bottone = (nome: string) => screen.getByRole('button', { name: new RegExp(`^${nome}`, 'i') });
+
+    async function apriProgrammate(): Promise<void> {
+        render(<AdminGalleryPage />);
+        await waitFor(() => expect(chiamateGalleria().length).toBe(1));
+        fireEvent.click(bottone(itAdminAltro.galSedeVistaProgrammate));
+        await waitFor(() => {
+            expect(chiamateGalleria().some((u) => u.includes('stato=programmate'))).toBe(true);
+        });
+    }
+
+    it('il gruppo ha tre voci con `aria-pressed`: «Pubblicate» è quella accesa all’inizio', async () => {
+        render(<AdminGalleryPage />);
+        await waitFor(() => expect(chiamateGalleria().length).toBe(1));
+        const gruppo = screen.getByRole('group', { name: itAdminAltro.galSedeVistaGruppo });
+        const voci = Array.from(gruppo.querySelectorAll('button'));
+        expect(voci).toHaveLength(3);
+        expect(voci.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+        expect(voci[0].textContent).toBe(itAdminAltro.galSedeVistaPubblicate);
+        expect(voci[1].textContent).toBe(itAdminAltro.galSedeVistaProgrammate);
+        expect(voci[2].textContent).toMatch(/cestino/i);
+    });
+
+    it('«Programmate» legge con `scope=sede&scuolaId=<sede>&stato=programmate` e NON rilegge le vive', async () => {
+        await apriProgrammate();
+        expect(bottone(itAdminAltro.galSedeVistaProgrammate)).toHaveAttribute('aria-pressed', 'true');
+        expect(bottone(itAdminAltro.galSedeVistaPubblicate)).toHaveAttribute('aria-pressed', 'false');
+        // Un po' di tempo: se la griglia rileggesse, una GET senza `stato` comparirebbe dopo la prima.
+        await new Promise((r) => setTimeout(r, 30));
+        const dopo = chiamateGalleria().slice(1);
+        expect(dopo.length).toBeGreaterThan(0);
+        for (const u of dopo) {
+            expect(u).toContain('stato=programmate');
+            expect(u).toContain(`scope=sede&scuolaId=${SEDE_A}`);
+        }
+    });
+
+    it('nella vista «Programmate» classe, bambino e giorno non ci sono: non valgono per quell’elenco', async () => {
+        await apriProgrammate();
+        expect(screen.queryByLabelText(itAdminAltro.galSedeClasseLabel)).toBeNull();
+        expect(screen.queryByLabelText(itAdminAltro.galSedeBambinoLabel)).toBeNull();
+        expect(screen.queryByLabelText(itAdminAltro.galSedeGiornoLabel)).toBeNull();
+        // …e tornando a «Pubblicate» ci sono di nuovo.
+        fireEvent.click(bottone(itAdminAltro.galSedeVistaPubblicate));
+        expect(await screen.findByLabelText(itAdminAltro.galSedeClasseLabel)).toBeInTheDocument();
+    });
+
+    it('senza programmate la vista dice «Nessun contenuto programmato.» invece di restare bianca', async () => {
+        h.rispostaPerIndirizzo = (u) => ({
+            ok: true,
+            status: 200,
+            body: u.includes('stato=programmate')
+                ? { media: [], total: 0, limit: 100, offset: 0 }
+                : { media: [foto('v-1', '2026-09-04T09:00:00.000Z')], total: 1, limit: 30, offset: 0 },
+        });
+        await apriProgrammate();
+        expect(await screen.findByText(itShared.galleriaProgrammateVuoto)).toBeInTheDocument();
+        // La griglia delle vive non si vede: né le foto né il conteggio.
+        expect(screen.queryByAltText(itShared.galleryAltFoto)).toBeNull();
+    });
+
+    it('con delle programmate le mostra, e nessun comando della griglia (selezione e foto) resta in giro', async () => {
+        h.rispostaPerIndirizzo = (u) => ({
+            ok: true,
+            status: 200,
+            body: u.includes('stato=programmate')
+                ? {
+                      media: [{ ...foto('p-1', '2026-09-04T09:00:00.000Z'), programmata_per: '2030-01-10T15:00:00+00:00', trattenuta_il: null, trattenuta_motivo: null }],
+                      total: 1,
+                      limit: 100,
+                      offset: 0,
+                  }
+                : { media: [foto('v-1', '2026-09-04T09:00:00.000Z')], total: 1, limit: 30, offset: 0 },
+        });
+        await apriProgrammate();
+        expect(await screen.findByRole('heading', { level: 2, name: /programmate \(1\)/i })).toBeInTheDocument();
+        expect(screen.queryByAltText(itShared.galleryAltFoto)).toBeNull();
+    });
+
+    it('tornando a «Pubblicate» la griglia si rilegge, e la query è quella di sempre (senza `stato`)', async () => {
+        await apriProgrammate();
+        const prima = chiamateGalleria().length;
+        fireEvent.click(bottone(itAdminAltro.galSedeVistaPubblicate));
+        await waitFor(() => {
+            const nuove = chiamateGalleria().slice(prima);
+            expect(nuove.some((u) => !u.includes('stato='))).toBe(true);
+        });
+        const nuove = chiamateGalleria().slice(prima);
+        const lettura = nuove.find((u) => !u.includes('stato='));
+        expect(lettura).toContain(`scope=sede&scuolaId=${SEDE_A}`);
+        expect(await screen.findByAltText(itShared.galleryAltFoto)).toBeInTheDocument();
+    });
+
+    it('cambiando plesso dentro «Programmate» la sezione rilegge col plesso nuovo', async () => {
+        h.sedi = [{ id: SEDE_A, nome: NOME_SEDE_A }, { id: SEDE_B, nome: NOME_SEDE_B }];
+        render(<AdminGalleryPage />);
+        fireEvent.change(await screen.findByLabelText(itAdminAltro.galSedeSedeLabel), { target: { value: SEDE_A } });
+        await waitFor(() => expect(chiamateGalleria().length).toBe(1));
+        fireEvent.click(bottone(itAdminAltro.galSedeVistaProgrammate));
+        await waitFor(() => expect(chiamateGalleria().some((u) => u.includes(`scuolaId=${SEDE_A}`) && u.includes('stato=programmate'))).toBe(true));
+        fireEvent.change(screen.getByLabelText(itAdminAltro.galSedeSedeLabel), { target: { value: SEDE_B } });
+        await waitFor(() => expect(chiamateGalleria().some((u) => u.includes(`scuolaId=${SEDE_B}`) && u.includes('stato=programmate'))).toBe(true));
+        expect(chiamateGalleria().some((u) => u.includes(`scuolaId=${SEDE_B}`) && !u.includes('stato='))).toBe(false);
     });
 });

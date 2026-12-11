@@ -74,6 +74,8 @@ export async function notificaGenitoriGalleria(
     classi: readonly string[] | null | undefined
     operazione: string
     politica?: ContestoNotificaOperazione | null
+    /** Minuti di attesa prima della push; predefinito `MINUTI_BUFFER_NOTIFICA_GENITORI_GALLERIA`. Il giro delle programmate usa 2. */
+    bufferMin?: number
   },
 ): Promise<number | null> {
   try {
@@ -102,7 +104,7 @@ export async function notificaGenitoriGalleria(
         p_media_id: input.mediaId,
         p_utente_ids: [...new Set(destinatari)],
         p_politica_operazione: politica,
-        p_buffer_min: MINUTI_BUFFER_NOTIFICA_GENITORI_GALLERIA,
+        p_buffer_min: input.bufferMin ?? MINUTI_BUFFER_NOTIFICA_GENITORI_GALLERIA,
       })
       if (!error) {
         if (typeof data !== 'number') throw new Error('Risposta accodamento galleria non valida')
@@ -128,7 +130,7 @@ export async function notificaGenitoriGalleria(
       link: '/parent/gallery',
       entitaTipo: 'galleria',
       entitaId: input.uploadedBy,
-      bufferMin: MINUTI_BUFFER_NOTIFICA_GENITORI_GALLERIA,
+      bufferMin: input.bufferMin ?? MINUTI_BUFFER_NOTIFICA_GENITORI_GALLERIA,
       // Su un DB precedente non si può provare la sede delle vecchie righe:
       // nessun debounce può cancellare il batch di un altro media o plesso.
       debounce: false,

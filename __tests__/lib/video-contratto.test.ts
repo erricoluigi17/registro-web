@@ -1767,6 +1767,59 @@ describe('contratto video · l’apertura con i destinatari e il trasporto', () 
     }
   })
 
+  describe('`programmata_per`: l’orario scelto, solo per un video di Galleria da pubblicare', () => {
+    const ORARIO = '2027-01-15T09:30'
+
+    it('con canale `gallery`, azione `publish` e destinatari passa, com’è scritta (cifre di Roma)', () => {
+      const esito = schemaAperturaIntentVideo.safeParse({ ...conDestinatari, programmata_per: ORARIO })
+      expect(esito.success, JSON.stringify(esito.error?.issues ?? [])).toBe(true)
+      expect(esito.data?.programmata_per).toBe(ORARIO)
+    })
+
+    it('senza `programmata_per` l’apertura di oggi passa com’era', () => {
+      const esito = schemaAperturaIntentVideo.safeParse(conDestinatari)
+      expect(esito.success).toBe(true)
+      expect(esito.data?.programmata_per).toBeUndefined()
+    })
+
+    it('una forma che non è «anno-mese-giorno T ore:minuti» è rifiutata, come nella POST della galleria', () => {
+      for (const sbagliata of ['domani', '2027-01-15', '2027-01-15T09:30:00Z', '2027-02-30T09:30']) {
+        const esito = schemaAperturaIntentVideo.safeParse({ ...conDestinatari, programmata_per: sbagliata })
+        expect(esito.success, sbagliata).toBe(false)
+        expect(esito.error?.issues.some((i) => i.path.join('.') === 'programmata_per'), sbagliata).toBe(true)
+      }
+    })
+
+    it('insieme a `giorno_competenza` è un rifiuto di validazione: sono due modi di dire «quando»', () => {
+      const esito = schemaAperturaIntentVideo.safeParse({
+        ...conDestinatari,
+        programmata_per: ORARIO,
+        giorno_competenza: '2026-10-01',
+      })
+      expect(esito.success).toBe(false)
+      expect(esito.error?.issues.some((i) => i.path.join('.') === 'programmata_per')).toBe(true)
+    })
+
+    it('senza destinatari (un client vecchio) o con un’altra azione o un altro canale è rifiutata', () => {
+      const senza = schemaAperturaIntentVideo.safeParse({ ...galleria, programmata_per: ORARIO })
+      expect(senza.success, 'senza destinatari').toBe(false)
+      expect(senza.error?.issues.some((i) => i.path.join('.') === 'programmata_per')).toBe(true)
+
+      const altraAzione = schemaAperturaIntentVideo.safeParse({ ...galleria, azione: 'attach_private', programmata_per: ORARIO })
+      expect(altraAzione.success, 'attach_private').toBe(false)
+      expect(altraAzione.error?.issues.some((i) => i.path.join('.') === 'programmata_per')).toBe(true)
+
+      const news = schemaAperturaIntentVideo.safeParse({
+        ...galleria,
+        canale: 'news',
+        azione: 'submit_proposal',
+        programmata_per: ORARIO,
+      })
+      expect(news.success, 'news').toBe(false)
+      expect(news.error?.issues.some((i) => i.path.join('.') === 'programmata_per')).toBe(true)
+    })
+  })
+
   it('il trasporto è un elenco CHIUSO, e `put-nativo` è solo della Galleria', () => {
     expect([...TRASPORTI_VIDEO]).toEqual(['tus', 'put-nativo'])
     // Il trasporto nativo con la sua impronta (obbligatoria, #20) passa; senza no: vedi il test sotto.

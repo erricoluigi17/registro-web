@@ -80,7 +80,7 @@ describe('etichette i18n — tipi notifica', () => {
 describe('etichette i18n — i tipi notifica dei video (PR 2, T7)', () => {
   // `etichette.json` VINCE sul catalogo (`useTipoNotifica` guarda prima la chiave i18n): se le due sorgenti dicono cose diverse il pannello
   // mostra quella del JSON e il catalogo resta una bugia. Qui si tengono uguali, per ciascuno dei tre tipi toccati dal 02/10.
-  const TIPI = ['galleria', 'video_esito', 'video_liberatoria_revocata'] as const
+  const TIPI = ['galleria', 'video_esito', 'video_liberatoria_revocata', 'galleria_programmata_trattenuta'] as const
 
   it('l’etichetta del tipo `galleria` dice «contenuti»: lo stesso tipo annuncia anche i video', () => {
     expect(TIPI_NOTIFICA.galleria.label).toBe('Nuovi contenuti in galleria');

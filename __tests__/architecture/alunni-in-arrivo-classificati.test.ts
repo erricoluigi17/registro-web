@@ -153,7 +153,10 @@ const LETTURE: Record<string, Voce> = {
   'src/app/api/diary/students/route.ts::diary/students:GET': ['no-già', 'sezione'],
   'src/app/api/documenti-firmati/route.ts::documenti-firmati:GET': ['no-già', 'stato-di-default'],
   'src/app/api/educator-sections/route.ts::sezioniDaiMediaTaggati': ['no-già', 'ids'],
-  'src/app/api/gallery/route.ts::gallery:DELETE': ['no-già', 'ids'],
+  // 2026-12 (Galleria programmata, Task 9): le due letture di `alunni` del DELETE (le classi della docente e quelle dei bambini
+  // taggati, per decidere se può eliminare) sono SPOSTATE, non nate, in `titoloAGestireMedia`: stessa classificazione, stesso motivo
+  // (si parte da id già noti, mai da un elenco di bambini).
+  'src/lib/gallery/titolo-su-media.ts::titoloAGestireMedia': ['no-già', 'ids'],
   'src/app/api/gallery/route.ts::gallery:GET': ['no-già', 'sezione'],
   'src/app/api/gallery/route.ts::gallery:PATCH': ['no-già', 'ids'],
   'src/app/api/locker/inventory/route.ts::locker/inventory:GET': ['no-già', 'stato'],
@@ -380,6 +383,8 @@ const FUNZIONI_SQL: Record<string, Voce> = {
   'sql::fn_scuola_id_da_alunno': ['no-già', 'funzione-puntuale'],
   'sql::frequenza_segue_classe_alunno': ['no-già', 'funzione-per-sezione'],
   'sql::frequenze_specchio_alunni': ['sì', 'funzione-di-anno'],
+  // 2026-12 (galleria programmata): legge `alunni` solo per gli id taggati nel media che sta per uscire (per id, sede e `consenso_privacy`), come `src/lib/gallery/privacy.ts::alunniSenzaConsenso` (`no-già`, `ids`): un bambino «in arrivo» non può essere taggato in una foto di sezione.
+  'sql::galleria_programmate_rilascia': ['no-già', 'funzione-puntuale'],
   'sql::passaggio_annulla': ['sì', 'funzione-di-anno'],
   'sql::passaggio_calcola': ['sì', 'funzione-di-anno'],
   'sql::passaggio_conferma': ['sì', 'funzione-di-anno'],
@@ -562,7 +567,7 @@ describe('lock architettura · ogni lettura di `alunni` ha deciso che cosa fa da
     const conta = (e: Esito) => Object.values(TUTTE).filter(([x]) => x === e).length
     // Se cambiano, la classificazione è cambiata: va riletta, non solo aggiornata questa riga.
     expect({ no: conta('no'), 'no-già': conta('no-già'), sì: conta('sì'), daCorreggere: Object.keys(DA_CORREGGERE).length }).toEqual(
-      { no: 0, 'no-già': 220, sì: 69, daCorreggere: 0 }, // Sportello dell'assistente (team 9): +3 no-già. // genitori di prova: +1 no-già (demo_i_genitore_legami). // funzioni demo_*: +1 no-già (demo_ripristina). // 4.9 giro 1-bis: +1 no-già. // Riattiva giro 6: +1 no-già (anno_alunno_toglie_tracce_archiviazione). // Riattiva giro 5: +1 no-già (anno_alunno_archiviato_dal_passaggio). // giro 4: +1 sì (alunni_specchio_frequenza). 4.6.6: +2 sì (anteprimaDalListino, rette_da_generare), -1 no-già (genera_rette_mensili non legge più alunni). 4.7: +1 no-già (senza-firma-app), +2 sì (anno_cruscotto, anno_quota_piu_voci)
+      { no: 0, 'no-già': 221, sì: 69, daCorreggere: 0 }, // Galleria programmata (Task 3): +1 no-già (galleria_programmate_rilascia, funzione-puntuale). // Sportello dell'assistente (team 9): +3 no-già. // genitori di prova: +1 no-già (demo_i_genitore_legami). // funzioni demo_*: +1 no-già (demo_ripristina). // 4.9 giro 1-bis: +1 no-già. // Riattiva giro 6: +1 no-già (anno_alunno_toglie_tracce_archiviazione). // Riattiva giro 5: +1 no-già (anno_alunno_archiviato_dal_passaggio). // giro 4: +1 sì (alunni_specchio_frequenza). 4.6.6: +2 sì (anteprimaDalListino, rette_da_generare), -1 no-già (genera_rette_mensili non legge più alunni). 4.7: +1 no-già (senza-firma-app), +2 sì (anno_cruscotto, anno_quota_piu_voci)
     )
   })
 

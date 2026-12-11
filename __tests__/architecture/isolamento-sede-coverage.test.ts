@@ -1719,24 +1719,18 @@ const AMMESSE: Record<string, string> = {
         "`update({ eliminato_il, eliminato_da }).eq('id', id)`, avvolto in `soloVive` perché la " +
         'condizione `eliminato_il IS NULL` dentro l\'UPDATE è il solo punto in cui la corsa fra due ' +
         'impiegate che premono insieme si decide (il secondo arrivato non fa ripartire i 30 giorni). ' +
-        'La riga è stata letta per `id` poche righe sopra e la sua `scuola_id` confrontata a mano con ' +
-        '`scuoleDiUtente` (`plessi.includes(sedeMedia)`, 403, PRIMA di qualunque valutazione dei ' +
-        'permessi): `GATE_MANUALE` non lo riconosce perché pretende il nome `scuola_id` DENTRO ' +
-        "l'`.includes(…)`, e qui la colonna è già stata estratta in `sedeMedia`. Allargare quella " +
+        'La riga è stata letta per `id` poche righe sopra e la sua `scuola_id` confrontata con le sedi di chi ' +
+        'opera dentro `titoloAGestireMedia` (`@/lib/gallery/titolo-su-media`: `plessi.includes(sedeMedia)`, 403, ' +
+        'PRIMA di qualunque valutazione dei permessi): `GATE_MANUALE` non lo riconosce perché ' +
+        "pretende il nome `scuola_id` DENTRO l'`.includes(…)`, e qui la colonna sta in un'altra funzione. Allargare quella " +
         'regex a un `.includes(…)` qualsiasi trasformerebbe ogni `array.includes(x)` del repo in un ' +
         'gate di sede: la voce sta qui proprio per non farlo.',
-    // ── L'helper che DELETE e PATCH si dividono (2026-09-12) ──────────────────
-    'gallery:<modulo>':
-        "helper `alunniTaggatiNeiMieiMediaVivi`: legge i media caricati DA CHI CHIAMA " +
-        "(`select('tag_students').eq('uploaded_by', userId)`) per dedurre le classi del docente. La " +
-        "chiave è l'identità che il gate ha già stabilito — `auth.user.id`, mai un id del corpo della " +
-        "richiesta — quindi la domanda non si allarga: la risposta è un sottoinsieme di ciò che quella " +
-        "persona ha caricato lei. Gli alunni che ne escono sono subito ristretti con " +
-        "`.in('scuola_id', plessi)` dai due chiamanti. Era la stessa esenzione che stava, con la stessa " +
-        'ragione, su `gallery:DELETE` e `gallery:PATCH` quando la lettura era scritta due volte dentro i ' +
-        'due handler; ora è una funzione sola, e la voce la segue. Ci sono DUE query perché la seconda è ' +
-        'il ritentativo dopo un `42703` sul DB E2E della CI, che le colonne del cestino non le ha: stessa ' +
-        'chiave, stesso perimetro, `ancheNelCestino` invece di `soloVive`.',
+    // ── L'helper che DELETE e PATCH si dividono: USCITO dal perimetro (2026-12, Galleria programmata, Task 9) ──
+    // La voce `gallery:<modulo>` (helper `alunniTaggatiNeiMieiMediaVivi`) stava qui dal 2026-09-12. L'helper si è SPOSTATO in
+    // `src/lib/gallery/titolo-su-media.ts`, che sta fuori da `src/app/api` e quindi fuori da ciò che questo lock scansiona: la
+    // voce è morta e va tolta (il lock stesso la dichiara «esenzione che nessuno ha deciso»). La ragione NON è caduta: la
+    // lettura legge solo i media caricati da CHI CHIAMA (`uploaded_by = auth.user.id`, mai un id del corpo), e gli alunni che ne
+    // escono sono subito ristretti con `.in('scuola_id', plessi)`. Sta scritta nella testata di quella funzione.
     // `diary/checkin:GET`, `locker/inventory:GET` e `locker/inventory:POST`
     // stavano qui e dicevano «di UN alunno, verificato prima». NON era vero: la
     // verifica esisteva solo per il genitore. Ora esiste per tutti
@@ -2713,7 +2707,13 @@ describe('coverage-lock isolamento fra sedi', () => {
             // funzione SQL ricontrolla la chiave. Misurato rieseguendo il lock: 423 → 424.
             // 424 → 426 il 2026-11-15 (compito 8): `crm/ai/prenotazioni` e `crm/ai/prenotazioni/non-venute`, CONTROLLATE: la sede viene dalla
             // chiave AI e la chiave si ricontrolla prima di leggere. Misurato rieseguendo il lock sopra `main` (421 + 5 route delle porte): 424 → 426.
-            routeConServiceRole: 426,
+            // 426 → 427 il 2026-12-10 (Galleria programmata, Task 8): `gallery/programmate/cron` (POST), il giro che fa uscire i contenuti
+            // programmati. Protetta dal segreto del cron e senza utente: non riceve né una sede né un id dal chiamante, ogni sede è quella
+            // della riga (`scuola_id`) che la funzione SQL e l'annuncio leggono. Misurato rieseguendo il lock: 426 → 427.
+            // 427 → 428 il 2026-12-10 (Galleria programmata, Task 9): `gallery/programmate` (PATCH), CONTROLLATA: legge e scrive per id
+            // dentro le sedi di chi opera (`.in('scuola_id', plessi)` nella lettura e nell'UPDATE) e verifica il titolo di ogni id con
+            // `titoloAGestireMedia`, la regola del DELETE. Misurato rieseguendo il lock: 427 → 428.
+            routeConServiceRole: 428,
             // 441 → 440 il 2026-08-11: è USCITO `admin/adults:POST`, cancellato perché
             // irraggiungibile (nessuna pagina montava la sua scheda) e rotto (scriveva le
             // colonne generate di `utenti`: `428C9` a ogni tentativo, dopo aver già invitato
@@ -3087,7 +3087,9 @@ describe('coverage-lock isolamento fra sedi', () => {
             // 644 → 645 il 2026-11-15 (compito 7): `conferma:POST`, CONTROLLATO; `handlerEsentati` non cambia (108).
             // 645 → 647 il 2026-11-15 (compito 8): `prenotazioni:GET` e `non-venute:GET`, CONTROLLATI; `handlerEsentati` non cambia (108).
             // Misurato rieseguendo il lock sopra `main` (642 + 5 handler delle porte): 647.
-            handlerControllati: 647,
+            // 647 → 648 il 2026-12-10 (Galleria programmate, Task 8): `gallery/programmate/cron:POST`, CONTROLLATO; `handlerEsentati` non cambia (108).
+            // 648 → 649 il 2026-12-10 (Galleria programmata, Task 9): `gallery/programmate:PATCH`, CONTROLLATO; `handlerEsentati` non cambia (107).
+            handlerControllati: 649,
             // 111 → 109 il 2026-07-31: `tasks:GET` e `tasks:POST` non sono più
             // esentati. Questo numero CALA solo quando un debito viene pagato;
             // se sale, qualcuno ha appena tolto un pezzo di questo lock.
@@ -3478,7 +3480,11 @@ describe('coverage-lock isolamento fra sedi', () => {
             // ── 109 → 108 il 2026-11-07 (PR 3, 3.6): SCENDE, ed è il verso giusto ──
             // `admin/wipe:POST` esce dall'allowlist: non scrive più con `.from(...).delete()` ma da
             // `svuotaOblio` (RPC `anno_oblio_svuota`), e il lock non ha più nulla da esentare lì.
-            handlerEsentati: 108,
+            // ── 108 → 107 il 2026-12-10 (Galleria programmata, Task 9): SCENDE, ed è il verso giusto ──
+            // Esce la voce `gallery:<modulo>`: l'helper `alunniTaggatiNeiMieiMediaVivi` si è spostato in
+            // `src/lib/gallery/titolo-su-media.ts`, fuori dal perimetro di questo lock (`src/app/api`). È un'esenzione
+            // che non serve più qui perché il codice non è più qui: la sua ragione resta scritta nella testata della funzione.
+            handlerEsentati: 107,
         })
     })
 })

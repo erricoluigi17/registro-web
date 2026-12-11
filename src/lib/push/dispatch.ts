@@ -239,6 +239,8 @@ export const TIPI_PUSH_STAFF: ReadonlySet<string> = new Set<string>([
   ...TIPI_CHAT,
   'video_esito',
   'video_liberatoria_revocata',
+  // Contenuti programmati rimasti fermi (2026-12): chi carica può essere la segreteria; il testo ha solo un numero.
+  'galleria_programmata_trattenuta',
 ])
 
 /**

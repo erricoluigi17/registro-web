@@ -144,6 +144,8 @@ import {
   schemaTokenRinnovoVideo,
 } from '@/lib/media/video/contratto'
 import { SUPABASE_URL } from '@/lib/supabase/public-config'
+import { cifreRomaDaIstante } from '@/lib/gallery/orario-programmato'
+import { istanteDaLocale } from '@/lib/format/confini-giorno'
 
 /**
  * ⚠️ QUI IL BANCO DI PROVA E IL CONTRATTO SI CONTRADDICONO, ED È VOLUTO.
@@ -1056,5 +1058,165 @@ describe('apertura video ordinaria sullo schema precedente agli storici', () => 
     const res = await POST(richiesta({ ...CORPO_GALLERIA, giorno_competenza: oggi() }))
     expect(res.status).toBe(500)
     expect(h.rpc.mock.calls.map(c => c[0])).toEqual(['video_galleria_intent_apri_storico'])
+  })
+})
+
+
+describe('POST /api/video-uploads — un video PROGRAMMATO (`programmata_per`)', () => {
+  /** Le cifre di Roma di «fra N giorni, a quest'ora»: mai una data fissa, che invecchierebbe oltre i 60 giorni. */
+  const fra = (giorni: number) => cifreRomaDaIstante(new Date(Date.now() + giorni * 86_400_000).toISOString())
+  const RPC_PROGRAMMATA = 'video_galleria_intent_apri_programmata'
+  const nomiRpc = () => h.rpc.mock.calls.map((c) => c[0])
+
+  beforeEach(() => {
+    h.rpc.mockImplementation(async (nome: string) => {
+      if (nome === RPC_PROGRAMMATA) return { data: esitoGalleria({}, { programmata_per: '2027-01-01T00:00:00Z' }), error: null }
+      if (nome === 'video_galleria_intent_apri') return { data: esitoGalleria(), error: null }
+      return { data: null, error: { code: 'PGRST202', message: 'funzione sconosciuta' } }
+    })
+  })
+
+  it('chiama la RPC programmata con l’istante ISO e gli stessi parametri dell’apertura di oggi', async () => {
+    const cifre = fra(5)
+    const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: cifre }))
+
+    expect(res.status).toBe(201)
+    expect(nomiRpc()).toEqual([RPC_PROGRAMMATA])
+    const args = h.rpc.mock.calls[0][1] as Record<string, unknown>
+    expect(args).toMatchObject({
+      p_owner_id: DOCENTE,
+      p_scuola_id: SEDE,
+      p_idempotency_key: 'recita-1',
+      p_tag_alunni: [ALUNNO_A],
+      p_broadcast: false,
+      p_classi: [],
+      p_trasporto: 'tus',
+    })
+    // Un istante UTC completo (con la Z), non le cifre di Roma: è l'ora che il database confronta con `now()`.
+    expect(args.p_programmata_per).toBe(istanteDaLocale(cifre))
+    expect(String(args.p_programmata_per)).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/)
+    // Non è un video storico: nessun giorno di competenza.
+    expect(args).not.toHaveProperty('p_giorno_competenza')
+    expect(args).not.toHaveProperty('p_politica_operazione')
+  })
+
+  it('senza `programmata_per` tutto come oggi: la RPC di sempre, senza orario', async () => {
+    const res = await POST(richiesta(CORPO_GALLERIA))
+
+    expect(res.status).toBe(201)
+    expect(nomiRpc()).toEqual(['video_galleria_intent_apri'])
+    expect(h.rpc.mock.calls[0][1]).not.toHaveProperty('p_programmata_per')
+  })
+
+  it('oltre i 60 giorni: 400 `PROGRAMMAZIONE_ORARIO_NON_VALIDO`, e nessuna RPC', async () => {
+    const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(61) }))
+
+    expect(res.status).toBe(400)
+    expect((await res.json()).codice).toBe('PROGRAMMAZIONE_ORARIO_NON_VALIDO')
+    expect(h.rpc).not.toHaveBeenCalled()
+    const riga = eventiGalleria().find((c) => (c[2] as Record<string, unknown>).esito === 'programmazione-orario-rifiutato')
+    expect(riga?.[1]).toBe('warn')
+  })
+
+  it('un orario GIÀ PASSATO non è un rifiuto: la conversione può durare, e il video esce al primo giro', async () => {
+    const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(-1) }))
+
+    expect(res.status).toBe(201)
+    expect(nomiRpc()).toEqual([RPC_PROGRAMMATA])
+  })
+
+  it('insieme a `giorno_competenza` è un 400 di validazione, prima di qualunque RPC', async () => {
+    h.requireDocente.mockResolvedValue({ user: { id: DOCENTE, role: 'segreteria', scuola_id: SEDE } })
+    const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(2), giorno_competenza: '2026-10-01' }))
+
+    expect(res.status).toBe(400)
+    expect(h.rpc).not.toHaveBeenCalled()
+  })
+
+  it.each(['PGRST202', '42883'])('funzione assente (%s): 503, e NESSUN ripiego sulle RPC che pubblicano subito', async (codice) => {
+    h.rpc.mockImplementation(async (nome: string) =>
+      nome === RPC_PROGRAMMATA
+        ? { data: null, error: { code: codice, message: 'funzione sconosciuta' } }
+        : { data: esitoGalleria(), error: null },
+    )
+
+    const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(3) }))
+
+    expect(res.status).toBe(503)
+    // Un video programmato che esce subito è il guaio peggiore: né l'apertura di oggi né quella storica.
+    expect(nomiRpc()).toEqual([RPC_PROGRAMMATA])
+  })
+
+  it.each(['42703', 'PGRST204'])('colonna assente (%s): 503 anche così, e nessun ripiego', async (codice) => {
+    h.rpc.mockImplementation(async (nome: string) =>
+      nome === RPC_PROGRAMMATA
+        ? { data: null, error: { code: codice, message: 'column video_intents.programmata_per does not exist' } }
+        : { data: esitoGalleria(), error: null },
+    )
+
+    const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(3) }))
+
+    expect(res.status).toBe(503)
+    expect(nomiRpc()).toEqual([RPC_PROGRAMMATA])
+  })
+
+  it('`IDEMPOTENCY_CONFLICT` (stessa chiave, altro orario): la risposta di oggi, 409 `VIDEO_RIPROVA`', async () => {
+    h.rpc.mockImplementation(async (nome: string) =>
+      nome === RPC_PROGRAMMATA
+        ? { data: { ok: false, code: 'IDEMPOTENCY_CONFLICT' }, error: null }
+        : { data: esitoGalleria(), error: null },
+    )
+
+    const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(3) }))
+
+    expect(res.status).toBe(409)
+    expect((await res.json()).codice).toBe('VIDEO_RIPROVA')
+    expect(nomiRpc()).toEqual([RPC_PROGRAMMATA])
+  })
+
+  it('il trasporto nativo programmato: stessa RPC, con `p_sha256`', async () => {
+    await POST(
+      richiesta({
+        ...CORPO_GALLERIA,
+        trasporto: 'put-nativo',
+        file: [file('recita-nativa', { sha256: IMPRONTA })],
+        programmata_per: fra(4),
+      }),
+    )
+
+    expect(nomiRpc()[0]).toBe(RPC_PROGRAMMATA)
+    expect(h.rpc.mock.calls[0][1]).toMatchObject({ p_trasporto: 'put-nativo', p_sha256: `\\x${IMPRONTA}` })
+  })
+
+  it('la risposta CONFERMA l’orario: `programmataPer` è l’istante che il database ha scritto, in ISO', async () => {
+    const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(5) }))
+
+    expect(res.status).toBe(201)
+    expect((await res.json()).programmataPer).toBe('2027-01-01T00:00:00.000Z')
+  })
+
+  it('anche la risposta RIPETUTA (stessa chiave, stesso orario) porta `programmataPer`', async () => {
+    h.rpc.mockImplementation(async () => ({
+      data: esitoGalleria({ ripetuta: true }, { programmata_per: '2027-02-03T08:30:00+00:00' }),
+      error: null,
+    }))
+
+    const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(5) }))
+
+    expect(res.status).toBe(201)
+    expect((await res.json()).programmataPer).toBe('2027-02-03T08:30:00.000Z')
+  })
+
+  it('«Subito»: nessun `programmataPer` nella risposta', async () => {
+    const res = await POST(richiesta({ ...CORPO_GALLERIA }))
+
+    expect(res.status).toBe(201)
+    expect(await res.json()).not.toHaveProperty('programmataPer')
+  })
+
+  it('nei log non c’è il nome del file', async () => {
+    await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(61) }))
+
+    expect(tuttoIlLog()).not.toContain('recita-bambina-rossi')
   })
 })

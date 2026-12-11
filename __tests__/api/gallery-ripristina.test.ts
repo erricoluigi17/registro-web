@@ -95,6 +95,8 @@ const h = vi.hoisted(() => ({
     erroreScritturaCestino: null as string | null,
     /** Qualcun altro vince la corsa: gira una volta, appena prima del primo UPDATE. */
     primaDellUpdate: null as (() => void) | null,
+    /** Il database ha il cestino ma NON le colonne delle pubblicazioni programmate (`programmata_per`, `trattenuta_*`). */
+    programmateAssenti: false,
 }))
 
 // Il logger si intercetta per LEGGERE le righe emesse, non per spegnerle: le
@@ -141,7 +143,15 @@ function righeDi(tabella: string): Riga[] {
  * misura invece di un'asserzione — una query che non le nomina deve continuare a
  * funzionare.
  */
+/** Le colonne delle pubblicazioni programmate (Galleria programmata): su un database che ha solo il cestino non esistono. */
+const COLONNE_PROGRAMMATE = ['programmata_per', 'trattenuta_il', 'trattenuta_motivo']
+
 function erroreDi(s: Stato): { code: string } | null {
+    if (h.programmateAssenti) {
+        const nomina = (dove: string) => COLONNE_PROGRAMMATE.some((c) => dove.includes(c))
+        if (s.op === 'update' && nomina(Object.keys(s.patch ?? {}).join(','))) return { code: 'PGRST204' }
+        if (s.op === 'select' && nomina(s.colonne)) return { code: '42703' }
+    }
     const nomina = (dove: string) => COLONNE_CESTINO.some((c) => dove.includes(c))
     const letturaNomina =
         nomina(s.colonne) ||
@@ -279,6 +289,7 @@ beforeEach(() => {
     h.erroreLetturaCestino = null
     h.erroreScritturaCestino = null
     h.primaDellUpdate = null
+    h.programmateAssenti = false
     h.scritture = []
     h.utentiScuole = []
     // `ruolo` è la colonna scritta; `role` è GENERATA da essa (non si scrive mai)
@@ -603,5 +614,63 @@ describe('POST /api/gallery/ripristina — il DB E2E della CI, che non è migrat
         }
         const conCestino = await q2.select('id, eliminato_il').eq('id', CESTINATA_A)
         expect(conCestino.error).toEqual({ code: '42703' })
+    })
+})
+
+describe('POST /api/gallery/ripristina — un contenuto PROGRAMMATO non esce dal cestino pubblicato', () => {
+    const PROGRAMMATA_CESTINATA = 'c0400000-0000-4000-8000-000000000005'
+
+    const aggiungiProgrammataCestinata = (programmataPer: string) =>
+        h.media.push({
+            id: PROGRAMMATA_CESTINATA, scuola_id: SEDE_A, uploaded_by: EDU_A, file_url: 'uploads/a/5.jpg',
+            caption: DIDASCALIA, tag_students: [], is_broadcast: false,
+            created_at: '2026-09-01T08:00:00.000Z',
+            eliminato_il: TRE_GIORNI_FA, eliminato_da: EDU_A, file_rimosso_il: null,
+            programmata_per: programmataPer, pubblicata_il: null, trattenuta_il: null, trattenuta_motivo: null,
+        })
+
+    it('con `programmata_per` valorizzata scrive anche `trattenuta_il` e `trattenuta_motivo: ripristino`: resta FERMO', async () => {
+        aggiungiProgrammataCestinata('2026-09-20T15:00:00.000Z')
+        const res = await chiama({ id: PROGRAMMATA_CESTINATA }, SEGR_A)
+        expect(res.status).toBe(200)
+        expect(await res.json()).toMatchObject({ success: true, esito: 'ripristinato' })
+        const scrittura = scrittureSu('galleria_media_v2').find((w) => w.op === 'update')
+        expect(scrittura?.patch).toEqual({
+            eliminato_il: null,
+            eliminato_da: null,
+            trattenuta_il: ADESSO.toISOString(),
+            trattenuta_motivo: 'ripristino',
+        })
+        // Resta programmata e NON pubblicata: la pubblicazione la sceglie qualcuno («Pubblica subito» o un nuovo orario).
+        expect(mediaDi(PROGRAMMATA_CESTINATA)).toMatchObject({
+            eliminato_il: null,
+            programmata_per: '2026-09-20T15:00:00.000Z',
+            pubblicata_il: null,
+            trattenuta_motivo: 'ripristino',
+        })
+    })
+
+    it('anche se l’orario programmato nel frattempo è PASSATO la riga resta ferma: nel cestino il giro non la guardava', async () => {
+        aggiungiProgrammataCestinata('2026-09-10T15:00:00.000Z')
+        const res = await chiama({ id: PROGRAMMATA_CESTINATA }, SEGR_A)
+        expect(res.status).toBe(200)
+        expect(mediaDi(PROGRAMMATA_CESTINATA)).toMatchObject({ pubblicata_il: null, trattenuta_motivo: 'ripristino' })
+    })
+
+    it('un media SENZA `programmata_per` scrive solo i due campi di sempre', async () => {
+        const res = await chiama({ id: CESTINATA_A }, SEGR_A)
+        expect(res.status).toBe(200)
+        const scrittura = scrittureSu('galleria_media_v2').find((w) => w.op === 'update')
+        expect(scrittura?.patch).toEqual({ eliminato_il: null, eliminato_da: null })
+    })
+
+    it('su un database SENZA le colonne programmate il ripristino funziona come oggi', async () => {
+        h.programmateAssenti = true
+        const res = await chiama({ id: CESTINATA_A }, SEGR_A)
+        expect(res.status).toBe(200)
+        expect(await res.json()).toMatchObject({ success: true, esito: 'ripristinato' })
+        const scrittura = scrittureSu('galleria_media_v2').find((w) => w.op === 'update')
+        expect(scrittura?.patch).toEqual({ eliminato_il: null, eliminato_da: null })
+        expect(mediaDi(CESTINATA_A)?.eliminato_il).toBeNull()
     })
 })

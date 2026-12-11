@@ -160,4 +160,20 @@ describe('GET /api/tasks — la sezione dedotta dalle foto e il cestino', () => 
     ]
     expect(await idsRestituiti()).toEqual([])
   })
+
+  it('CASO DELLE PROGRAMMATE: un contenuto non ancora uscito conta ancora — la docente non perde la classe', async () => {
+    // Dal 2026-12 «viva» vuol dire anche «già uscita», ma qui si ragiona sull'AUTORE:
+    // `leggiViveAncheProgrammate` esclude il solo cestino. Se la route tornasse a
+    // `leggiVive`, questa riga sparirebbe dalla lettura e il promemoria della classe
+    // con lei: una docente che ha caricato solo foto programmate resterebbe senza classe.
+    h.db.galleria_media_v2 = [{ ...mediaTaggato(null), programmata_per: '2027-01-15T07:00:00.000Z' }]
+    expect(await idsRestituiti()).toEqual(['task-3anni'])
+  })
+
+  it('una programmata che è anche nel cestino resta fuori: il cestino vince', async () => {
+    h.db.galleria_media_v2 = [
+      { ...mediaTaggato('2026-12-11T10:00:00.000Z'), programmata_per: '2027-01-15T07:00:00.000Z' },
+    ]
+    expect(await idsRestituiti()).toEqual([])
+  })
 })

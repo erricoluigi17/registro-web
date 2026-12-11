@@ -13,6 +13,11 @@ export interface MediaOriginaleNotifica {
   giorno_competenza?: string | null
   politica_operazione?: ContestoNotificaOperazione | null
   created_at?: string | null
+  /**
+   * Quando il contenuto è USCITO (un contenuto programmato). Il giorno del suo avviso è quello dell'uscita, non quello del caricamento:
+   * come fa il trigger di ritiro nel database (`coalesce(pubblicata_il, created_at)`).
+   */
+  pubblicata_il?: string | null
 }
 
 /** Il batch viene modificato soltanto dalla RPC atomica, mai da delete per autore. */
@@ -22,7 +27,7 @@ export async function ritiraNotificheMediaStorico(supabase: SupabaseClient, inpu
   operazione: string
 }): Promise<boolean> {
   const m = input.media
-  const politica = politicaRettificaServizio(input.attore, m.giorno_competenza ?? m.politica_operazione?.giornoCompetenza ?? m.created_at)
+  const politica = politicaRettificaServizio(input.attore, m.giorno_competenza ?? m.politica_operazione?.giornoCompetenza ?? m.pubblicata_il ?? m.created_at)
   if (deveNotificareGenitori(politica)) return false
   try {
     const giorno = politica.giornoOriginale!

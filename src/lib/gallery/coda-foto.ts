@@ -14,6 +14,15 @@ export interface AmbitoCodaFoto { ownerId: string; schoolId: string; isCurrent?:
 function attivo(scope: AmbitoCodaFoto): boolean {
     return scope.isCurrent?.() !== false
 }
+/** Quello che il drain riferisce a chi lo ha chiamato (la pagina, via `syncPendingGalleryMedia`). */
+export interface EsitoCodaFoto {
+    /**
+     * Foto che avevano un orario di pubblicazione e che il server ha pubblicato SUBITO perché non
+     * conosceva il campo (server più vecchio del client, per esempio dopo un rollback). Non si può
+     * impedire dal client: si può vedere.
+     */
+    nonProgrammate: number
+}
 export interface StatoCodaFoto {
     inAttesa: number
     inErrore: number
@@ -143,7 +152,22 @@ async function sospendiAutore(ownerId: string, until: number, motivo: 'rate-limi
     logClient({ livello: 'warn', evento: 'offline', messaggio: motivo === 'rate-limit' ? 'gallery-coda-rate-limit' : 'gallery-coda-servizio-indisponibile', campi: { ms: until - Date.now() } })
 }
 
-async function drain(scope: AmbitoCodaFoto): Promise<void> {
+/**
+ * Una risposta `ok` per una riga programmata dimostra la programmazione solo se la riga creata
+ * porta `programmata_per`, oppure `pubblicata_il` (un replay dopo l'uscita: nel frattempo il
+ * giro l'ha già pubblicata, è il comportamento atteso). Né l'una né l'altra, o un corpo che non si
+ * legge, e non si può dimostrare niente: si conta come non programmata.
+ */
+async function programmazioneRispettata(response: Response): Promise<boolean> {
+    try {
+        const corpo = await response.json() as { programmata_per?: unknown; pubblicata_il?: unknown } | null
+        return Boolean(corpo?.programmata_per) || Boolean(corpo?.pubblicata_il)
+    } catch {
+        return false
+    }
+}
+
+async function drain(scope: AmbitoCodaFoto, esito: EsitoCodaFoto): Promise<void> {
     if (!scope.ownerId || !scope.schoolId || !attivo(scope) || (typeof navigator !== 'undefined' && !navigator.onLine)) return
     const rows = (await db.galleria.toArray())
         .filter(row => stessoAmbito(row, scope) && row.sync_status !== 'synced')
@@ -161,7 +185,7 @@ async function drain(scope: AmbitoCodaFoto): Promise<void> {
         if (row.phase !== 'publish' && row.phase !== 'publishing') {
             const mime = mimeFoto(row)
             const file = new File([row.file_blob], row.file_name, { type: mime })
-            const esito = await caricaMediaGalleria(file, mime, {
+            const caricamento = await caricaMediaGalleria(file, mime, {
                 canContinue: () => attivo(scope),
                 resumePath: path ?? undefined,
                 onPath: async signedPath => {
@@ -171,17 +195,17 @@ async function drain(scope: AmbitoCodaFoto): Promise<void> {
                 },
             })
             if (!attivo(scope)) return
-            if (!esito.ok) {
+            if (!caricamento.ok) {
                 await db.galleria.update(row.id, { sync_status: 'error', last_error: 'upload' })
-                registra('gallery-coda-upload-fallito', esito.stato ?? undefined, esito.motivo)
-                if (esito.stato === 401 || esito.stato === 403) return
-                if (esito.stato === 429) {
-                    await sospendiAutore(scope.ownerId, Date.now() + ('retryAfterMs' in esito ? (esito.retryAfterMs ?? 60_000) : 60_000))
+                registra('gallery-coda-upload-fallito', caricamento.stato ?? undefined, caricamento.motivo)
+                if (caricamento.stato === 401 || caricamento.stato === 403) return
+                if (caricamento.stato === 429) {
+                    await sospendiAutore(scope.ownerId, Date.now() + ('retryAfterMs' in caricamento ? (caricamento.retryAfterMs ?? 60_000) : 60_000))
                     return
                 }
                 continue
             }
-            path = esito.path
+            path = caricamento.path
             await db.galleria.update(row.id, { storage_path: path, phase: 'publish', sync_status: 'pending', last_error: null })
         }
         if (!attivo(scope)) return
@@ -219,7 +243,10 @@ async function drain(scope: AmbitoCodaFoto): Promise<void> {
                         upload_id: uploadId, file_url: path, file_type: 'foto', caption: null,
                         tag_students: row.tag_students, is_broadcast: row.is_broadcast,
                         target_classes: row.target_classes,
-                        ...(row.giorno_competenza ? { giorno_competenza: row.giorno_competenza } : {}),
+                        // Programmazione e giorno di competenza si escludono (il server risponde 400).
+                        ...(row.programmata_per
+                            ? { programmata_per: row.programmata_per }
+                            : row.giorno_competenza ? { giorno_competenza: row.giorno_competenza } : {}),
                     }),
                 }, TETTO_PUBBLICAZIONE_MS))
             } catch {
@@ -230,6 +257,12 @@ async function drain(scope: AmbitoCodaFoto): Promise<void> {
             }
             if (!attivo(scope)) return
             if (response.ok) {
+                // La guardia sulle versioni spaiate: un server che non conosce `programmata_per` lo
+                // scarta in silenzio e pubblica subito. Si registra PRIMA di togliere la riga.
+                if (row.programmata_per && !(await programmazioneRispettata(response))) {
+                    esito.nonProgrammate += 1
+                    logClient({ livello: 'error', evento: 'offline', messaggio: 'gallery-coda-programmazione-ignorata', route: '/teacher/gallery', campi: { esito: 'programmazione-ignorata-dal-server', entita_id: row.id } })
+                }
                 await db.galleria.delete(row.id)
                 continue
             }
@@ -261,14 +294,18 @@ function mimeFoto(row: LocalGalleryMedia): string {
     return mimeBase(row.file_mime ?? (row.file_blob instanceof Blob ? row.file_blob.type : '')) || 'image/jpeg'
 }
 
-const drains = new Map<string, { schoolId: string; promise: Promise<void> }>()
+const drains = new Map<string, { schoolId: string; promise: Promise<EsitoCodaFoto> }>()
 /** Un solo drain per autore: anche click ripetuti e evento online si serializzano. */
-export function drainGalleryPhotoQueue(scope: AmbitoCodaFoto): Promise<void> {
-    if (!scope.ownerId || !scope.schoolId) return Promise.resolve()
+export function drainGalleryPhotoQueue(scope: AmbitoCodaFoto): Promise<EsitoCodaFoto> {
+    if (!scope.ownerId || !scope.schoolId) return Promise.resolve({ nonProgrammate: 0 })
     const active = drains.get(scope.ownerId)
     if (active?.schoolId === scope.schoolId) return active.promise
     const promise = (active ? active.promise.catch(() => undefined) : Promise.resolve())
-        .then(() => drain(scope))
+        .then(async () => {
+            const esito: EsitoCodaFoto = { nonProgrammate: 0 }
+            await drain(scope, esito)
+            return esito
+        })
         .finally(() => { if (drains.get(scope.ownerId)?.promise === promise) drains.delete(scope.ownerId) })
     drains.set(scope.ownerId, { schoolId: scope.schoolId, promise })
     return promise

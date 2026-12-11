@@ -17,8 +17,27 @@ import { logEvento } from '@/lib/logging/logger'
  * Perciò la regola non è un'abitudine: è questo modulo, e il lock
  * `__tests__/architecture/cestino-galleria-ogni-lettura-dichiara.test.ts`
  * pretende che **ogni** `from('galleria_media_v2')` di `src/` nomini una di
- * queste funzioni. Non «filtra sempre»: *dichiara sempre*, perché i tre versi
- * sono tre decisioni diverse e una di esse deve poter vedere il cestino.
+ * queste funzioni. Non «filtra sempre»: *dichiara sempre*, perché i versi
+ * sono decisioni diverse e una di esse deve poter vedere il cestino.
+ *
+ * ─── I CINQUE VERSI (dal 2026-12, pubblicazione programmata) ─────────────────
+ *
+ * «Viva» non vuol più dire solo «non nel cestino»: vuol dire **non nel cestino E
+ * già uscita**. Una foto o un video programmati hanno `programmata_per` non NULL
+ * fino all'ora di uscita, e finché è così le famiglie non li vedono e nessuno li ha
+ * comunicati. I versi sono quindi:
+ *
+ *  · `soloVive`                 — cestino e programmate escluse (il verso di quasi tutto);
+ *  · `viveAncheProgrammate`     — solo il cestino escluso: per chi ragiona sull'autore
+ *                                 o sulla riga (classi di una docente, eliminazione,
+ *                                 recupero di un video) e non su ciò che le famiglie vedono;
+ *  · `soloProgrammate`          — l'elenco dei contenuti in attesa di uscire;
+ *  · `soloNelCestino`           — il cestino, ripristinabile;
+ *  · `ancheNelCestino`          — l'identità, per l'oblio e i preventivi.
+ *
+ * ⚠️ Ogni lettura che già dichiarava `soloVive` ha così ereditato, da sola, il
+ * filtro nuovo: è voluto (una famiglia non deve vedere ciò che non è uscito). Chi
+ * quel filtro non lo vuole deve passare a `viveAncheProgrammate` e SCRIVERE perché.
  *
  * ─── PERCHÉ NON UN LOCK «FILTRA SEMPRE» ──────────────────────────────────────
  *
@@ -40,9 +59,11 @@ import { logEvento } from '@/lib/logging/logger'
  * Il DB E2E della CI è un **progetto separato e non migrato**: là le tre colonne
  * non ci sono e `.is('eliminato_il', null)` risponde `42703`. Un filtro aggiunto
  * senza via d'uscita non «indebolisce» la galleria in CI: la **spegne**. La via
- * d'uscita è `leggiVive()`, che ritenta senza filtro UNA volta e lo logga a
- * livello `warn` — non `info`, perché in produzione quel ramo non deve scattare
- * mai e se scatta è una colonna scomparsa, cioè un incidente.
+ * d'uscita è `leggiVive()`, che scende a scalini (prima toglie solo il filtro
+ * delle programmate, poi anche quello del cestino) e lo logga a livello `warn` —
+ * non `info`, perché in produzione quel ramo non deve scattare mai e se scatta è
+ * una colonna scomparsa, cioè un incidente. Vale per `programmata_per` come per
+ * le tre colonne del cestino: il DB E2E non ha nessuna delle due famiglie.
  *
  * ⚠️ Il ritentativo ha bisogno di RICOSTRUIRE la query, non di riusarla: i
  * metodi di PostgREST (`is`, `not`, `lt`) ritornano `this`, cioè **mutano** il
@@ -154,12 +175,44 @@ interface Filtrabile<Q> {
 /**
  * SOLO LE FOTO VIVE — il verso di quasi tutte le letture.
  *
- * `eliminato_il IS NULL`. È la stessa condizione che la policy RLS del genitore
- * porta come prima clausola: qui la si scrive perché il service-role quella
- * policy non la incontra.
+ * «Viva» vuol dire due cose, dal 2026-12: **non nel cestino E già uscita**.
+ *  · `eliminato_il IS NULL` — è la stessa condizione che la policy RLS del genitore
+ *    porta come prima clausola: qui la si scrive perché il service-role quella
+ *    policy non la incontra;
+ *  · `programmata_per IS NULL` — un contenuto programmato non è ancora uscito: le
+ *    famiglie non lo vedono e nessuno lo ha comunicato. Anche questa è nella policy
+ *    RLS, e anche qui va scritta per lo stesso motivo.
+ *
+ * Chi invece deve vedere i contenuti programmati lo dichiara con
+ * `viveAncheProgrammate` (o `soloProgrammate` per l'elenco di quelli in attesa).
  */
 export function soloVive<Q extends Filtrabile<Q>>(q: Q): Q {
+    return q.is('eliminato_il', null).is('programmata_per', null)
+}
+
+/**
+ * VIVE, ANCHE QUELLE PROGRAMMATE — il senso che `soloVive` aveva fino al 2026-12.
+ *
+ * `eliminato_il IS NULL` e basta: il contenuto non è nel cestino, ma può essere
+ * ancora in attesa di uscire. Serve a chi ragiona sull'AUTORE o sulla RIGA e non
+ * su ciò che le famiglie vedono: dedurre le classi di una docente dai suoi media
+ * (una docente che ha solo contenuti programmati resta della sua classe),
+ * eliminare un contenuto programmato, ritrovare la riga di un video da recuperare.
+ *
+ * Come `ancheNelCestino`, obbliga a scrivere PERCHÉ: `motivo` non viene loggato né
+ * controllato a runtime, la lunghezza la pretende il lock leggendo il sorgente.
+ */
+export function viveAncheProgrammate<Q extends Filtrabile<Q>>(q: Q, motivo: string): Q {
+    void motivo
     return q.is('eliminato_il', null)
+}
+
+/**
+ * SOLO I CONTENUTI PROGRAMMATI, cioè in attesa di uscire: non nel cestino E con la
+ * data di uscita valorizzata. È l'elenco di chi li ha caricati o li gestisce.
+ */
+export function soloProgrammate<Q extends Filtrabile<Q>>(q: Q): Q {
+    return q.is('eliminato_il', null).not('programmata_per', 'is', null)
 }
 
 /**
@@ -224,22 +277,34 @@ type EsitoLettura = { error: { code?: string } | null }
 
 /**
  * Il filtro che `leggiVive` consegna al costruttore della query: `soloVive` al
- * primo tentativo, l'identità al ritentativo dopo `42703`.
+ * primo tentativo, un filtro più corto ai ritentativi dopo `42703`.
  */
 export type FiltroVive = <Q extends Filtrabile<Q>>(q: Q) => Q
 
 const SENZA_FILTRO: FiltroVive = (q) => q
 
+/** Il ripiego di mezzo: solo il filtro del cestino, senza quello delle programmate. */
+const SOLO_CESTINO: FiltroVive = (q) => viveAncheProgrammate(q, 'ripiego su un database senza la colonna programmata_per: niente può essere programmato')
+
 /**
- * LEGGE LE SOLE FOTO VIVE, sopravvivendo a un database che non ha le colonne.
+ * LEGGE LE SOLE FOTO VIVE (non nel cestino e già uscite), sopravvivendo a un
+ * database che non ha tutte le colonne. TRE SCALINI:
+ *
+ *  1. `soloVive`: cestino e programmate;
+ *  2. su colonna assente, il solo filtro del cestino (`warn`
+ *     `degrado-programmate-colonna-assente`);
+ *  3. su colonna assente ancora, nessun filtro (`warn`
+ *     `degrado-cestino-colonna-assente`, quello di sempre).
+ *
+ * Gli scalini sono due perché `42703` non dice QUALE colonna manca: il DB E2E della
+ * CI non ha né il cestino né le programmate, e in produzione manca al più la
+ * seconda finché la migrazione non è arrivata. Senza `programmata_per` non può
+ * esistere niente di programmato, quindi lo scalino 2 non è un'approssimazione.
  *
  * `costruisci` riceve il filtro e lo applica DOVE la catena lo consente, poi
  * prosegue liberamente (`.order()`, `.range()`, `.maybeSingle()`, `.single()`).
  * Non è un vezzo di stile: dopo `.maybeSingle()` il builder non ha più `is()`, e
  * un filtro applicato «dall'esterno» non potrebbe più entrare nella query.
- *
- * Al primo `42703`/`PGRST204` la query si RICOSTRUISCE da zero e si esegue con
- * l'identità al posto del filtro — una volta sola, e dicendolo.
  *
  * ⚠️ PERCHÉ UNA FUNZIONE E NON UNA QUERY GIÀ PRONTA: `q.is(…)` ritorna `this`,
  * cioè **muta** il builder. Dopo il primo tentativo non esiste più una versione
@@ -247,22 +312,51 @@ const SENZA_FILTRO: FiltroVive = (q) => q
  * l'unico modo corretto, ed è lo stesso motivo per cui `GET /api/gallery` ha un
  * `buildMedia(conScuola)` invece di due `if`.
  *
- * ⚠️ PERCHÉ `warn` E NON `info`: in produzione le tre colonne esistono
- * (verificato su `information_schema.columns` il 2026-09-12), quindi questo ramo
- * non deve scattare mai. Se scatta, una colonna è scomparsa e la galleria sta
- * mostrando a tutti righe cestinate: `info` lo seppellirebbe nel traffico, e
- * quella riga è l'unica cosa che distingue «tutto bene» da «il cestino non
- * funziona più». Un degrado che non si vede è un fail-open.
+ * ⚠️ PERCHÉ `warn` E NON `info`: in produzione le colonne esistono, quindi questi
+ * rami non devono scattare mai. Se scatta, una colonna è scomparsa e la galleria
+ * sta mostrando a tutti righe cestinate (o non ancora uscite): `info` lo
+ * seppellirebbe nel traffico. Un degrado che non si vede è un fail-open.
  *
- * ⚠️ E NON SI RITENTA DUE VOLTE. Se anche la seconda lettura fallisce, il suo
- * `{ error }` torna al chiamante intatto: qui non si inghiotte niente. PostgREST
- * non lancia, e chi chiama controlla il valore di ritorno — come sempre.
+ * ⚠️ E SI SCENDE SOLO SU «COLONNA ASSENTE». Un `42501` o un `500` tornano al
+ * chiamante intatti: qui non si inghiotte niente. PostgREST non lancia, e chi
+ * chiama controlla il valore di ritorno — come sempre.
  */
 export async function leggiVive<T extends EsitoLettura>(
     costruisci: (vive: FiltroVive) => PromiseLike<T>,
     operazione: string,
 ): Promise<T> {
     const primo = await costruisci(soloVive)
+    if (!colonnaCestinoAssente(primo.error)) return primo
+    logEvento('galleria', 'warn', {
+        operazione,
+        esito: 'degrado-programmate-colonna-assente',
+        error_code: primo.error?.code,
+    })
+    const secondo = await costruisci(SOLO_CESTINO)
+    if (!colonnaCestinoAssente(secondo.error)) return secondo
+    logEvento('galleria', 'warn', {
+        operazione,
+        esito: 'degrado-cestino-colonna-assente',
+        error_code: secondo.error?.code,
+    })
+    return await costruisci(SENZA_FILTRO)
+}
+
+/**
+ * COME `leggiVive`, MA VEDE ANCHE I CONTENUTI PROGRAMMATI: solo il cestino è
+ * escluso. `motivo` dice perché questa lettura deve vederli (il lock ne pretende
+ * la lunghezza, come per `ancheNelCestino`; qui non viene loggato).
+ *
+ * I due scalini sono quelli di sempre: il filtro del cestino e, su colonna
+ * assente, nessun filtro con il `warn` `degrado-cestino-colonna-assente`.
+ */
+export async function leggiViveAncheProgrammate<T extends EsitoLettura>(
+    costruisci: (vive: FiltroVive) => PromiseLike<T>,
+    operazione: string,
+    motivo: string,
+): Promise<T> {
+    void motivo
+    const primo = await costruisci(SOLO_CESTINO)
     if (!colonnaCestinoAssente(primo.error)) return primo
     logEvento('galleria', 'warn', {
         operazione,

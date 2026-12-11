@@ -439,8 +439,13 @@ const MAX_FILE = 261;
  * 🔻 1331 → 1327 il 2026-11-04, branch `feat/voti-data-storico` (D21). La route legacy `grades`
  * portava 4 risposte senza codice e viene cancellata insieme al suo file: nessuna risposta è stata
  * convertita, e nessuna è stata spostata altrove.
+ *
+ * 🔻 1327 → 1325 il 2026-12-10 (Galleria programmata, Task 9). I due rifiuti di «chi può eliminare questo media»
+ * (sede e titolo, 403) sono usciti da `gallery/route.ts` e vivono ora in `titolo-su-media.ts`: invece di aprire una voce
+ * nuova nell'elenco (vietato) hanno preso il loro `codice` (`SEDE_NON_ACCESSIBILE`, `GALLERIA_MEDIA_NON_AUTORIZZATO`).
+ * La voce di `gallery/route.ts` scende da 24 a 22.
  */
-const MAX_OCCORRENZE = 1327;
+const MAX_OCCORRENZE = 1325;
 
 /**
  * Le frasi RITIRATE il 2026-08-01: le sei versioni scritte a mano dello stesso rifiuto. Non
