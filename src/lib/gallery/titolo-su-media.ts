@@ -135,6 +135,11 @@ export async function alunniTaggatiNeiMieiMediaVivi(
  * sede o titolo mancante, la risposta di guasto per una lettura di supporto fallita.
  *
  * `operazione` è il nome che va nei log (`'gallery:DELETE'`, `'gallery/programmate:PATCH'`).
+ *
+ * `senzaControlloAnno` è RISERVATO a `PATCH /api/gallery/programmate`, e solo per decidere quale rifiuto mostrare: la
+ * route chiama prima questa funzione CON il controllo dell'anno, e scrive soltanto sugli id che lo passano; la seconda
+ * chiamata, senza controllo, serve a distinguere «non hai titolo» da «l'anno è chiuso» e non porta mai a una scrittura.
+ * Chi lo passa per poi scrivere scavalca la guardia dell'anno chiuso: il DELETE non lo passa e non deve passarlo.
  */
 export async function titoloAGestireMedia(
     supabase: SupabaseAdmin,

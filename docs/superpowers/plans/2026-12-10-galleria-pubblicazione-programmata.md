@@ -475,6 +475,18 @@ o quando viene avvisata, e la PR di pulizia non porta migrazioni.
   `titolo-su-media.ts` fuori dal perimetro di `isolamento-sede-coverage`; in `soglia-fotografia.test.ts` tre test scorrono un
   elenco ora vuoto.
 
+**Rilievi minori emersi dalle revisioni della PR di pulizia**
+
+- Con il rilascio lento e una riga vecchia che non si riesce mai ad annunciare, l'unico annuncio garantito del giro va a lei
+  e le altre aspettano (entro la finestra di 24 ore): si chiude insieme al tetto ai tentativi.
+- Se la rete cade proprio durante la rilettura dopo un'azione, l'elenco resta quello vecchio fino al ritorno in linea.
+- Nel lotto misto la riga rossa si somma al dialogo bloccante, e il conto delle foto non programmate è di tutta la coda, non
+  del solo giro.
+- La riga «elenco tagliato» riporta le righe mostrate dopo il filtro, che possono essere meno di 500.
+- Il test `Pubblica subito › una rete caduta…` di `ProgrammateSection` è fallito una volta su circa 25 giri in locale; da solo
+  passa sempre, e le modifiche di questa PR non lo spiegano. Va tenuto d'occhio in CI.
+- L'impaginazione a 375 px dei comandi alti 44 px non è provata in jsdom: i test fissano solo le classi.
+
 **Da decidere col titolare**
 
 - Una scheda aperta prima del rilascio manda subito le foto programmate messe in coda da un'altra scheda (solo il giorno del
