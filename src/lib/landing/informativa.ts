@@ -9,7 +9,8 @@
  * (`script.ts`, `meta.ts`, `google.ts`, `crm/visita-fissata.ts`). Quello che né l'una né la spec dicono (per quanto
  * tempo si tengono i dati, su quale base si comunica la visita fissata di chi non è passato dalla pagina, i
  * trasferimenti fuori dall'Unione) qui non si afferma: è nell'elenco per il responsabile della protezione dei dati.
- * È una bozza: la approvano il titolare e il responsabile prima della pubblicazione.
+ * È una bozza: la approvano il titolare e il responsabile prima della pubblicazione. L'11/12/2026 il titolare ha approvato
+ * la frase sui cookie nostri e «Come dire di no»; resta bozza per il responsabile della protezione dei dati.
  */
 import type { ContenutiVisita } from './contenuti'
 import { bannerCookie, escapeHtml as e, logo, piede, testa } from './pagina'
@@ -57,8 +58,11 @@ const SEZIONI: Sezione[] = [
       ]) +
       p('Dopo l’invio del modulo, o quando toccate WhatsApp, la pagina dice a Meta e a Google che una richiesta è ' +
       'partita, con la sede e l’età che avete scelto.') +
-      p('Con «No, grazie» non si carica niente. In tutti e due i casi resta un solo cookie nostro, kv_consenso, che ' +
-      'ricorda la vostra risposta per sei mesi.'),
+      // Testo approvato da Luigi l'11/12/2026 («si mettili»): il secondo cookie è quello del «No» dopo l'invio (`script.ts`).
+      p('Con «No, grazie» non si carica niente. In tutti e due i casi resta un cookie nostro, kv_consenso, che ricorda ' +
+      'la vostra risposta per sei mesi. Se inviate il modulo dopo «Accetto», la pagina ne scrive un secondo, ' +
+      'kv_richiesta: un codice a caso della vostra richiesta, senza nome né numero, che serve solo a farci arrivare un ' +
+      'vostro «No» dato dopo. Vale solo per le pagine delle visite, dura sei mesi e si cancella quando scegliete «No».'),
   },
   {
     titolo: 'Il contatto comunicato a Meta',
@@ -88,10 +92,15 @@ const SEZIONI: Sezione[] = [
   },
   {
     titolo: 'Come dire di no',
+    // Le due strade (11/12/2026), testi approvati da Luigi: il «No» del riquadro che arriva alla scheda
+    // (`crm/scelta-cookie.ts`) e la spunta «Non comunicare a Meta e Google» della segreteria (`crm/visita-fissata.ts`).
     corpo: p('Ai cookie: toccate «Cookie» in fondo alla pagina e scegliete «No». Da quel momento la pagina non manda più ' +
-      'niente a Meta e a Google.') +
-      p('Alla visita fissata comunicata a Meta: scriveteci a info@kidville.it o ditelo alla segreteria, anche su ' +
-      'WhatsApp.'),
+      'niente a Meta e a Google. Se da questo telefono avevate già inviato il modulo con «Accetto», il vostro «No» ' +
+      'arriva anche a noi: le visite che fisserete da lì in poi non le comunichiamo né a Meta né a Google.') +
+      p('Alla visita fissata comunicata a Meta e a Google, anche se ci avete scritto o telefonato senza passare da ' +
+      'questa pagina: scriveteci a info@kidville.it o ditelo alla segreteria, anche su WhatsApp. Lo segniamo sulla ' +
+      'vostra scheda e da quel momento non comunichiamo le vostre visite né a Meta né a Google. Una visita già ' +
+      'comunicata non si può ritirare.'),
   },
   {
     titolo: 'I vostri diritti',

@@ -33,7 +33,43 @@ const BOZZA_APPROVATA =
   'aveva visto un nostro annuncio. Non comunichiamo il nome, i messaggi né alcun dato dei bambini. Chi non vuole può ' +
   'scriverci in qualsiasi momento.'
 
+// Approvati da Luigi l'11/12/2026 («si mettili»), con «a Meta e a Google» nel secondo capoverso di «Come dire di no».
+// Restano bozza per il responsabile della protezione dei dati.
+const COOKIE_NOSTRI_APPROVATO =
+  'In tutti e due i casi resta un cookie nostro, kv_consenso, che ricorda la vostra risposta per sei mesi. Se inviate ' +
+  'il modulo dopo «Accetto», la pagina ne scrive un secondo, kv_richiesta: un codice a caso della vostra richiesta, ' +
+  'senza nome né numero, che serve solo a farci arrivare un vostro «No» dato dopo. Vale solo per le pagine delle ' +
+  'visite, dura sei mesi e si cancella quando scegliete «No».'
+const COME_DIRE_DI_NO_APPROVATO = [
+  'Ai cookie: toccate «Cookie» in fondo alla pagina e scegliete «No». Da quel momento la pagina non manda più niente ' +
+    'a Meta e a Google. Se da questo telefono avevate già inviato il modulo con «Accetto», il vostro «No» arriva anche ' +
+    'a noi: le visite che fisserete da lì in poi non le comunichiamo né a Meta né a Google.',
+  'Alla visita fissata comunicata a Meta e a Google, anche se ci avete scritto o telefonato senza passare da questa ' +
+    'pagina: scriveteci a info@kidville.it o ditelo alla segreteria, anche su WhatsApp. Lo segniamo sulla vostra ' +
+    'scheda e da quel momento non comunichiamo le vostre visite né a Meta né a Google. Una visita già comunicata non ' +
+    'si può ritirare.',
+]
+/** I capoversi della sezione col titolo dato, uno per `<p>`. */
+const capoversi = (titolo: string) => {
+  const h2 = [...doc.querySelectorAll('h2')].find((h) => h.textContent === titolo)
+  return [...(h2?.closest('section')?.querySelectorAll('p') ?? [])].map((x) => (x.textContent ?? '').replace(/\s+/g, ' '))
+}
+
 describe('informativa della pagina delle visite', () => {
+  it('i cookie nostri: il testo approvato l’11/12, con kv_richiesta, e non più «un solo cookie»', () => {
+    expect(capoversi('I cookie di Meta e Google')).toContain(
+      'Con «No, grazie» non si carica niente. ' + COOKIE_NOSTRI_APPROVATO,
+    )
+    expect(testoVisibile()).not.toContain('un solo cookie nostro')
+  })
+
+  it('come dire di no: i due capoversi approvati l’11/12, parola per parola e soli', () => {
+    expect(capoversi('Come dire di no')).toEqual(COME_DIRE_DI_NO_APPROVATO)
+    // il recapito resta un collegamento
+    const sez = [...doc.querySelectorAll('h2')].find((h) => h.textContent === 'Come dire di no')?.closest('section')
+    expect(sez?.querySelector('a[href="mailto:info@kidville.it"]')).not.toBeNull()
+  })
+
   it('gli otto titoli, in quest’ordine', () => {
     expect([...doc.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(TITOLI)
   })
