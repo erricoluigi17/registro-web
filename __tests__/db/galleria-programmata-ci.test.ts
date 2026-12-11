@@ -9,7 +9,7 @@ import { funzioneConPermessi, migrazione, sezione } from '../lib/sql-da-migrazio
 /**
  * `supabase/ci/galleria_programmata_solo_ci.sql` è ciò che il database della CI riceve della pubblicazione programmata.
  * Qui si esegue su un Postgres vero (PGlite) con la forma della CI: la galleria SENZA le colonne dell'anno scolastico,
- * senza storici, senza la pagina del genitore in SQL. Come in `psql --single-transaction`: tutto o niente.
+ * senza `app_log`, senza storici, senza la pagina del genitore in SQL. Come in `psql --single-transaction`: tutto o niente.
  *
  * Solo uuid e nomi inventati: il repository è pubblico.
  */
@@ -25,7 +25,6 @@ async function databaseComeInCi({ senzaFunzioneFoto = false } = {}): Promise<PGl
     CREATE ROLE anon NOLOGIN;
     CREATE ROLE authenticated NOLOGIN;
     CREATE ROLE service_role NOLOGIN BYPASSRLS;
-    CREATE TABLE public.app_log (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
     CREATE TABLE public.alunni (id uuid PRIMARY KEY, scuola_id uuid, consenso_privacy boolean);
     CREATE TABLE public.galleria_media_v2 (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -110,6 +109,23 @@ describe('galleria programmata · il file per il database della CI', () => {
     )
     expect(dopo.rows[0].programmata_per).toBeNull()
     expect(dopo.rows[0].pubblicata_il).not.toBeNull()
+    await db.close()
+  }, 60_000)
+
+  it('senza `app_log` un rilascio che fallisce salta quella riga e non fa cadere la funzione', async () => {
+    const db = await databaseComeInCi()
+    await applica(db)
+    // Un UPDATE che fallisce apposta: è l'unica strada che nella sezione 5 nomina `app_log`.
+    await db.exec(`
+      CREATE FUNCTION public.rompi() RETURNS trigger LANGUAGE plpgsql AS $x$ BEGIN RAISE EXCEPTION 'rotto'; END $x$;
+      INSERT INTO public.galleria_media_v2 (id, uploaded_by, scuola_id, programmata_per)
+        VALUES ('66666666-6666-4666-8666-666666666666', '${AUTORE}', '${SEDE}', now() + interval '1 day');
+      CREATE TRIGGER rompi BEFORE UPDATE ON public.galleria_media_v2 FOR EACH ROW EXECUTE FUNCTION public.rompi();
+    `)
+    const rilascio = await db.query(
+      "SELECT media_id, esito FROM public.galleria_programmate_rilascia('66666666-6666-4666-8666-666666666666'::uuid, true, 1)",
+    )
+    expect(rilascio.rows).toEqual([])
     await db.close()
   }, 60_000)
 

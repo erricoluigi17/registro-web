@@ -12,6 +12,9 @@
 --   · SEZIONI 2 e 4 (esenzioni dell'anno, video programmato): la prova E2E carica una foto, non le usa.
 --   · `20261210194105_galleria_programmata_cron.sql`: la CI non ha `pg_cron`.
 --
+-- `app_log` sulla CI NON c'è, e non è un presupposto: la sezione 5 la usa solo per annotare un rilascio fallito,
+-- dentro un blocco che inghiotte l'errore. Senza tabella, quel rilascio lascia un `WARNING` e il giro prosegue.
+--
 -- Ri-eseguibile. Se manca un presupposto si ferma al primo blocco e la transazione non lascia niente.
 -- ════════════════════════════════════════════════════════════════════════════════════════════════
 
@@ -25,7 +28,7 @@ DECLARE
   manca text[] := ARRAY[]::text[];
   c text;
 BEGIN
-  FOREACH c IN ARRAY ARRAY['galleria_media_v2', 'gallery_photo_uploads', 'video_intents', 'alunni', 'app_log'] LOOP
+  FOREACH c IN ARRAY ARRAY['galleria_media_v2', 'gallery_photo_uploads', 'video_intents', 'alunni'] LOOP
     IF to_regclass('public.' || c) IS NULL THEN
       manca := manca || ('tabella ' || c);
     END IF;
@@ -61,6 +64,7 @@ BEGIN
   RAISE NOTICE 'CI: notifiche_galleria_accoda presente = %', EXISTS (
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public' AND p.proname = 'notifiche_galleria_accoda');
+  RAISE NOTICE 'CI: tabella app_log presente = %', to_regclass('public.app_log') IS NOT NULL;
 
   IF cardinality(manca) > 0 THEN
     RAISE EXCEPTION 'Presupposti mancanti sul database della CI, niente applicato: %', array_to_string(manca, ', ');
