@@ -3,11 +3,11 @@ import type { CategoriaStorico } from '../catalogo'
 import { ErroreStorico } from '../db'
 import { registraAccessoVigilanza } from '@/lib/chat/vigilanza-audit'
 import { normalizzaAllegatoChat } from '@/lib/chat/allegati'
-import { soloVive } from '@/lib/gallery/cestino'
+import { colonnaCestinoAssente, soloProgrammate, soloVive, viveAncheProgrammate } from '@/lib/gallery/cestino'
 import { BUCKET_AVVISI_ALLEGATI } from '@/lib/allegati/storage'
 import { logEvento } from '@/lib/logging/logger'
 import { postVisibileAiFigli, type PostTarget, type FiglioTarget } from '@/lib/news/target'
-import { aggiungiAllegato, allegato, ammessa, dataCompetenza, filtroPeriodoCompetenza, giorno, lista, nelPeriodo, nome, perIds, periodo, periodoCompetenza, sezione, testo, tutte, type Riga } from './servizi-comuni'
+import { aggiungiAllegato, allegato, ammessa, dataCompetenza, filtroPeriodoCompetenza, giorno, lista, nelPeriodo, nome, perIds, periodo, periodoCompetenza, sezione, testo, tutte, type Query, type Riga } from './servizi-comuni'
 
 function fileAvviso(valore: unknown): string | null {
   const v = testo(valore).trim()
@@ -114,7 +114,23 @@ export async function raccogliComunicazioni(ctx: ContestoStorico, categoria: Cat
   }
   if (categoria === 'comunicazioni_galleria') {
     const s = sezione(categoria, [['alunno', 'Alunno'], ['data', 'Data evento'], ['registrata', 'Caricamento reale'], ['riferimento', 'Riferimento media'], ['didascalia', 'Didascalia'], ['tipo', 'Tipo'], ['originale', 'Originale']])
-    const media = ctx.alunni.length ? await tutte(ctx, 'galleria_media_v2', 'id,scuola_id,tag_students,caption,file_url,file_type,created_at,giorno_competenza,eliminato_il,file_rimosso_il', q => periodoCompetenza(soloVive(q.eq('scuola_id', ctx.richiesta.scuolaId).is('file_rimosso_il', null).overlaps('tag_students', ctx.alunni.map(a => a.id))), ctx, 'created_at')) : []
+    // «Viva» vuol dire non nel cestino E già uscita: un contenuto programmato non è stato comunicato a nessuno, quindi non entra
+    // nell'esportazione. Se la prima lettura FALLISCE non si ripete alla cieca: `tutte` lancia `ErroreStorico` e il codice PostgREST
+    // si perde, e un guasto passeggero seguito da una seconda lettura senza il filtro nuovo metterebbe nell'esportazione contenuti
+    // NON ancora usciti. Una sonda diretta su `ctx.db` (errore grezzo, col suo codice) dice se `programmata_per` manca DAVVERO:
+    // solo allora (il DB E2E della CI, non migrato: senza la colonna non può esistere niente di programmato) si ripete col solo
+    // filtro del cestino. In ogni altro caso si rilancia l'errore ORIGINALE, senza seconda lettura.
+    const leggiMedia = (filtroVive: (q: Query) => Query) => tutte(ctx, 'galleria_media_v2', 'id,scuola_id,tag_students,caption,file_url,file_type,created_at,giorno_competenza,eliminato_il,file_rimosso_il', q => periodoCompetenza(filtroVive(q.eq('scuola_id', ctx.richiesta.scuolaId).is('file_rimosso_il', null).overlaps('tag_students', ctx.alunni.map(a => a.id))), ctx, 'created_at'))
+    let media: Riga[] = []
+    if (ctx.alunni.length) {
+      try { media = await leggiMedia(q => soloVive(q)) }
+      catch (errore) {
+        const sonda = await soloProgrammate(ctx.db.from('galleria_media_v2').select('id')).limit(1)
+        if (!colonnaCestinoAssente(sonda.error)) throw errore
+        logEvento('galleria', 'warn', { operazione: 'storici:comunicazioni_galleria', esito: 'degrado-programmate-colonna-assente', error_code: sonda.error?.code })
+        media = await leggiMedia(q => viveAncheProgrammate(q, 'ripiego su un database senza la colonna programmata_per: senza la colonna non puo esistere niente di programmato'))
+      }
+    }
     for (const r of media) for (const id of lista(r.tag_students).filter(id => ammessa(ctx, id, dataCompetenza(r, 'created_at')))) {
       const video = r.file_type === 'video', formato = video ? formatoVideo(r.file_url) : null
       const riferimento = `${video ? 'Video' : 'Media'} galleria ${testo(r.id)}`

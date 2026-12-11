@@ -111,4 +111,15 @@ describe('galleria PATCH/DELETE storico — prima blocca i replay, poi ritira la
     expect(h.db.audit_scritture_docente).toHaveLength(0)
     expect(h.db.notifiche.map(n => n.id)).toEqual(['legacy'])
   })
+
+  it('un contenuto programmato caricato giorni fa e uscito OGGI si elimina come una foto di oggi: nessun ritiro retroattivo', async () => {
+    // Niente giorno di competenza né politica: il giorno viene dall'uscita (`pubblicata_il`), non dal caricamento.
+    Object.assign(h.db.galleria_media_v2[0], {
+      giorno_competenza: null, politica_operazione: null,
+      created_at: '2026-01-05T09:00:00Z', pubblicata_il: new Date().toISOString(),
+    })
+    const res = await DELETE(new Request(`http://localhost/api/gallery?id=${MEDIA}`, { method: 'DELETE' }))
+    expect(res.status).toBe(200)
+    expect(h.rpc).not.toHaveBeenCalled()
+  })
 })

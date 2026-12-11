@@ -17,7 +17,7 @@
     "(src/lib/auth/rifiuto-sede.ts): quella è la forma da copiare."
   ],
   "aggiornato": "2026-11-04",
-  "totale_occorrenze": 1327,
+  "totale_occorrenze": 1325,
   "file": [
     {
       "path": "src/app/api/admin/adults/route.ts",
@@ -470,7 +470,7 @@
     },
     {
       "path": "src/app/api/gallery/route.ts",
-      "n": 24
+      "n": 22
     },
     {
       "path": "src/app/api/gallery/upload/route.ts",

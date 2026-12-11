@@ -235,6 +235,7 @@ const CHIAMANTI_CRON: readonly Chiamante[] = [
   { funzione: 'video_runner_kick', job: 'video-runner-kick', route: 'src/app/api/video/runner/route.ts', timeoutDecisoMs: 5000 },
   { funzione: 'cestino_registro_retention_http', job: 'cestino-registro-retention', route: 'src/app/api/gdpr/retention-cestino-registro/route.ts' },
   { funzione: 'storici_tick', job: 'storici-stampe', route: 'src/app/api/admin/storici/cron/route.ts' },
+  { funzione: 'galleria_programmate_tick', job: 'galleria-programmate', route: 'src/app/api/gallery/programmate/cron/route.ts' },
 ]
 
 /** Le funzioni contate nel repo il 2026-10-20 (15 a 5000 ms, 4 con il timeout esplicito). */

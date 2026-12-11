@@ -583,7 +583,10 @@ export function destinatariDaInviare(d: DestinatariVideo): DestinatariVideo {
  * suffisso `-<uuid>` che `avviaVideo` aggiunge quando l'intento ritrovato è già concluso: il caso
  * peggiore — due gigabyte, una data a 13 cifre — fa 54 caratteri, più 37 del suffisso.
  *
- * `sale` è l'ultimo parametro per i collaudi, che ne danno uno proprio; chi chiama dalla schermata non
+ * `programmataPer` (cifre di Roma) è l'orario di uscita di un video programmato: entra nell'impronta, quindi lo stesso
+ * video con un orario diverso è un caricamento nuovo, e senza orario la chiave è quella di sempre.
+ *
+ * `sale` è per i collaudi, che ne danno uno proprio; chi chiama dalla schermata non
  * lo passa e prende quello del dispositivo. Un sale che non ha la forma di quelli veri (esadecimale,
  * almeno 128 bit) si rifiuta: uno vuoto o corto farebbe tornare l'impronta enumerabile in silenzio.
  */
@@ -591,6 +594,7 @@ export function chiaveIdempotenzaVideo(
   file: { name: string; size: number; lastModified?: number },
   destinatari: DestinatariVideo,
   sale: string = saleDelDispositivo(),
+  programmataPer?: string,
 ): string {
   if (!FORMA_SALE.test(sale)) throw new Error('SaleNonValido')
   // Una data intera in millisecondi: `File.lastModified` lo è, ma una cifra decimale o un esponente
@@ -600,7 +604,12 @@ export function chiaveIdempotenzaVideo(
   const inviati = destinatariDaInviare(destinatari)
   const tag = [...new Set(inviati.tagAlunni.map((id) => id.toLowerCase()))].sort()
   const classi = [...new Set(inviati.classi)].sort()
-  const bambini = improntaSalata(sale, 'bambini', JSON.stringify([file.size, quando, file.name, tag, inviati.broadcast, classi]))
+  // L'orario di uscita fa parte dell'identità del caricamento (`video_galleria_intent_apri_programmata` risponde
+  // `IDEMPOTENCY_CONFLICT` a una ripetizione con un orario diverso): lo stesso video con un altro orario è un caricamento
+  // NUOVO. Entra nell'impronta SOLO se c'è, così la chiave di un invio «Subito» resta identica a quella di prima.
+  const base: unknown[] = [file.size, quando, file.name, tag, inviati.broadcast, classi]
+  if (programmataPer) base.push(programmataPer)
+  const bambini = improntaSalata(sale, 'bambini', JSON.stringify(base))
   return `gv2-${file.size}-${quando}-${improntaSalata(sale, 'nome', file.name)}-${bambini}`
 }
 
@@ -654,6 +663,7 @@ export function chiaveIdempotenzaVideoNativo(
   video: { byte: number; sha256: string },
   destinatari: DestinatariVideo,
   sale: string = saleDelDispositivo(),
+  programmataPer?: string,
 ): string {
   if (!FORMA_SALE.test(sale)) throw new Error('SaleNonValido')
   if (!FORMA_SHA256.test(video.sha256)) throw new Error('Sha256NonValido')
@@ -663,7 +673,10 @@ export function chiaveIdempotenzaVideoNativo(
   const tag = [...new Set(inviati.tagAlunni.map((id) => id.toLowerCase()))].sort()
   const classi = [...new Set(inviati.classi)].sort()
   const contenuto = improntaSalata(sale, 'contenuto', sha256)
-  const invio = improntaSalata(sale, 'invio-nativo', JSON.stringify([video.byte, sha256, tag, inviati.broadcast, classi]))
+  // Come per la `gv2-`: l'orario di uscita entra nell'impronta dell'invio solo se c'è (un altro orario = un invio nuovo).
+  const base: unknown[] = [video.byte, sha256, tag, inviati.broadcast, classi]
+  if (programmataPer) base.push(programmataPer)
+  const invio = improntaSalata(sale, 'invio-nativo', JSON.stringify(base))
   return `gn1-${video.byte}-${contenuto}-${invio}`
 }
 
@@ -820,6 +833,35 @@ function traduciRifiutoApertura(corpo: unknown, ripiego: string): string {
   return soloCatalogoDaCorpo(corpo, ripiego)
 }
 
+/** La risposta dell'apertura porta l'istante di uscita (`programmataPer`)? Solo un server che ha scritto l'orario lo manda. */
+function orarioConfermato(programmataPer: unknown): boolean {
+  return typeof programmataPer === 'string' && programmataPer.length > 0
+}
+
+/**
+ * L'orario era stato CHIESTO e la risposta non lo conferma: il server è di una versione che non conosce la programmazione
+ * (`programmata_per` scartato in silenzio) e ha aperto un intento NORMALE, che pubblicherebbe il video appena pronto. Il file
+ * non si carica: un intento senza byte non pubblica niente. L'intento si ritira per non lasciarlo orfano, ma l'esito NON
+ * dipende dal ritiro (un ritiro fallito non rende buono un video che sarebbe uscito subito). Nel log: solo l'esito, il
+ * trasporto e l'uuid dell'intento — mai il nome del file né i bambini.
+ */
+async function rifiutaProgrammazioneNonConfermata(
+  rete: Rete,
+  dati: { intentId: string; revisione: number; ripiego: string; tipo: 'tus' | 'put-nativo' },
+): Promise<EsitoFlusso<never>> {
+  logClient({
+    livello: 'error',
+    evento: 'fetch',
+    route: '/teacher/gallery',
+    messaggio: 'video-galleria-programmazione-ignorata',
+    campi: { esito: 'programmazione-ignorata-dal-server', entita_id: dati.intentId, tipo: dati.tipo },
+  })
+  await annullaIntentoVideo(rete, { intentId: dati.intentId, revisione: dati.revisione, ripiego: dati.ripiego })
+  const codice = 'VIDEO_PROGRAMMAZIONE_NON_CONFERMATA'
+  // `stato: 201`: il server HA risposto (non è una rete caduta, e la schermata non deve parlare di connessione).
+  return { ok: false, codice, messaggio: soloCatalogoDaCorpo({ codice }, dati.ripiego), stato: 201 }
+}
+
 /**
  * ⚠️ `file` è una FORMA, non un `File`: nome, byte e MIME bastano all'apertura, e la schermata
  * la chiama con il `File` appena scelto.
@@ -841,6 +883,8 @@ export async function apriIntentoVideoGalleria(
     file: { name: string; size: number; type: string }
     scuolaId: string
     giornoCompetenza?: string
+    /** Quando far uscire il video, come cifre di Roma (`YYYY-MM-DDTHH:MM`). Mai insieme a `giornoCompetenza`. */
+    programmataPer?: string
     durataSecondi: number | null
     chiaveIdempotenza: string
     destinatari: DestinatariVideo
@@ -858,6 +902,7 @@ export async function apriIntentoVideoGalleria(
     intentId?: unknown
     revisione?: unknown
     intent?: { status?: unknown }
+    programmataPer?: unknown
     job?: Array<{ jobId?: unknown; chiaveIdempotenza?: unknown; caricamento?: unknown; firma?: unknown; status?: unknown; needs_upload?: unknown; expires_at?: unknown }>
   }>(
     rete,
@@ -865,6 +910,7 @@ export async function apriIntentoVideoGalleria(
     json({
       canale: 'gallery',
       ...(dati.giornoCompetenza ? { giorno_competenza: dati.giornoCompetenza } : {}),
+      ...(dati.programmataPer ? { programmata_per: dati.programmataPer } : {}),
       // `publish` e non `attach_private`: in Galleria un video si carica per
       // pubblicarlo, e l'azione dichiarata è ciò che l'intento promette.
       azione: 'publish',
@@ -919,6 +965,11 @@ export async function apriIntentoVideoGalleria(
       campi: { con_intento: Boolean(intentId), con_job: Boolean(jobId), con_firma: Boolean(firma), protocollo_tus: protocollo === undefined || protocollo === 'tus' },
     })
     return { ok: false, codice: null, messaggio: dati.ripiego, stato: null }
+  }
+
+  // Chiesto un orario e non confermato: un server precedente l'ha scartato in silenzio e il video uscirebbe subito.
+  if (dati.programmataPer && !orarioConfermato(esito.dati.programmataPer)) {
+    return rifiutaProgrammazioneNonConfermata(rete, { intentId, revisione, ripiego: dati.ripiego, tipo: 'tus' })
   }
 
   return {
@@ -982,6 +1033,8 @@ export async function apriIntentoVideoGalleriaNativo(
     file: { nome: string; byte: number; mime: string; sha256: string }
     scuolaId: string
     giornoCompetenza?: string
+    /** Quando far uscire il video, come cifre di Roma (`YYYY-MM-DDTHH:MM`). Mai insieme a `giornoCompetenza`. */
+    programmataPer?: string
     durataSecondi: number | null
     chiaveIdempotenza: string
     destinatari: DestinatariVideo
@@ -1000,6 +1053,7 @@ export async function apriIntentoVideoGalleriaNativo(
     json({
       canale: 'gallery',
       ...(dati.giornoCompetenza ? { giorno_competenza: dati.giornoCompetenza } : {}),
+      ...(dati.programmataPer ? { programmata_per: dati.programmataPer } : {}),
       azione: 'publish',
       scuolaId: dati.scuolaId,
       ambitoGlobale: false,
@@ -1043,6 +1097,16 @@ export async function apriIntentoVideoGalleriaNativo(
       campi: { tipo: 'put-nativo', letta: letta.success, con_put: put !== null, con_rinnovo: rinnovo !== null },
     })
     return { ok: false, codice: null, messaggio: dati.ripiego, stato: null }
+  }
+
+  // Come per il TUS: orario chiesto e non confermato = il server l'ha scartato, e il video uscirebbe subito.
+  if (dati.programmataPer && !orarioConfermato(letta.data.programmataPer)) {
+    return rifiutaProgrammazioneNonConfermata(rete, {
+      intentId: letta.data.intentId,
+      revisione: letta.data.revisione,
+      ripiego: dati.ripiego,
+      tipo: 'put-nativo',
+    })
   }
 
   return {

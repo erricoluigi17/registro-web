@@ -83,6 +83,12 @@ export interface LocalStudentDocument {
 
 export interface LocalGalleryMedia {
     giorno_competenza?: string;
+    /**
+     * Orario di pubblicazione scelto, come cifre di Roma `YYYY-MM-DDTHH:MM`. Facoltativo e NON
+     * indicizzato: nessuna nuova versione Dexie. Se presente, la coda lo manda al server al posto
+     * di `giorno_competenza` (i due non possono coesistere).
+     */
+    programmata_per?: string;
     id: string;
     uploaded_by: string;
     /** Sede scelta nel gesto originale; assente solo nelle righe legacy. */

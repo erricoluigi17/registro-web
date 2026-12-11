@@ -184,7 +184,8 @@ describe('Galleria docente — il rifiuto del server si legge nella lingua dell�
         const base = fetchMock.getMockImplementation()!;
         let primoGet = true;
         fetchMock.mockImplementation((url: string, init?: { method?: string }) => {
-            if (String(url).includes('/api/gallery') && (init?.method ?? 'GET') === 'GET' && primoGet) {
+            // Il primo GET della GRIGLIA: la sezione «Programmate» legge anch'essa `/api/gallery` (con `stato=programmate`).
+            if (String(url).includes('/api/gallery') && !String(url).includes('stato=programmate') && (init?.method ?? 'GET') === 'GET' && primoGet) {
                 primoGet = false;
                 return Promise.resolve({ ok: false, status: 503 });
             }

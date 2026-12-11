@@ -193,6 +193,13 @@ describe('i testi: la spec §7, italiano, senza nomi né nomi di file', () => {
     })
   })
 
+  it('programmato: «pronto», e dice che esce all’orario scelto', () => {
+    expect(testoEsitoDocente({ tipo: 'programmato' })).toEqual({
+      titolo: 'Video pronto',
+      corpo: 'Il tuo video è pronto: esce all’orario che hai scelto.',
+    })
+  })
+
   it('pubblicato senza N bambini: il numero, il plurale e il singolare', () => {
     expect(testoEsitoDocente({ tipo: 'pubblicato', nUsciti: 2 }).corpo).toBe(
       'Il tuo video è stato pubblicato in galleria. 2 bambini non sono più nella sede e non lo vedranno.',
@@ -239,6 +246,7 @@ describe('i testi: la spec §7, italiano, senza nomi né nomi di file', () => {
     const tutti = [
       testoEsitoDocente({ tipo: 'pubblicato', nUsciti: 0 }),
       testoEsitoDocente({ tipo: 'pubblicato', nUsciti: 199 }),
+      testoEsitoDocente({ tipo: 'programmato' }),
       testoEsitoDocente({ tipo: 'nessun-destinatario' }),
       testoEsitoDocente({ tipo: 'pubblicazione-non-riuscita' }),
       testoEsitoDocente({ tipo: 'conversione-fallita', codice: 'VIDEO_GUASTO_NOSTRO' }),

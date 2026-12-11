@@ -151,6 +151,9 @@ function risposta(q: (typeof h.query)[number]): Risposta {
       // Il cestino: con `eliminato_il IS NULL` nella query una riga cestinata non torna, come in PostgREST.
       const soloVive = q.filtri.some((f) => f.m === 'is' && f.c === 'eliminato_il' && f.v === null)
       if (soloVive && h.media && h.media.eliminato_il != null) return { data: null, error: null }
+      // Le programmate: con `programmata_per IS NULL` nella query (`soloVive`) una riga non ancora uscita non torna.
+      const soloUscite = q.filtri.some((f) => f.m === 'is' && f.c === 'programmata_per' && f.v === null)
+      if (soloUscite && h.media && h.media.programmata_per != null) return { data: null, error: null }
       return { data: h.media, error: null }
     }
     default:
@@ -1015,6 +1018,19 @@ describe('il recupero di un processo morto dopo la RPC (#45)', () => {
     expect(lettura?.filtri).toEqual(expect.arrayContaining([{ m: 'is', c: 'eliminato_il', v: null }]))
   })
 
+  it('la riga di un video PROGRAMMATO si ritrova: il recupero non filtra «già uscita»', async () => {
+    // `leggiMediaPubblicato` passa da `leggiViveAncheProgrammate`. Con `leggiVive` la riga, che ha ancora
+    // `programmata_per`, non tornerebbe e il recupero la darebbe per sparita.
+    h.media = { ...MEDIA, programmata_per: '2027-01-15T07:00:00Z' }
+
+    await pubblica()
+
+    const lettura = h.query.find((q) => q.tabella === 'galleria_media_v2')
+    expect(lettura?.filtri.some((f) => f.c === 'programmata_per')).toBe(false)
+    expect(lettura?.filtri).toEqual(expect.arrayContaining([{ m: 'is', c: 'eliminato_il', v: null }]))
+    expect(logDi('recupero-media-assente')).toHaveLength(0)
+  })
+
   it('un video che l’insegnante ha già messo nel CESTINO non si annuncia alle famiglie: l’insegnante lo sa, nessun contenuto da mostrare', async () => {
     h.media = { ...MEDIA, eliminato_il: '2026-10-02T09:00:00Z' }
 
@@ -1535,5 +1551,137 @@ describe('schema video CI precedente alle colonne storici', () => {
     expect(rpcDi('video_galleria_pubblica')).toHaveLength(0)
     expect(notificheDi('galleria')[0].utenteIds).toEqual([`genitore-di-${BAMBINO_A}`])
     expect(h.marca).toBe('pubblicato')
+  })
+})
+
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 9. UN VIDEO PROGRAMMATO: la riga nasce nascosta, le famiglie le avvisa il giro all'uscita
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+describe('un video PROGRAMMATO (l’intento porta `programmata_per`)', () => {
+  const ORARIO = '2027-01-15T07:00:00.000Z'
+  const MEDIA = {
+    id: '70000000-0000-4000-8000-000000000001',
+    tag_students: [BAMBINO_A, BAMBINO_B],
+    is_broadcast: false,
+    target_classes: null,
+    programmata_per: ORARIO,
+  }
+
+  it('pubblica tecnicamente come sempre, ma NON avvisa le famiglie e dice «programmato» a chi ha caricato', async () => {
+    h.intento = intentoDi({ programmata_per: ORARIO })
+
+    const esito = await pubblica()
+
+    expect(esito).toEqual({ esito: 'pubblicato', creato: true, segnato: true, recupero: false })
+    expect(rpcDi('video_galleria_pubblica')).toHaveLength(1)
+    expect(rpcDi('video_intent_esito_segna').map((r) => r.args)).toEqual([{ p_intent_id: INTENTO, p_esito: 'pubblicato' }])
+    // Le famiglie: né la preparazione dell'avviso né la notifica (le avvisa il giro, all'uscita).
+    expect(rpcDi('notifiche_galleria_accoda')).toEqual([])
+    expect(notificheDi('galleria')).toEqual([])
+    expect(notificheDi('video_esito')).toHaveLength(1)
+    expect(notificheDi('video_esito')[0]).toMatchObject({
+      titolo: 'Video pronto',
+      corpo: 'Il tuo video è pronto: esce all’orario che hai scelto.',
+      link: '/teacher/gallery',
+      entitaId: INTENTO,
+    })
+  })
+
+  it('niente avviso di liberatoria alla pubblicazione tecnica: si ricontrolla all’USCITA', async () => {
+    h.intento = intentoDi({ programmata_per: ORARIO })
+    h.alunni = h.alunni.map((a) => (a.id === BAMBINO_B ? { ...a, consenso_privacy: false } : a))
+    h.staff = [AMMINISTRATORE, SEGRETERIA]
+
+    await pubblica()
+
+    expect(notificheDi('video_liberatoria_revocata')).toEqual([])
+    expect(notificheDi('galleria')).toEqual([])
+  })
+
+  it('il successo si logga ancora, e dice che era programmato', async () => {
+    h.intento = intentoDi({ programmata_per: ORARIO })
+
+    await pubblica()
+
+    const [riga] = logDi('pubblicazione-automatica-riuscita')
+    expect(riga.campi).toMatchObject({ programmato: true, segnato: true, recupero: false })
+  })
+
+  it('`programmata_per` NULL: tutto come oggi (famiglie avvisate, esito «pubblicato»)', async () => {
+    h.intento = intentoDi({ programmata_per: null })
+
+    await pubblica()
+
+    expect(notificheDi('galleria')).toHaveLength(1)
+    expect(notificheDi('video_esito')[0]).toMatchObject({ titolo: 'Video pubblicato', corpo: 'Il tuo video è stato pubblicato in galleria.' })
+    expect(logDi('pubblicazione-automatica-riuscita')[0].campi).toMatchObject({ programmato: false })
+  })
+
+  it('il RECUPERO ritrova la riga ancora nascosta e non avvisa le famiglie', async () => {
+    h.intento = intentoDi({ status: 'published', tag_alunni: [], programmata_per: ORARIO })
+    h.media = MEDIA
+
+    const esito = await pubblica()
+
+    expect(esito).toEqual({ esito: 'pubblicato', creato: false, segnato: true, recupero: true })
+    const lettura = h.query.find((q) => q.tabella === 'galleria_media_v2')
+    // Nessun filtro «già uscita»: la riga ha ancora `programmata_per`.
+    expect(lettura?.filtri.some((f) => f.c === 'programmata_per')).toBe(false)
+    expect(logDi('recupero-media-assente')).toHaveLength(0)
+    expect(rpcDi('notifiche_galleria_accoda')).toEqual([])
+    expect(notificheDi('galleria')).toEqual([])
+    expect(notificheDi('video_liberatoria_revocata')).toEqual([])
+    expect(notificheDi('video_esito')[0]).toMatchObject({ titolo: 'Video pronto' })
+    expect(logDi('pubblicazione-automatica-riuscita')[0].campi).toMatchObject({ programmato: true, recupero: true })
+  })
+
+  it('la lettura dell’intento nomina `programmata_per`', async () => {
+    h.intento = intentoDi({ programmata_per: ORARIO })
+
+    await pubblica()
+
+    const lettura = h.query.find((q) => q.tabella === 'video_intents')
+    expect(lettura?.colonne.split(',').map((c) => c.trim())).toContain('programmata_per')
+  })
+})
+
+describe('schema CI senza la colonna `programmata_per` sull’intento', () => {
+  it.each(['42703', 'PGRST204'])('colonna assente (%s): si sfila, un `warn`, e l’intento si legge come NON programmato', async (codice) => {
+    h.colonneIntentoAssenti = ['programmata_per']
+    h.codiceColonnaIntento = codice
+    h.intento = intentoDi({ tag_alunni: [BAMBINO_A], n_tag: 1, programmata_per: null })
+
+    const esito = await pubblica()
+
+    expect(esito).toEqual({ esito: 'pubblicato', creato: true, segnato: true, recupero: false })
+    expect(h.query.filter((q) => q.tabella === 'video_intents')).toHaveLength(2)
+    expect(h.query.filter((q) => q.tabella === 'video_intents')[1].colonne).not.toContain('programmata_per')
+    expect(logDi('intento-schema-storici-assente')[0].livello).toBe('warn')
+    expect(notificheDi('galleria')).toHaveLength(1)
+    expect(notificheDi('video_esito')[0]).toMatchObject({ titolo: 'Video pubblicato' })
+  })
+
+  it('mancano TUTTE E TRE le colonne: si sfilano una alla volta e il normale invio pubblica e avvisa', async () => {
+    h.colonneIntentoAssenti = ['politica_operazione', 'giorno_competenza', 'programmata_per']
+    h.intento = intentoDi({ tag_alunni: [BAMBINO_A], n_tag: 1 })
+
+    const esito = await pubblica()
+
+    expect(esito).toEqual({ esito: 'pubblicato', creato: true, segnato: true, recupero: false })
+    expect(h.query.filter((q) => q.tabella === 'video_intents')).toHaveLength(4)
+    expect(notificheDi('galleria')).toHaveLength(1)
+    expect(h.marca).toBe('pubblicato')
+  })
+
+  it('una colonna obbligatoria assente non viene confusa col degrado, nemmeno con la terza colonna', async () => {
+    h.colonneIntentoAssenti = ['status']
+
+    const esito = await pubblica()
+
+    expect(esito).toEqual({ esito: 'da-ripetere', codice: 'INTENTO_NON_LETTO' })
+    expect(h.query.filter((q) => q.tabella === 'video_intents')).toHaveLength(1)
+    expect(h.rpc).toHaveLength(0)
   })
 })

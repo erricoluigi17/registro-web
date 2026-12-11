@@ -14,7 +14,7 @@ import { withRoute } from '@/lib/logging/with-route';
 import { logErrore, logEvento } from '@/lib/logging/logger';
 import { guastoLetturaAccessoria } from '@/lib/db/guasto';
 import { etichetteAllergie } from '@/lib/mensa/allergeni';
-import { leggiVive } from '@/lib/gallery/cestino';
+import { leggiViveAncheProgrammate } from '@/lib/gallery/cestino';
 import { descriviTetto, leggiABlocchi } from '@/lib/db/leggi-a-blocchi';
 
 // ─── Schemi di validazione input (M3) ────────────────────────────────────────
@@ -437,11 +437,17 @@ export const GET = withRoute('tasks:GET', async (request: Request) => {
             // dubbio — è l'unico che non fa dipendere i permessi di oggi da una
             // foto cancellata.
             //
-            // `leggiVive` e non `soloVive` a mano: sul DB E2E della CI, che è un
+            // `leggiViveAncheProgrammate` e non `leggiVive`: «viva» vuol dire anche
+            // «già uscita», ma qui si ragiona sull'AUTORE e non su ciò che le
+            // famiglie vedono. Un docente che ha caricato solo contenuti ancora
+            // programmati resta della classe che ha taggato: non farlo uscire
+            // dalla sua classe perché la foto non è ancora pubblica.
+            //
+            // La funzione, e non il filtro a mano: sul DB E2E della CI, che è un
             // progetto separato e non migrato, `eliminato_il` non esiste e il
             // filtro risponde `42703`. Senza via d'uscita questo ramo non
             // «vedrebbe meno»: morirebbe, e con lui il fallback delle sezioni.
-            const { data: myMedia, error: errMyMedia } = await leggiVive(
+            const { data: myMedia, error: errMyMedia } = await leggiViveAncheProgrammate(
                 (vive) => vive(
                     supabase
                         .from('galleria_media_v2')
@@ -450,6 +456,7 @@ export const GET = withRoute('tasks:GET', async (request: Request) => {
                         .in('scuola_id', plessi)
                 ).not('tag_students', 'is', null),
                 'tasks:GET',
+                'le classi del docente si deducono da ciò che ha caricato lui: un contenuto ancora programmato è già suo, e il docente non deve perdere la classe taggata finché non esce',
             );
             // PostgREST non lancia: qui l'errore veniva buttato via, e una
             // lettura fallita si travestiva da «questo docente non ha caricato

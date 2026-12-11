@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { creaFintoSupabase, type DBFinto, type Riga } from '../fixtures/finto-supabase'
 import { politicaNotificaOperazione } from '@/lib/storici/retroattivita'
 
@@ -103,3 +103,46 @@ describe('galleria — provenienza esplicita e RPC atomica', () => {
     expect(h.log).toHaveBeenCalledWith('notifica', 'error', expect.objectContaining({ esito: 'galleria-ritiro-origine-fallito' }), expect.anything())
   })
 })
+
+describe('galleria — il giorno di un contenuto programmato è quello dell’USCITA', () => {
+  // Un media caricato tre giorni fa e uscito oggi ha l'avviso di OGGI: eliminarlo oggi non è una correzione retroattiva.
+  // Il database lo fa già (`coalesce(pubblicata_il, created_at)` nel trigger di ritiro): qui lo fa anche il codice.
+  const caricatoTreGiorniFa = { id: 'foto', uploaded_by: 'autore', scuola_id: 'sede-a', created_at: '2026-12-07T09:00:00.000Z' }
+  const chiama = (media: Record<string, unknown>) => {
+    const rpc = vi.fn(async () => ({ data: 0, error: null }))
+    const client = creaFintoSupabase({ notifiche: [] })
+    client.rpc = rpc as unknown as typeof client.rpc
+    return { rpc, esito: ritiraNotificheMediaStorico(client, { attore: staff, media: media as never, operazione: 'gallery:DELETE' }) }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-10T10:00:00.000Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('caricato tre giorni fa e uscito OGGI, eliminato oggi → nessuna chiamata a notifiche_galleria_ritira (come una foto di oggi)', async () => {
+    const { rpc, esito } = chiama({ ...caricatoTreGiorniFa, pubblicata_il: '2026-12-10T08:00:00.000Z' })
+    expect(await esito).toBe(false)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('lo stesso media uscito IERI → una chiamata, con il giorno di ieri', async () => {
+    const { rpc, esito } = chiama({ ...caricatoTreGiorniFa, pubblicata_il: '2026-12-09T09:00:00.000Z' })
+    expect(await esito).toBe(true)
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('notifiche_galleria_ritira', expect.objectContaining({ p_giorno: '2026-12-09' }))
+  })
+
+  it('senza `pubblicata_il` il giorno resta quello della creazione, come prima', async () => {
+    const { rpc, esito } = chiama(caricatoTreGiorniFa)
+    expect(await esito).toBe(true)
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('notifiche_galleria_ritira', expect.objectContaining({ p_giorno: '2026-12-07' }))
+  })
+
+  it('un giorno di competenza esplicito prevale anche sull’uscita (una foto registrata su un giorno storico)', async () => {
+    const { rpc, esito } = chiama({ ...caricatoTreGiorniFa, giorno_competenza: '2026-12-05', pubblicata_il: '2026-12-10T08:00:00.000Z' })
+    expect(await esito).toBe(true)
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('notifiche_galleria_ritira', expect.objectContaining({ p_giorno: '2026-12-05' }))
+  })
+})
+

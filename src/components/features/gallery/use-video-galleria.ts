@@ -199,6 +199,11 @@ export interface OpzioniVideoGalleria {
 /** I bambini scelti per un video, e se va a tutta la classe. */
 export interface SceltaVideo {
     giornoCompetenza?: string;
+    /**
+     * Quando far uscire il video, come cifre di Roma (`YYYY-MM-DDTHH:MM`): «Programma». Assente = «Subito».
+     * Viaggia nell'apertura (`programmata_per`) e nella chiave d'idempotenza: un altro orario è un caricamento nuovo.
+     */
+    programmataPer?: string;
     tag: string[];
     broadcast: boolean;
     durataSecondi: number | null;
@@ -1023,6 +1028,7 @@ export function useVideoGalleria(opzioni: OpzioniVideoGalleria): ApiVideoGalleri
                     scuolaId: sede,
                     durataSecondi: scelta.durataSecondi,
                     giornoCompetenza: scelta.giornoCompetenza,
+                    programmataPer: scelta.programmataPer,
                     chiaveIdempotenza,
                     destinatari,
                     trasporto: trasporto.nome,
@@ -1036,7 +1042,7 @@ export function useVideoGalleria(opzioni: OpzioniVideoGalleria): ApiVideoGalleri
             // non può riuscire — lo stesso file rimandato dopo «Rimuovi» con altri bambini, o già
             // mandato col client di prima. Vedi `chiaveIdempotenzaVideo` (che porta anche il sale del
             // dispositivo: i bambini non restano in tabella nemmeno come impronta).
-            let chiave = chiaveIdempotenzaVideo(file, destinatari);
+            let chiave = chiaveIdempotenzaVideo(file, destinatari, undefined, scelta.programmataPer);
             let apertura = await apri(chiave);
             if (!apertura.ok) return rifiutato(apertura);
 
@@ -1203,6 +1209,7 @@ export function useVideoGalleria(opzioni: OpzioniVideoGalleria): ApiVideoGalleri
                     scuolaId: sede,
                     durataSecondi: scelta.durataSecondi,
                     giornoCompetenza: scelta.giornoCompetenza,
+                    programmataPer: scelta.programmataPer,
                     chiaveIdempotenza,
                     destinatari,
                     ripiego: ripiegoRef.current,
@@ -1212,7 +1219,7 @@ export function useVideoGalleria(opzioni: OpzioniVideoGalleria): ApiVideoGalleri
 
             // ⚠️ `gn1-`: deterministica, salata, e COI BAMBINI dentro (vedi `chiaveIdempotenzaVideoNativo`). Lo stesso video con
             // gli stessi bambini ritrova lo stesso intento e ne ruota il token; con altri bambini è un intento nuovo, mai un conflitto.
-            let chiave = chiaveIdempotenzaVideoNativo({ byte: nativo.byte, sha256: nativo.sha256 }, destinatari);
+            let chiave = chiaveIdempotenzaVideoNativo({ byte: nativo.byte, sha256: nativo.sha256 }, destinatari, undefined, scelta.programmataPer);
             let apertura = await apri(chiave);
             if (!apertura.ok) return rifiutato(apertura);
 

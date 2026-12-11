@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { leggiVisibilita } from '@/lib/anno/visibilita-genitore'
-import { soloVive } from '@/lib/gallery/cestino'
+import { leggiVive } from '@/lib/gallery/cestino'
 import { logErrore } from '@/lib/logging/logger'
 
 /**
@@ -13,8 +13,9 @@ import { logErrore } from '@/lib/logging/logger'
  * `indietro` è il database che non ha ancora lo schema dell'anno (la CI): la route resta sul filtro di oggi. `guasto` non cade mai
  * su quel filtro, che è la lista larga: la route risponde errore.
  *
- * La lettura delle righe dichiara `soloVive` anche se la funzione le ha già tolte: una foto buttata nel cestino fra le due letture
- * non deve uscire, e il totale di quel giro resta uno in più.
+ * La lettura delle righe dichiara `leggiVive` anche se la funzione le ha già tolte: una foto buttata nel cestino fra le due letture
+ * non deve uscire, e il totale di quel giro resta uno in più. Vale lo stesso per un contenuto programmato (non ancora uscito).
+ * `leggiVive` e non `soloVive` perché sul database E2E, non migrato, le colonne nuove non ci sono e la lettura degrada.
  */
 
 interface OpzioniPagina {
@@ -46,7 +47,10 @@ export async function paginaGalleriaFamiglia(
   const ids = esito.righe.map((r) => r.media_id).filter((id): id is string => id !== null)
   if (ids.length === 0) return { stato: 'ok' as const, media: [], totale }
 
-  const { data, error } = await soloVive(supabase.from('galleria_media_v2').select('*')).in('id', ids)
+  const { data, error } = await leggiVive(
+    (vive) => vive(supabase.from('galleria_media_v2').select('*')).in('id', ids),
+    'gallery:GET',
+  )
   if (error) {
     logErrore({ operazione: 'gallery:GET', stato: 500, evento: 'db' }, error)
     return { stato: 'guasto' as const }

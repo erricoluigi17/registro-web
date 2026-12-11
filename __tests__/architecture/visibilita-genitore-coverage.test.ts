@@ -90,7 +90,10 @@ const GATE_LAVORO = /\b(?:requireStaff|requireDocente|requireKitchenRead|require
 // `eseguiSalute`: i tre endpoint di salute sono pubblici per un monitor esterno, e ne escono solo nomi di controllo e numeri.
 // `requireIntegrazioneAi`: la chiave dell'assistente di una sede. Lo Sportello (team 9) legge la mensa di un bambino solo dopo
 // `trovaGenitorePerTelefono`, che passa da `figliAttiviDi` (`@/lib/crm/ai/sportello`).
-const GATE_MACCHINA = /\bCRON_SECRET\b|\bsealDangerous\s*\(|\beseguiSalute\s*\(|\brequireIntegrazioneAi\s*\(/
+// `segretoCronValido`: è il controllo di `CRON_SECRET` (`src/lib/security/segreto-cron.ts`, fail-closed), usato da `admin/storici/cron`.
+// 2026-12 (galleria programmata, Task 3): la route è entrata nella vista del lock perché l'adattatore delle comunicazioni dello
+// storico ha ora una `.from('galleria_media_v2')` diretta (la sonda del ripiego): è una porta di macchina, non di famiglia.
+const GATE_MACCHINA = /\bCRON_SECRET\b|\bsealDangerous\s*\(|segretoCronValido\s*\(|\beseguiSalute\s*\(|\brequireIntegrazioneAi\s*\(/
 
 type Porta = 'famiglia' | 'lavoro' | 'macchina' | 'ignota'
 function portaDi(testo: string): Porta {

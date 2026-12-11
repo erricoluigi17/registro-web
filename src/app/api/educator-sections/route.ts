@@ -10,7 +10,7 @@ import { parseQuery } from '@/lib/validation/http';
 import { zUuid } from '@/lib/validation/common';
 import { withRoute } from '@/lib/logging/with-route';
 import { logErrore, logEvento } from '@/lib/logging/logger';
-import { leggiVive } from '@/lib/gallery/cestino';
+import { leggiViveAncheProgrammate } from '@/lib/gallery/cestino';
 
 // Uuid opzionale da query string: stringa vuota trattata come assente
 // (preserva il check truthy `requestedId ?` pre-esistente su `?userId=`).
@@ -176,9 +176,12 @@ async function sezioniDaiMediaTaggati(
     // Qui pesa anche di più — questa rotta dice QUALI CLASSI un docente vede, e
     // una foto cestinata che rimette in elenco una sezione è un permesso
     // resuscitato da una cancellazione.
-    // `leggiVive` porta con sé il degrado per il DB E2E della CI, non migrato,
+    // `leggiViveAncheProgrammate`: «viva» vuol dire anche «già uscita», ma qui si
+    // ragiona sull'AUTORE. Una docente che ha solo contenuti ancora programmati
+    // resta della sua classe, e le sezioni che vede non cambiano all'ora di uscita.
+    // La funzione porta con sé il degrado per il DB E2E della CI, non migrato,
     // dove `eliminato_il` non esiste (`42703`).
-    const { data: myMedia, error: errMedia } = await leggiVive(
+    const { data: myMedia, error: errMedia } = await leggiViveAncheProgrammate(
         (vive) => vive(
             supabase
                 .from('galleria_media_v2')
@@ -186,6 +189,7 @@ async function sezioniDaiMediaTaggati(
                 .eq('uploaded_by', userId)
         ).not('tag_students', 'is', null),
         'educator-sections:GET',
+        'le sezioni di una docente si deducono da ciò che ha caricato lei: un contenuto ancora programmato è già suo, e la docente non deve perdere la classe finché non esce',
     );
     if (errMedia) {
         logEvento('db', 'error', {

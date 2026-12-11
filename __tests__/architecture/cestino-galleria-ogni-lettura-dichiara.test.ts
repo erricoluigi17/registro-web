@@ -48,6 +48,13 @@ import { mascheraSorgente, fineCatena, fineParentesi, fileSorgente, riga } from 
  * Sono quattro nomi e non tre perché il quarto è il terzo *con il degrado*: vivono
  * tutti nello stesso modulo, e nominare la regola vuol dire nominare uno di essi.
  *
+ * Dal 2026-12 (pubblicazione programmata) i nomi sono SETTE: `soloVive` esclude anche i
+ * contenuti non ancora usciti (`programmata_per IS NULL`), e chi deve vederli lo dichiara
+ * con `viveAncheProgrammate(q, motivo)`, `soloProgrammate(q)` o `leggiViveAncheProgrammate`.
+ * I due che portano una ragione (`viveAncheProgrammate`, `leggiViveAncheProgrammate`)
+ * hanno lo stesso obbligo di `ancheNelCestino`, e `leggiViveAncheProgrammate` ha lo stesso
+ * controllo di `leggiVive` sul parametro del thunk: il filtro va applicato, non nominato.
+ *
  * ─── COME MISURA, E PERCHÉ NON È UNA `grep` ──────────────────────────────────
  *
  * Una `grep` per riga sbaglierebbe nei due versi opposti: conterebbe le
@@ -160,8 +167,29 @@ import { mascheraSorgente, fineCatena, fineParentesi, fileSorgente, riga } from 
 const RADICE = process.cwd()
 const SRC = path.join(RADICE, 'src')
 
-/** I quattro nomi che dichiarano la regola. Vivono tutti in `src/lib/gallery/cestino.ts`. */
-const MARCATORI = ['soloVive', 'soloNelCestino', 'ancheNelCestino', 'leggiVive'] as const
+/**
+ * I sette nomi che dichiarano la regola. Vivono tutti in `src/lib/gallery/cestino.ts`.
+ *
+ * Dal 2026-12 (pubblicazione programmata) «viva» vuol dire «non nel cestino E già uscita», e chi deve vedere anche i contenuti
+ * programmati lo dichiara con un nome suo: `viveAncheProgrammate` (come `ancheNelCestino`, con l'obbligo di un motivo scritto),
+ * `soloProgrammate` (l'elenco di quelli in attesa) e `leggiViveAncheProgrammate` (la gemella di `leggiVive`, con il degrado a
+ * due scalini e il motivo come terzo argomento).
+ */
+const MARCATORI = [
+    'soloVive',
+    'soloProgrammate',
+    'soloNelCestino',
+    'ancheNelCestino',
+    'viveAncheProgrammate',
+    'leggiVive',
+    'leggiViveAncheProgrammate',
+] as const
+
+/** I marcatori che portano una ragione scritta: la pretende il lock, leggendola nel sorgente. */
+const CON_MOTIVO = ['ancheNelCestino', 'viveAncheProgrammate', 'leggiViveAncheProgrammate'] as const
+
+/** I marcatori che ricevono il filtro come parametro di un thunk: il filtro va APPLICATO, non solo nominato. */
+const CON_THUNK = ['leggiVive', 'leggiViveAncheProgrammate'] as const
 
 /** `from('galleria_media_v2')`, con o senza spazi, apici singoli o doppi. */
 const DA_TABELLA = /\bfrom\s*\(\s*['"]galleria_media_v2['"]\s*\)/g
@@ -375,8 +403,16 @@ const COPERTI_ATTESI: Record<string, number> = {
     // Restano le cinque LETTURE dichiarate. Non è una resa: le due occorrenze uscite sono scritture che hanno
     // cambiato strada, e le SCOPERTE restano zero.
     'src/app/api/gdpr/retention-galleria/route.ts': 5,
+    // 2026-12 (Galleria programmata, Task 3): `tasks` ed `educator-sections` restano a 1 e a 1, ma la lettura è cambiata di
+    // verso: da `leggiVive` a `leggiViveAncheProgrammate` (deducono le classi di una docente dai SUOI media, e un contenuto
+    // ancora programmato non deve farle perdere la classe). Il numero non si è mosso perché nessuna lettura è nata o sparita.
+    // `segnalazioni` resta su `leggiVive` e da oggi esclude anche le programmate: un contenuto non uscito non si segnala.
     'src/app/api/tasks/route.ts': 1,
     'src/app/api/segnalazioni/route.ts': 1,
+    // 2026-12 (Galleria programmata, Task 3, ripiego): l'adattatore dello storico per alunno legge la galleria da `tutte(...)`
+    // con la tabella come stringa (il lock non la vede), ma la SONDA del ripiego è una `.from('galleria_media_v2')` diretta,
+    // dichiarata con `soloProgrammate`: una lettura nuova, quindi 1. Serve a sapere se `programmata_per` manca davvero.
+    'src/lib/storici/adattatori/servizi-comunicazioni.ts': 1,
     'src/app/api/educator-sections/route.ts': 1,
     // 2026-11-07 (Compito 3.6), sceso da 4 a 2: le DUE scritture dichiarate (sgancio del tag e cancellazione
     // definitiva) passano ora dall'RPC `anno_oblio_scrivi` (`update|delete galleria_media_v2|id`, senza cintura sul
@@ -385,6 +421,16 @@ const COPERTI_ATTESI: Record<string, number> = {
     'src/lib/gdpr/esegui.ts': 2,
     'src/lib/gdpr/cosa-distrugge.ts': 1,
     'src/lib/alunni/libera-spazio.ts': 1,
+    // 2026-12 (Galleria programmata, Task 8): il giro che annuncia le uscite. DUE occorrenze, entrambe `soloVive`: la LETTURA delle
+    // righe uscite e non ancora annunciate (le stesse che vede il giro SQL: lo dice la testata del file) e il TIMBRO `annuncio_il`
+    // (un `update` che tocca solo una riga viva e senza timbro). Se una delle due sparisce o ne nasce una terza, il numero si
+    // aggiorna QUI, a mano, col motivo.
+    'src/lib/gallery/programmate.ts': 2,
+    // 2026-12 (Galleria programmata, Task 9): la regola «chi può eliminare questo media» è uscita da `gallery/route.ts` ed è
+    // andata in `titolo-su-media.ts`, che la usano anche le azioni sui programmati. Le DUE letture dichiarate sono quelle di
+    // `alunniTaggatiNeiMieiMediaVivi` (i tag dei media di una docente: `viveAncheProgrammate`, e il ritentativo `ancheNelCestino`
+    // su un database senza le colonne del cestino). Non sono nate: sono SPOSTATE, e `gallery/route.ts` ne ha due di meno.
+    'src/lib/gallery/titolo-su-media.ts': 2,
 }
 
 /**
@@ -583,12 +629,21 @@ function scandisci(rel: string): Occorrenza[] {
                 omonimo = w.nome
             } else if (w) {
                 marcatore = w.nome
-                if (w.nome === 'ancheNelCestino') {
+                if (w.nome === 'ancheNelCestino' || w.nome === 'viveAncheProgrammate') {
                     // Il secondo argomento: da fine catena alla `)` del wrapper.
                     const chiusura = fineParentesi(struttura, w.apertura)
                     motivo = senzaCommenti.slice(fine, Math.max(fine, chiusura - 1))
                 }
-                if (w.nome === 'leggiVive') {
+                if (w.nome === 'leggiViveAncheProgrammate') {
+                    // Il motivo è il TERZO argomento, dopo il thunk e l'operazione: si legge l'ultimo letterale di
+                    // stringa della chiamata. Senza motivo l'ultimo letterale è l'operazione, che è corta: la prova
+                    // sulla lunghezza lo rifiuta. (Una concatenazione conta per il suo ultimo pezzo.)
+                    const chiusura = fineParentesi(struttura, w.apertura)
+                    const chiamata = senzaCommenti.slice(w.apertura, Math.max(w.apertura, chiusura))
+                    const ultimo = [...chiamata.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)].pop()
+                    motivo = ultimo ? ultimo[2] : ''
+                }
+                if ((CON_THUNK as readonly string[]).includes(w.nome)) {
                     // ⚠️ IL NOME NON È IL FILTRO. `leggiVive` riceve il filtro come
                     // parametro di un thunk: se il thunk non lo prende, o lo prende e
                     // non avvolge QUESTA query, il cestino non è filtrato — e senza
@@ -602,10 +657,10 @@ function scandisci(rel: string): Occorrenza[] {
                         marcatore = null
                         respinto =
                             param === null
-                                ? '`leggiVive` è nominato ma il suo thunk non riceve il filtro ' +
+                                ? `\`${w.nome}\` è nominato ma il suo thunk non riceve il filtro ` +
                                   '(`() => …`, o un costruttore passato per nome): il parametro ' +
                                   'non esiste, quindi non può essere applicato'
-                                : `\`leggiVive\` è nominato e il suo thunk riceve \`${param}\`, ` +
+                                : `\`${w.nome}\` è nominato e il suo thunk riceve \`${param}\`, ` +
                                   `ma \`${param}(…)\` NON avvolge questa query: il filtro del ` +
                                   'cestino non entra, e la query legge anche le righe eliminate'
                     }
@@ -646,7 +701,7 @@ const TUTTE: Occorrenza[] = fileSorgente(SRC)
     .flatMap((f) => scandisci(f))
 
 describe('lock — il cestino della galleria: ogni lettura dichiara', () => {
-    it('il modulo della regola esiste ed esporta i quattro nomi', () => {
+    it('il modulo della regola esiste ed esporta i sette nomi', () => {
         const percorso = path.join(RADICE, MODULO)
         expect(
             fs.existsSync(percorso),
@@ -658,7 +713,7 @@ describe('lock — il cestino della galleria: ogni lettura dichiara', () => {
         for (const nome of MARCATORI) {
             expect(
                 new RegExp(`export (?:async )?function ${nome}\\b`).test(sorgente),
-                `${MODULO} non esporta \`${nome}\`. I quattro nomi sono il vocabolario che questo ` +
+                `${MODULO} non esporta \`${nome}\`. I sette nomi sono il vocabolario che questo ` +
                     'lock riconosce: se uno sparisce, le occorrenze che lo usavano diventano ' +
                     'scoperte e il lock lo dirà — ma il vocabolario va tenuto qui, non indovinato.',
             ).toBe(true)
@@ -825,8 +880,8 @@ describe('lock — il cestino della galleria: ogni lettura dichiara', () => {
         ).toEqual([])
     })
 
-    it('ogni `ancheNelCestino` porta una ragione scritta per esteso', () => {
-        const povere = TUTTE.filter((o) => o.marcatore === 'ancheNelCestino')
+    it('ogni `ancheNelCestino`, `viveAncheProgrammate` e `leggiViveAncheProgrammate` porta una ragione scritta per esteso', () => {
+        const povere = TUTTE.filter((o) => o.marcatore !== null && (CON_MOTIVO as readonly string[]).includes(o.marcatore))
             .map((o) => ({ o, testo: ragioneNuda(o.motivo ?? '') }))
             .filter(({ testo }) => testo.length < RAGIONE_MINIMA)
             .map(({ o, testo }) => `${o.file}:${o.linea} (${testo.length} caratteri)`)
@@ -837,7 +892,9 @@ describe('lock — il cestino della galleria: ogni lettura dichiara', () => {
                 'cosa succederebbe se questa lettura filtrasse le sole vive — perché è quella la ' +
                 'domanda: sull’oblio la risposta è «la foto sopravvive alla cancellazione chiesta ' +
                 'dalla famiglia», e su un preventivo è «il numero che la Direzione conferma non è ' +
-                'quello che accade».',
+                'quello che accade». Per `viveAncheProgrammate` e `leggiViveAncheProgrammate` la ' +
+                'domanda è la stessa con un altro oggetto: perché questa lettura deve vedere anche ' +
+                'i contenuti che le famiglie non vedono ancora, e cosa si romperebbe se non li vedesse.',
         ).toEqual([])
     })
 

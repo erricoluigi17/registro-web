@@ -237,4 +237,32 @@ describe('GET /api/educator-sections — ramo educator: identità e sede', () =>
     expect(j.sections).toEqual([])
     expect(j.sectionNames).toEqual([])
   })
+
+  /**
+   * LE PROGRAMMATE — una docente che ha solo contenuti ancora programmati resta della sua classe.
+   * La lettura passa da `leggiViveAncheProgrammate`: si ragiona sull'AUTORE, non su ciò che le famiglie vedono.
+   * Con `leggiVive` la riga sparirebbe e la sezione con lei, fino all'ora di uscita.
+   */
+  it('euristica sui media taggati: un contenuto PROGRAMMATO fa comparire la sezione', async () => {
+    h.db.utenti_sezioni = []
+    h.db.galleria_media_v2 = [
+      {
+        id: 'm1',
+        uploaded_by: ID_DOCENTE,
+        tag_students: [ALUNNO_A],
+        eliminato_il: null,
+        programmata_per: '2027-01-15T07:00:00.000Z',
+      },
+    ]
+    h.db.alunni = [
+      { id: ALUNNO_A, scuola_id: SEDE_A, section_id: SEC_A_3ANNI, classe_sezione: '3 ANNI A' },
+    ]
+    h.requireDocente.mockResolvedValue({ user: { id: ID_DOCENTE, role: 'educator', scuola_id: SEDE_A } })
+
+    const j = await corpo(await GET(richiesta()))
+
+    expect(j.sections).toEqual([
+      { id: SEC_A_3ANNI, name: '3 ANNI A', scuolaId: SEDE_A, scuolaNome: NOME_SEDE_A, school_type: 'infanzia' },
+    ])
+  })
 })

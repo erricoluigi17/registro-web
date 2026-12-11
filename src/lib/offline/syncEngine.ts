@@ -2,7 +2,7 @@ import { db, LocalAttendanceLog, LocalDiaryEntry, LocalGalleryMedia, LocalPrimar
 import { createBrowserClient } from '@supabase/ssr';
 import { getCurrentTeacherId } from '@/lib/auth/current-teacher';
 import { logClient, nomeErrore } from '@/lib/logging/client';
-import { accodaFotoGalleria, drainGalleryPhotoQueue, type AmbitoCodaFoto } from '@/lib/gallery/coda-foto';
+import { accodaFotoGalleria, drainGalleryPhotoQueue, type AmbitoCodaFoto, type EsitoCodaFoto } from '@/lib/gallery/coda-foto';
 import { corpoPostAppelloDaCoda } from '@/lib/offline/coda-appello-primaria';
 
 // Motore di sincronizzazione offline: gira NEL CLIENT, quindi dentro la WebView
@@ -266,8 +266,8 @@ export async function saveLocalGalleryMedia(mediaData: Omit<LocalGalleryMedia, '
 }
 
 /** Senza identità e sede esplicite nessun file lascia questo dispositivo. */
-export function syncPendingGalleryMedia(scope?: AmbitoCodaFoto): Promise<void> {
-    if (!scope?.ownerId || !scope.schoolId) return Promise.resolve();
+export function syncPendingGalleryMedia(scope?: AmbitoCodaFoto): Promise<EsitoCodaFoto> {
+    if (!scope?.ownerId || !scope.schoolId) return Promise.resolve({ nonProgrammate: 0 });
     return drainGalleryPhotoQueue(scope);
 }
 

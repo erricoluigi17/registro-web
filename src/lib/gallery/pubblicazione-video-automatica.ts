@@ -70,7 +70,7 @@ import { profiloStaffRevocato, type AppRole } from '@/lib/auth/predicati-ruolo'
 import { scuoleDiUtente } from '@/lib/auth/scope'
 import { aBlocchi, ID_PER_QUERY } from '@/lib/db/blocchi'
 import { colonnaSedeAssente, degradoSedeLecito } from '@/lib/forms/degrado-sede'
-import { leggiVive } from '@/lib/gallery/cestino'
+import { leggiViveAncheProgrammate } from '@/lib/gallery/cestino'
 import { logEvento, type Valore } from '@/lib/logging/logger'
 import type { CodiceEsitoVideo } from '@/lib/media/video/contratto'
 import {
@@ -131,6 +131,12 @@ export type OpzioniPubblicazioneVideo = {
 
 type RigaIntento = {
   giorno_competenza?: string | null
+  /**
+   * L'orario di uscita scelto da chi ha caricato, quando il video è programmato. Lo dice l'INTENTO e non la riga di
+   * galleria: `video_galleria_pubblica` restituisce solo `media_id`, e la riga nasce nascosta per il trigger del
+   * database che copia questo orario. Assente (colonna non ancora migrata) vale NULL: non programmato.
+   */
+  programmata_per?: string | null
   politica_operazione?: ContestoNotificaOperazione | null
   id: string
   owner_id: string
@@ -148,7 +154,10 @@ type RigaIntento = {
   pubblicazione_errore: string | null
 }
 const COLONNE_INTENTO =
-  'id, owner_id, scuola_id, channel, status, revision, pubblicazione_automatica, tag_alunni, broadcast, classi_destinatarie, n_tag, esito_notificato, pubblicazione_errore, politica_operazione, giorno_competenza'
+  'id, owner_id, scuola_id, channel, status, revision, pubblicazione_automatica, tag_alunni, broadcast, classi_destinatarie, n_tag, esito_notificato, pubblicazione_errore, politica_operazione, giorno_competenza, programmata_per'
+
+/** Le colonne dell'intento che il database della CI può non avere ancora: la lettura le sfila una alla volta. */
+const COLONNE_NUOVE_INTENTO = ['politica_operazione', 'giorno_competenza', 'programmata_per'] as const
 
 type RigaJob = {
   id: string
@@ -188,6 +197,11 @@ function log(
     errore,
     { distingui: ['intent_id'] },
   )
+}
+
+/** Il video è programmato quando l'INTENTO porta un orario: la riga di galleria nasce nascosta per il trigger del database. */
+function eProgrammato(intento: RigaIntento): boolean {
+  return typeof intento.programmata_per === 'string' && intento.programmata_per.length > 0
 }
 
 /** Una RPC che non lancia mai: PostgREST ritorna `{ error }`, e un guasto di trasporto lancia — qui sono la stessa cosa. */
@@ -266,14 +280,15 @@ async function leggiIntento(ctx: Contesto): Promise<Letto<RigaIntento>> {
       .select(colonne.join(', '))
       .eq('id', ctx.intentId)
       .maybeSingle()
-    // Il DB CI precedente non ha gli storici, ma i normali intenti video sono già operativi.
-    // Si sfilano soltanto le due colonne nuove effettivamente mancanti, mantenendo ogni
-    // metadato già disponibile su uno schema parziale e la proiezione minima originale.
-    for (let n = 0; lettura.error && n < 2; n += 1) {
+    // Il DB CI precedente non ha gli storici né la programmazione, ma i normali intenti video sono già operativi.
+    // Si sfilano soltanto le colonne nuove effettivamente mancanti, UNA PER GIRO (il database ne nomina una alla volta),
+    // mantenendo ogni metadato già disponibile su uno schema parziale e la proiezione minima originale. Una colonna
+    // `programmata_per` assente vale «non programmato»: tutto come prima della programmazione.
+    for (let n = 0; lettura.error && n < COLONNE_NUOVE_INTENTO.length; n += 1) {
       if (!['42703', 'PGRST204'].includes(lettura.error.code ?? '')) break
-      const assente = /\b(politica_operazione|giorno_competenza)\b/.exec(lettura.error.message ?? '')?.[1]
+      const assente = COLONNE_NUOVE_INTENTO.find(c => new RegExp(`\\b${c}\\b`).test(lettura.error?.message ?? ''))
       if (!assente || !colonne.includes(assente)) break
-      log(ctx, 'warn', { esito: 'intento-schema-storici-assente' }, lettura.error)
+      log(ctx, 'warn', { esito: 'intento-schema-storici-assente', colonna: assente }, lettura.error)
       colonne = colonne.filter(c => c !== assente)
       lettura = await ctx.supabase.from('video_intents').select(colonne.join(', ')).eq('id', ctx.intentId).maybeSingle()
     }
@@ -370,6 +385,7 @@ async function pubblicaDaConfermato(ctx: Contesto, intento: RigaIntento): Promis
     return { esito: 'da-ripetere', codice: marca.codice }
   }
 
+  const programmato = eProgrammato(intento)
   let famiglie: number | null = null
   if (marca.segnato) {
     famiglie = await avvisa(ctx, {
@@ -380,6 +396,7 @@ async function pubblicaDaConfermato(ctx: Contesto, intento: RigaIntento): Promis
       destinatari: { tag: effettivi, classi: intento.classi_destinatarie },
       nUsciti,
       senzaLiberatoria,
+      programmato,
     })
   }
 
@@ -391,6 +408,7 @@ async function pubblicaDaConfermato(ctx: Contesto, intento: RigaIntento): Promis
     n_usciti: nUsciti,
     n_senza_liberatoria: senzaLiberatoria,
     broadcast: intento.broadcast,
+    programmato,
     creato,
     segnato: marca.segnato,
     famiglie_avvisate: famiglie,
@@ -418,11 +436,16 @@ async function avvisa(
     destinatari: { tag: readonly string[]; classi: readonly string[] | null } | null
     nUsciti: number
     senzaLiberatoria: number
+    /**
+     * Il video è programmato: in galleria c'è, ma nascosto. Le famiglie le avvisa il giro, all'uscita; la liberatoria si
+     * ricontrolla all'uscita (la funzione di rilascio); a chi ha caricato si dice «pronto, esce all'orario scelto».
+     */
+    programmato: boolean
   },
 ): Promise<number | null> {
   let famiglie: number | null = null
   try {
-    if (d.destinatari !== null) {
+    if (d.destinatari !== null && !d.programmato) {
       famiglie = await notificaGenitoriGalleria(ctx.supabase, {
         scuolaId: d.scuolaId,
         uploadedBy: d.ownerId,
@@ -437,7 +460,7 @@ async function avvisa(
       intentId: ctx.intentId,
       ownerId: d.ownerId,
       scuolaId: d.scuolaId,
-      esito: { tipo: 'pubblicato', nUsciti: d.nUsciti },
+      esito: d.programmato ? { tipo: 'programmato' } : { tipo: 'pubblicato', nUsciti: d.nUsciti },
       operazione: ctx.operazione,
     })
     if (d.nUsciti > 0) {
@@ -449,7 +472,7 @@ async function avvisa(
         n_tag: d.intento.n_tag,
       })
     }
-    if (d.senzaLiberatoria > 0) {
+    if (d.senzaLiberatoria > 0 && !d.programmato) {
       await notificaAvvisoLiberatoria(ctx.supabase, {
         intentId: ctx.intentId,
         ownerId: d.ownerId,
@@ -506,6 +529,7 @@ async function recuperaPubblicato(ctx: Contesto, intento: RigaIntento): Promise<
   const marca = await segnaEsito(ctx.supabase, ctx.intentId, 'pubblicato', ctx.operazione)
   if (!marca.ok) return { esito: 'da-ripetere', codice: marca.codice }
 
+  const programmato = eProgrammato(intento)
   let famiglie: number | null = null
   let nUsciti = 0
   let senzaLiberatoria = 0
@@ -529,6 +553,7 @@ async function recuperaPubblicato(ctx: Contesto, intento: RigaIntento): Promise<
       destinatari: letta === null ? null : { tag: letta.tag, classi: letta.classi },
       nUsciti,
       senzaLiberatoria,
+      programmato,
     })
   }
 
@@ -538,6 +563,7 @@ async function recuperaPubblicato(ctx: Contesto, intento: RigaIntento): Promise<
     n_tag: intento.n_tag,
     n_usciti: nUsciti,
     n_senza_liberatoria: senzaLiberatoria,
+    programmato,
     segnato: marca.segnato,
     famiglie_avvisate: famiglie,
     recupero: true,
@@ -554,10 +580,11 @@ async function leggiMediaPubblicato(
   ownerId: string,
 ): Promise<Letto<MediaPubblicato | null>> {
   try {
-    // SOLO LE RIGHE VIVE (`leggiVive`, il lock del cestino lo pretende per ogni lettura di questa tabella): un video che
-    // l'insegnante ha già messo nel cestino non è visibile a nessuno, e annunciarlo alle famiglie sarebbe annunciare un
-    // contenuto che non c'è. `leggiVive` sopravvive anche al database E2E non migrato, che `eliminato_il` non ce l'ha.
-    const { data, error } = await leggiVive(
+    // SOLO LE RIGHE NON NEL CESTINO (`leggiViveAncheProgrammate`, il lock del cestino lo pretende per ogni lettura di questa
+    // tabella): un video che l'insegnante ha già messo nel cestino non è visibile a nessuno, e annunciarlo alle famiglie
+    // sarebbe annunciare un contenuto che non c'è. ANCHE LE PROGRAMMATE: il recupero di un video programmato deve ritrovare
+    // la sua riga. Sopravvive anche al database E2E non migrato, che `eliminato_il` non ce l'ha.
+    const { data, error } = await leggiViveAncheProgrammate(
       (vive) =>
         vive(
           ctx.supabase
@@ -568,6 +595,7 @@ async function leggiMediaPubblicato(
             .eq('scuola_id', scuolaId),
         ).maybeSingle(),
       ctx.operazione,
+      'il recupero di un video programmato deve ritrovare la sua riga: la riga esiste già, con la data di uscita, anche se le famiglie non la vedono ancora',
     )
     if (error) return { ok: false, codice: 'MEDIA_NON_LETTO', errore: error }
     if (!data) {
@@ -725,7 +753,7 @@ async function leggiJob(ctx: Contesto): Promise<Letto<RigaJob>> {
   }
 }
 
-type Perimetro = {
+export type Perimetro = {
   /** I bambini scelti che sono ancora nella sede e iscritti: a loro, e solo a loro, il video è mostrato. */
   effettivi: string[]
   /** Quanti fra gli effettivi non hanno la liberatoria fotografica (la regola di `./privacy`: conta dal secondo bambino in poi). */
@@ -743,7 +771,11 @@ type Perimetro = {
  * Il filtro di sede è `scuola_id` dell'intento. Se la colonna non c'è (il database E2E non migrato) si degrada come
  * `assertTagStudentsInScope`: solo quando c'è al più una sede reale, mai in un impianto multi-sede.
  */
-async function leggiPerimetro(ctx: Contesto, scuolaId: string, tag: string[]): Promise<Letto<Perimetro>> {
+export async function leggiPerimetro(
+  ctx: { supabase: SupabaseClient; operazione: string; intentId?: string },
+  scuolaId: string,
+  tag: string[],
+): Promise<Letto<Perimetro>> {
   if (tag.length === 0) return { ok: true, valore: { effettivi: [], senzaLiberatoria: 0 } }
 
   type RigaAlunno = { id: string; stato: string | null; consenso_privacy: boolean | null }
@@ -757,7 +789,13 @@ async function leggiPerimetro(ctx: Contesto, scuolaId: string, tag: string[]): P
         .eq('scuola_id', scuolaId)
       if (colonnaSedeAssente(esito.error)) {
         if (!(await degradoSedeLecito(ctx.supabase, ctx.operazione))) {
-          log(ctx, 'error', { esito: 'perimetro-degrado-negato', sede_id: scuolaId })
+          // `intent_id` c'è solo quando a chiamare è il percorso dei video; l'annuncio all'uscita delle programmate non ne ha.
+          logEvento('galleria', 'error', {
+            operazione: ctx.operazione,
+            ...(ctx.intentId ? { intent_id: ctx.intentId } : {}),
+            esito: 'perimetro-degrado-negato',
+            sede_id: scuolaId,
+          }, undefined, ctx.intentId ? { distingui: ['intent_id'] } : undefined)
           return { ok: false, codice: 'VERIFICA_SEDE_NEGATA' }
         }
         esito = await ctx.supabase.from('alunni').select('id, stato, consenso_privacy').in('id', blocco)
