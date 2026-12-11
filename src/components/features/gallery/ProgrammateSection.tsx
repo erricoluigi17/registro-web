@@ -10,6 +10,7 @@ import { quandoRelativo } from '@/lib/i18n/quando-relativo'
 import { logClient } from '@/lib/logging/client'
 import { erroreDaRisposta } from '@/lib/ui/esito-fetch'
 import { CambiaOrarioProgrammate, ConfermaProgrammate } from '@/components/features/gallery/ProgrammateDialoghi'
+import { focusabiliIn } from '@/lib/accessibility/focus-dialogo'
 import { ProgrammateFerme, type RigaProgrammata } from '@/components/features/gallery/ProgrammateFerme'
 
 /**
@@ -111,6 +112,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
     perimetroRef.current += 1
   }, [query])
   const fuocoDaRidareRef = useRef(false)
+  const fermeRef = useRef<HTMLDivElement>(null)
 
   const [righe, setRighe] = useState<RigaProgrammata[]>([])
   /** Almeno una lettura è riuscita per questo perimetro: solo allora «nessun contenuto» è un fatto e non un'attesa. */
@@ -179,14 +181,25 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
     }
   }, [rileggi, ricarica])
 
-  // Il gruppo che ha ospitato il comando può sparire con la rilettura: se il fuoco è caduto su `<body>`, lo si riporta in sezione.
+  // L'AZIONE È FINITA (`occupato` torna a null, e a quel punto `righe` è già quella riletta, o quella di prima se la rilettura è
+  // fallita): se il comando che l'aveva lanciata è sparito, il fuoco è caduto su `<body>` e si riporta dove ha senso.
+  //  · a dialogo «Apri e correggi» APERTO resta dentro il dialogo (il titolo della sezione sta dietro, inerte);
+  //  · a dialogo chiuso va al titolo della sezione (o alla sezione stessa).
+  // Il segnale si spegne qui, a prescindere da come è andata la rilettura: dipendere da `righe` lo lasciava acceso se la lettura
+  // falliva, e il fuoco si spostava più tardi, a sorpresa, alla prima lettura riuscita.
   useEffect(() => {
-    if (!fuocoDaRidareRef.current) return
+    if (occupato !== null || !fuocoDaRidareRef.current) return
     fuocoDaRidareRef.current = false
     const attivo = document.activeElement
+    const dialogo = fermeRef.current
+    if (dialogo) {
+      if (attivo && dialogo.contains(attivo)) return
+      ;(focusabiliIn(dialogo)[0] ?? dialogo).focus()
+      return
+    }
     if (attivo && attivo !== document.body) return
     ;(titoloRef.current ?? radiceRef.current)?.focus()
-  }, [righe])
+  }, [occupato])
 
   const gruppi = raggruppa(righe.filter((r) => !r.trattenuta_il))
   const ferme = righe.filter((r) => r.trattenuta_il)
@@ -396,6 +409,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
       {fermeAperto && ferme.length > 0 && (
         <ProgrammateFerme
           righe={ferme}
+          contenutoRef={fermeRef}
           occupato={occupato !== null}
           onChiudi={() => setFermeAperto(false)}
           onRiprova={(r) => apri({ tipo: 'subito', ids: [r.id], chiave: CHIAVE_FERME })}

@@ -760,6 +760,61 @@ describe('fuoco e annunci', () => {
     expect(document.activeElement).toBe(pulsante)
   })
 
+  it('un\u2019azione lanciata dal dialogo «Apri e correggi»: se la riga sparisce il fuoco resta DENTRO il dialogo, non sul titolo dietro', async () => {
+    const f1 = ferma('liberatoria')
+    const f2 = ferma('liberatoria')
+    await monta([riga(VEN_16), f1, f2])
+    fireEvent.click(screen.getByRole('button', { name: 'Apri e correggi i contenuti fermi' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Apri e correggi' })
+    const elimina = within(dialogo).getByRole('button', { name: 'Elimina foto 1 di 2' })
+    elimina.focus()
+    fireEvent.click(elimina)
+    const conferma = (await screen.findAllByRole('dialog')).at(-1) as HTMLElement
+    server.elimina = () => { server.righe = server.righe.filter((r) => r.id !== f1.id); return risposta(200, {}) }
+    fireEvent.click(within(conferma).getByRole('button', { name: 'Elimina' }))
+    await waitFor(() => expect(within(dialogo).getByRole('heading', { level: 3, name: 'Foto 1 di 1' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1))
+    await waitFor(() => expect(dialogo.contains(document.activeElement)).toBe(true))
+    expect(document.activeElement).not.toBe(screen.getByRole('heading', { level: 2, name: /Programmate/, hidden: true }))
+  })
+
+  it('chiuso il dialogo «Apri e correggi» il fuoco torna al comando che l\u2019aveva aperto', async () => {
+    await monta([riga(VEN_16), ferma('liberatoria')])
+    const apri = screen.getByRole('button', { name: 'Apri e correggi i contenuti fermi' })
+    apri.focus()
+    fireEvent.click(apri)
+    const dialogo = await screen.findByRole('dialog', { name: 'Apri e correggi' })
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Chiudi' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(apri)
+  })
+
+  it('se la rilettura dopo un\u2019azione FALLISCE il segnale del fuoco si spegne: una lettura più tardi non sposta il fuoco a sorpresa', async () => {
+    const { rerender } = await monta([riga(OGGI_16), riga(VEN_16)])
+    const pulsante = screen.getByRole('button', { name: 'Pubblica subito i contenuti di oggi alle 16:00' })
+    pulsante.focus()
+    fireEvent.click(pulsante)
+    const dialogo = await screen.findByRole('dialog')
+    // La PATCH riesce, ma la rilettura che segue cade.
+    const fetchOriginale = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') return risposta(200, { esiti: [{ id: 'x', esito: 'pubblicata' }] })
+      return risposta(500, {})
+    }))
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Pubblica subito' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(itShared.galleriaProgrammateErroreLettura))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // Il fuoco è altrove (qualunque cosa, qui il corpo della pagina): una lettura riuscita dopo non deve riportarlo sul titolo.
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    expect(document.activeElement).toBe(document.body)
+    vi.stubGlobal('fetch', fetchOriginale)
+    server.righe = [riga(VEN_16)]
+    rerender(<ProgrammateSection query="classe=2A" ricarica={1} />)
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Programmate (1)' })).toBeInTheDocument())
+    await new Promise((r) => setTimeout(r, 30))
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it('gli esiti stanno in una regione viva che c’è già prima dell’azione', async () => {
     const { container } = await monta([riga(OGGI_16)])
     const regione = container.querySelector('[role="status"]')

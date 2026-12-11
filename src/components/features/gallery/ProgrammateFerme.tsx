@@ -1,5 +1,6 @@
 'use client'
 
+import type { Ref } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { Film } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
@@ -34,9 +35,14 @@ export interface ProgrammateFermeProps {
   onCambiaOrario: (riga: RigaProgrammata) => void
   onElimina: (riga: RigaProgrammata) => void
   onChiudi: () => void
+  /**
+   * La radice del contenuto del dialogo: la sezione la usa per tenere il fuoco DENTRO il dialogo quando il comando premuto sparisce
+   * (la riga è stata eliminata o pubblicata) e per un attimo il fuoco cadrebbe sul corpo della pagina.
+   */
+  contenutoRef?: Ref<HTMLDivElement>
 }
 
-export function ProgrammateFerme({ righe, occupato, onRiprova, onCambiaOrario, onElimina, onChiudi }: ProgrammateFermeProps) {
+export function ProgrammateFerme({ righe, occupato, onRiprova, onCambiaOrario, onElimina, onChiudi, contenutoRef }: ProgrammateFermeProps) {
   const t = useTranslations('shared')
   const locale = useLocale()
   const adesso = new Date().getTime()
@@ -48,6 +54,7 @@ export function ProgrammateFerme({ righe, occupato, onRiprova, onCambiaOrario, o
       title={t('galleriaProgrammateApriECorreggi')}
       className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-card bg-kidville-white p-5 shadow-xl"
     >
+      <div ref={contenutoRef} tabIndex={-1} className="outline-none">
       <h2 className="mb-3 font-barlow text-lg font-bold uppercase leading-tight text-kidville-green">
         {t('galleriaProgrammateApriECorreggi')}
       </h2>
@@ -123,6 +130,7 @@ export function ProgrammateFerme({ righe, occupato, onRiprova, onCambiaOrario, o
       </ul>
       <div className="mt-4 flex justify-end">
         <Btn variant="ghost" size="sm" className="min-h-[44px]" onClick={onChiudi}>{t('chiudi')}</Btn>
+      </div>
       </div>
     </Modal>
   )
