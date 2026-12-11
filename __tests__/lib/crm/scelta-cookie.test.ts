@@ -10,14 +10,18 @@ import { SEDE_A, SEDE_B, SEDE_E2E } from '../../fixtures/sedi'
 const h = vi.hoisted(() => ({
   db: {} as Record<string, Record<string, unknown>[]>,
   errori: {} as Record<string, { code: string; message?: string }>,
+  /** Il guasto che c'è solo alla PRIMA connessione (revisione finale: un tentativo in più). */
+  erroriPrimaVolta: null as Record<string, { code: string; message?: string }> | null,
   log: [] as unknown[][],
   scritture: [] as { tabella: string; operazione: string; valori: Record<string, unknown>[] }[],
 }))
 
 vi.mock('@/lib/supabase/server-client', () => ({
-  createAdminClient: async () => creaFintoSupabase(h.db as DBFinto, [], {
-    errori: h.errori as Record<string, ErrorePostgrest>, scritture: h.scritture as never,
-  }),
+  createAdminClient: async () => {
+    const errori = h.erroriPrimaVolta ?? h.errori
+    h.erroriPrimaVolta = null
+    return creaFintoSupabase(h.db as DBFinto, [], { errori: errori as Record<string, ErrorePostgrest>, scritture: h.scritture as never })
+  },
 }))
 vi.mock('@/lib/logging/logger', async (originale) => ({
   ...(await originale<typeof import('@/lib/logging/logger')>()),
@@ -45,6 +49,7 @@ const esito = () => h.log.map((a) => a[2] as Record<string, unknown>).filter((c)
 
 beforeEach(() => {
   h.errori = {}
+  h.erroriPrimaVolta = null
   h.log = []
   h.scritture = []
   h.db = {
@@ -134,12 +139,30 @@ describe('registraNoDopoInvio', () => {
     expect(scritti()).toHaveLength(1)
   })
 
-  it('un guasto del database non lancia e non scrive: una riga error, senza l’identificativo né dati della famiglia', async () => {
+  it('un guasto del database non lancia e non scrive: riprova una volta, poi una riga error, senza l’identificativo né dati della famiglia', async () => {
     h.db.crm_eventi.push(richiesta({ cookie: 'si', evento: R }))
     h.errori = { crm_eventi: { code: '08006', message: 'connessione persa' } }
     await expect(registraNoDopoInvio(R)).resolves.toBeUndefined()
-    expect(esito()).toEqual(['no-non-registrato'])
-    expect(h.log.some((a) => a[1] === 'error')).toBe(true)
+    expect(esito()).toEqual(['riprovo', 'no-non-registrato'])
+    expect(h.log.filter((a) => a[1] === 'error')).toHaveLength(1)
+    expect(scritti()).toEqual([])
+  })
+
+  // Revisione finale (11/12/2026): la famiglia ha già avuto il suo 204 e il browser ha già dimenticato l'identificativo;
+  // un guasto di un attimo non deve perdere il «No».
+  it.each([
+    ['nella ricerca della richiesta', { crm_eventi: { code: '08006', message: 'connessione persa' } }],
+    ['nella lettura della scheda', { crm_schede: { code: '57014', message: 'tempo scaduto' } }],
+    ['nella scrittura dell’evento', { 'crm_eventi:insert': { code: '08006', message: 'connessione persa' } }],
+  ])('un guasto di un attimo %s: si riprova una volta e il «No» arriva', async (_n, errori) => {
+    h.db.crm_eventi.push(richiesta({ cookie: 'si', evento: R }))
+    h.erroriPrimaVolta = errori
+    await registraNoDopoInvio(R)
+    expect(scritti()).toEqual([expect.objectContaining({ scheda_id: SCHEDA, tipo: 'modificata', dati: DATI_NO_DOPO_INVIO })])
+    expect(esito()).toEqual(['riprovo', 'no-registrato'])
+    // Nessuna riga error di questa operazione (la scrittura fallita la segnala `registraEvento`, con la sua operazione).
+    const erroriNostri = h.log.filter((a) => a[1] === 'error' && (a[2] as Record<string, unknown>)?.operazione === 'crm/scelta-cookie:no-dopo-invio')
+    expect(erroriNostri).toEqual([])
   })
 
   it('nei log mai l’identificativo, il nome o il numero', async () => {

@@ -33,8 +33,13 @@ export const SCRIPT_TESTA =
  *
  * Il «No» dopo l'invio (regia, 11/12/2026): la pagina di grazie, se la scelta non è «No», tiene l'identificativo casuale
  * della richiesta nel cookie tecnico `kv_richiesta` (180 giorni, solo per le pagine `/visita`) con `kvRicorda(r)`.
- * Ogni «No», dal riquadro o dal modulo, lo manda a `POST /api/public/visita/ritiro` (nel corpo, mai nell'indirizzo) e lo
- * cancella: parte una volta sola, e un «Accetto» dopo non manda niente. Il server controlla da sé che la scheda dica «sì».
+ * Ogni «No», dal riquadro o dal modulo, lo manda a `POST /api/public/visita/ritiro` (nel corpo, mai nell'indirizzo), e
+ * un «Accetto» dopo non manda niente. Il server controlla da sé che la scheda dica «sì».
+ *
+ * Il cookie si cancella solo quando la porta ha risposto (revisione finale, 11/12/2026): se la risposta non arriva o non
+ * è buona (troppe richieste, un guasto) resta, e la prima pagina `/visita` aperta con la scelta «No» lo rimanda da sola.
+ * 400 vuol dire un identificativo che la porta non accetterà mai: si cancella lo stesso. Senza risposta per la rete si
+ * prova subito anche il beacon. Due invii dello stesso «No» non fanno danni: dopo il primo la scheda dice già «no».
  */
 export function scriptConsenso(pixelId: string, googleId: string): string {
   return `(function(w,d){var ID=${JSON.stringify(pixelId)},GA=${JSON.stringify(googleId)},b=d.getElementById('biscotti'),` +
@@ -42,9 +47,10 @@ export function scriptConsenso(pixelId: string, googleId: string): string {
     `function letto(){var m=d.cookie.match(/(?:^|; )kv_consenso=(si|no)/);return m?m[1]:null}` +
     `var K='kv_richiesta=',KP='; Path=/visita; SameSite=Lax'+S;` +
     `w.kvRicorda=function(r){if(letto()!='no')d.cookie=K+r+'; Max-Age=15552000'+KP};` +
-    `function ritira(){var m=d.cookie.match(/(?:^|; )kv_richiesta=([0-9a-f-]{36})/),u='/api/public/visita/ritiro',c;if(!m)return;` +
-    `d.cookie=K+'; Max-Age=0'+KP;c=JSON.stringify({r:m[1]});var n=navigator;` +
-    `if(!(n.sendBeacon&&n.sendBeacon(u,c))&&w.fetch)fetch(u,{method:'POST',body:c,keepalive:!0}).catch(function(){})}` +
+    `function ritira(){var m=d.cookie.match(/(?:^|; )kv_richiesta=([0-9a-f-]{36})/),u='/api/public/visita/ritiro',n=navigator,c;` +
+    `if(!m)return;c=JSON.stringify({r:m[1]});function via(){d.cookie=K+'; Max-Age=0'+KP}` +
+    `if(w.fetch)fetch(u,{method:'POST',body:c,keepalive:!0}).then(function(x){if(x.ok||x.status==400)via()})` +
+    `.catch(function(){if(n.sendBeacon)n.sendBeacon(u,c)});else if(n.sendBeacon&&n.sendBeacon(u,c))via()}` +
     `function P(v){return{ad_storage:v,ad_user_data:v,ad_personalization:v,analytics_storage:v}}` +
     `function js(u){var t=d.createElement('script');t.async=!0;t.src=u;d.head.appendChild(t)}` +
     `function id(){var m=d.cookie.match(/(?:^|; )_ga=GA\\d\\.\\d\\.(\\d+\\.\\d+)(?:;|$)/);if(m)return m[1];` +
@@ -65,7 +71,7 @@ export function scriptConsenso(pixelId: string, googleId: string): string {
     `b.querySelector('.si').onclick=function(){scegli('si')};b.querySelector('.no').onclick=function(){scegli('no')};` +
     `[].forEach.call(F,function(i){i.onchange=function(){scegli(i.value)}});` +
     `var r=d.getElementById('rivedi-cookie');if(r)r.onclick=function(){b.className='biscotti aperto'};` +
-    `var c=letto();if(c){segna(c);if(c=='si')carica()}else b.className='biscotti aperto';` +
+    `var c=letto();if(c){segna(c);if(c=='si')carica();else ritira()}else b.className='biscotti aperto';` +
     `if(M&&w.IntersectionObserver)new IntersectionObserver(function(x){if(!letto())b.className='biscotti'+(x[0].isIntersecting?'':' aperto')})` +
     `.observe(M)})(window,document)`
 }

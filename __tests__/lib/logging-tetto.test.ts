@@ -346,6 +346,12 @@ const FETCH_SENZA_TETTO = new Map<string, string>([
         'BROWSER: `GET /api/diary/config`, una nostra route, con la cache di promesse che '
         + 'impedisce alle tre parti della pagina del diario di chiederla tre volte (sei con '
         + 'StrictMode). Stessa forma, stesso motivo: il tetto sta nella route, non nel chiamante.'],
+    ['src/lib/landing/script.ts',
+        'BROWSER, dentro una STRINGA: il file sta sul server ma la `fetch` non la esegue mai il server, la mette nello '
+        + 'script inline della pagina /visita, che deve stare sotto 8 KB senza librerie (né `externalFetch` né altro). È '
+        + 'il «No» ai cookie dato dopo l’invio, verso la nostra porta `POST /api/public/visita/ritiro`, stessa origine. '
+        + 'Il tetto non serve: la porta risponde subito 204 e lavora dopo; se la risposta non arriva il cookie resta e la '
+        + 'pagina dopo riprova (`keepalive`, poi beacon).'],
     ['src/lib/native/camera.ts',
         'NON È RETE: `fetch(dataUrl)` su una `data:` URL è il modo standard di trasformare in `Blob` '
         + 'la foto che il plugin ha già in memoria. Non esce niente dal dispositivo, non c\'è nessun '

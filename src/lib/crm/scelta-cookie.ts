@@ -82,41 +82,53 @@ const OPERAZIONE_NO = 'crm/scelta-cookie:no-dopo-invio'
  * mai l'identificativo.
  */
 export async function registraNoDopoInvio(r: string): Promise<void> {
-  const log = (livello: 'info' | 'error', esito: string, extra: Record<string, unknown> = {}, err?: unknown) =>
+  const log = (livello: 'info' | 'warn' | 'error', esito: string, extra: Record<string, unknown> = {}, err?: unknown) =>
     logEvento('visita', livello, { operazione: OPERAZIONE_NO, esito, ...extra }, err)
-  try {
-    const supabase = await createAdminClient()
-    const sedi = await sediReali(supabase, OPERAZIONE_NO)
-    if (sedi.error) throw new Error(`sedi non leggibili: ${sedi.error.code ?? ''}`)
-    const note = sedi.tutte.map((s) => s.id)
-    if (note.length === 0) return log('info', 'nessuna-richiesta')
-
-    const { data: trovate, error } = await supabase.from('crm_eventi').select('scheda_id, scuola_id')
-      .eq('tipo', 'richiesta_sito').eq('dati->>evento', r).in('scuola_id', note).limit(1)
-    if (error) throw new Error(`ricerca della richiesta: ${error.code}`)
-    const trovata = ((trovate ?? []) as { scheda_id: unknown; scuola_id: unknown }[])[0]
-    if (!trovata || typeof trovata.scheda_id !== 'string' || typeof trovata.scuola_id !== 'string') {
-      return log('info', 'nessuna-richiesta')
+  // Un tentativo in più (revisione finale, 11/12/2026): la famiglia ha già avuto il suo 204 e il browser ha già
+  // dimenticato l'identificativo, quindi un guasto di un attimo qui perderebbe il «No». Il secondo giro rilegge tutto
+  // da capo con una connessione nuova; scrivere due volte non si può, perché dopo il primo «No» la scelta è già «no».
+  for (let tentativo = 1; ; tentativo++) {
+    try {
+      const { esito, campi } = await unTentativo(r)
+      return log('info', esito, campi)
+    } catch (err) {
+      if (tentativo >= 2) return log('error', 'no-non-registrato', {}, err)
+      log('warn', 'riprovo', {}, err)
     }
-    const schedaId = trovata.scheda_id
-    const scuolaId = trovata.scuola_id
-    const campi = { entita_id: schedaId, scuola_id: scuolaId }
-
-    const [scheda, cookie] = await Promise.all([
-      supabase.from('crm_schede').select('id, anonimizzata_il').eq('id', schedaId).eq('scuola_id', scuolaId).maybeSingle(),
-      leggiSceltaCookie(supabase, schedaId, scuolaId),
-    ])
-    if (scheda.error) throw new Error(`lettura della scheda: ${scheda.error.code}`)
-    if (!scheda.data) return log('info', 'nessuna-richiesta', campi)
-    if ((scheda.data as { anonimizzata_il?: unknown }).anonimizzata_il) return log('info', 'scheda-anonimizzata', campi)
-    if (cookie.scelta !== 'si') return log('info', 'niente-da-cambiare', campi)
-
-    const scritto = await registraEvento(supabase, {
-      schedaId, scuolaId, tipo: 'modificata', autore: null, autoreVia: 'sistema', dati: { ...DATI_NO_DOPO_INVIO },
-    })
-    if (!scritto) return log('error', 'no-non-registrato', campi)
-    log('info', 'no-registrato', campi)
-  } catch (err) {
-    log('error', 'no-non-registrato', {}, err)
   }
+}
+
+/** Una lettura e, se serve, una scrittura. Lancia a ogni guasto, così chi chiama può riprovare. */
+async function unTentativo(r: string): Promise<{ esito: string; campi?: Record<string, unknown> }> {
+  const supabase = await createAdminClient()
+  const sedi = await sediReali(supabase, OPERAZIONE_NO)
+  if (sedi.error) throw new Error(`sedi non leggibili: ${sedi.error.code ?? ''}`)
+  const note = sedi.tutte.map((s) => s.id)
+  if (note.length === 0) return { esito: 'nessuna-richiesta' }
+
+  const { data: trovate, error } = await supabase.from('crm_eventi').select('scheda_id, scuola_id')
+    .eq('tipo', 'richiesta_sito').eq('dati->>evento', r).in('scuola_id', note).limit(1)
+  if (error) throw new Error(`ricerca della richiesta: ${error.code}`)
+  const trovata = ((trovate ?? []) as { scheda_id: unknown; scuola_id: unknown }[])[0]
+  if (!trovata || typeof trovata.scheda_id !== 'string' || typeof trovata.scuola_id !== 'string') {
+    return { esito: 'nessuna-richiesta' }
+  }
+  const schedaId = trovata.scheda_id
+  const scuolaId = trovata.scuola_id
+  const campi = { entita_id: schedaId, scuola_id: scuolaId }
+
+  const [scheda, cookie] = await Promise.all([
+    supabase.from('crm_schede').select('id, anonimizzata_il').eq('id', schedaId).eq('scuola_id', scuolaId).maybeSingle(),
+    leggiSceltaCookie(supabase, schedaId, scuolaId),
+  ])
+  if (scheda.error) throw new Error(`lettura della scheda: ${scheda.error.code}`)
+  if (!scheda.data) return { esito: 'nessuna-richiesta', campi }
+  if ((scheda.data as { anonimizzata_il?: unknown }).anonimizzata_il) return { esito: 'scheda-anonimizzata', campi }
+  if (cookie.scelta !== 'si') return { esito: 'niente-da-cambiare', campi }
+
+  const scritto = await registraEvento(supabase, {
+    schedaId, scuolaId, tipo: 'modificata', autore: null, autoreVia: 'sistema', dati: { ...DATI_NO_DOPO_INVIO },
+  })
+  if (!scritto) throw new Error('scrittura dell’evento: non riuscita')
+  return { esito: 'no-registrato', campi }
 }
