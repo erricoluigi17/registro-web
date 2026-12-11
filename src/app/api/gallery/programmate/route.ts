@@ -61,7 +61,28 @@ const bodySchema = z
     }
   })
 
-type EsitoId = 'riprogrammata' | 'pubblicata' | 'ferma-liberatoria' | 'non-programmata' | 'non-trovata' | 'non-autorizzata'
+type EsitoId =
+  | 'riprogrammata'
+  | 'pubblicata'
+  | 'ferma-liberatoria'
+  | 'non-programmata'
+  | 'non-trovata'
+  | 'non-autorizzata'
+  | 'anno-chiuso'
+
+/** I due codici con cui il controllo dell'anno scolastico rifiuta: l'anno del contenuto è chiuso o si sta chiudendo. */
+const CODICI_ANNO_CHIUSO = new Set(['SEZIONE_SOLA_LETTURA', 'SEZIONE_IN_CHIUSURA'])
+
+/** Il `codice` del corpo di un rifiuto già pronto (la risposta resta intatta: si legge una copia). `null` se non si legge. */
+async function codiceDelRifiuto(response: Response): Promise<string | null> {
+  try {
+    const corpo = (await response.clone().json()) as { codice?: unknown }
+    return typeof corpo?.codice === 'string' ? corpo.codice : null
+  } catch (e) {
+    logEvento('galleria', 'info', { operazione: OPERAZIONE, esito: 'rifiuto-senza-codice-leggibile' }, e)
+    return null
+  }
+}
 
 /** Le colonne che la regola del titolo legge, più quelle che il log e l'audit usano. Mai la didascalia. */
 const COLONNE = 'id, scuola_id, anno_id, uploaded_by, target_classes, tag_students, programmata_per'
@@ -142,6 +163,14 @@ export const PATCH = withRoute('gallery/programmate:PATCH', async (request: Requ
         // 403 = non ne ha titolo (per questo id soltanto); un 500 è un guasto di lettura di supporto e ferma la richiesta
         // PRIMA di qualunque scrittura.
         if (titolo.response.status !== 403) return titolo.response
+        // L'anno scolastico del contenuto è chiuso (o in chiusura): non è un problema di titolo, e alla maestra non va detto «non
+        // sono tuoi». Si distingue dal codice del rifiuto; il warn lo porta, così chi legge il log vede il motivo vero.
+        const codiceRifiuto = await codiceDelRifiuto(titolo.response)
+        if (codiceRifiuto && CODICI_ANNO_CHIUSO.has(codiceRifiuto)) {
+          logEvento('galleria', 'warn', { operazione: OPERAZIONE, esito: 'anno-chiuso', entita_id: id, error_code: codiceRifiuto })
+          esiti.set(id, 'anno-chiuso')
+          continue
+        }
         logEvento('galleria', 'warn', { operazione: OPERAZIONE, esito: 'non-autorizzata', entita_id: id })
         esiti.set(id, 'non-autorizzata')
         continue

@@ -512,6 +512,23 @@ describe('Pubblica subito', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('«anno-chiuso» ha il suo testo e NON dice «non sono tuoi»', async () => {
+    await monta([riga(VEN_16), riga(VEN_16)])
+    server.patch = ({ ids }) => risposta(200, {
+      esiti: [
+        { id: ids[0], esito: 'anno-chiuso' },
+        { id: ids[1], esito: 'anno-chiuso' },
+      ],
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pubblica subito' }))
+    const stato = await screen.findByRole('status')
+    await waitFor(() => expect(stato).toHaveTextContent('L’anno scolastico di questi contenuti è chiuso: non si possono più cambiare. Usciranno da soli all’orario scelto.'))
+    expect(stato).not.toHaveTextContent('non sono tuoi')
+    expect(stato).not.toHaveTextContent('pubblicat')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('un 500 a metà elenco mostra l’errore E rilegge l’elenco (alcuni id possono essere già cambiati)', async () => {
     const onCambiate = vi.fn()
     await monta([riga(VEN_16), riga(VEN_16)], { onCambiate })

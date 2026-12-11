@@ -931,6 +931,7 @@
   "galleriaProgrammateElemento": "{tipo, select, video {video} other {foto}} {n} di {totale}",
   "galleriaProgrammateMancaLiberatoria": "Manca ancora una liberatoria: restano ferme.",
   "galleriaProgrammateNonTuoi": "Alcuni contenuti non sono tuoi: non sono stati toccati.",
+  "galleriaProgrammateAnnoChiuso": "L’anno scolastico di questi contenuti è chiuso: non si possono più cambiare. Usciranno da soli all’orario scelto.",
   "galleriaProgrammateEsitoOrario": "{count, plural, one {# contenuto riprogrammato.} other {# contenuti riprogrammati.}}",
   "galleriaProgrammateEsitoPubblicati": "{count, plural, one {# contenuto pubblicato.} other {# contenuti pubblicati.}}",
   "galleriaProgrammateEsitoEliminati": "{count, plural, one {# contenuto eliminato.} other {# contenuti eliminati.}}",

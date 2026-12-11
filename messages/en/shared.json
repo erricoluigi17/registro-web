@@ -931,6 +931,7 @@
   "galleriaProgrammateElemento": "{tipo, select, video {video} other {photo}} {n} of {totale}",
   "galleriaProgrammateMancaLiberatoria": "A consent form is still missing: they stay on hold.",
   "galleriaProgrammateNonTuoi": "Some items are not yours: they were left untouched.",
+  "galleriaProgrammateAnnoChiuso": "The school year of these items is closed: they can no longer be changed. They will go out on their own at the chosen time.",
   "galleriaProgrammateEsitoOrario": "{count, plural, one {# item rescheduled.} other {# items rescheduled.}}",
   "galleriaProgrammateEsitoPubblicati": "{count, plural, one {# item published.} other {# items published.}}",
   "galleriaProgrammateEsitoEliminati": "{count, plural, one {# item deleted.} other {# items deleted.}}",

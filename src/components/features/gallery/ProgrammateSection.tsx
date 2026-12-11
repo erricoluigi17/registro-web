@@ -32,7 +32,7 @@ import { ProgrammateFerme, type RigaProgrammata } from '@/components/features/ga
  * (e dopo un DELETE interrotto) la sezione rilegge l'elenco oltre a mostrare l'errore, invece di fidarsi di ciò che aveva.
  *
  * ── ESITI PER ID ─────────────────────────────────────────────────────────────
- * `ferma-liberatoria` e `non-autorizzata` hanno un testo. `non-programmata` e `non-trovata` NO: il contenuto è già uscito o
+ * `ferma-liberatoria`, `non-autorizzata` e `anno-chiuso` hanno un testo. `non-programmata` e `non-trovata` NO: il contenuto è già uscito o
  * è stato eliminato nel frattempo, ed è esattamente ciò che la rilettura mostra.
  *
  * ── IL FUOCO ─────────────────────────────────────────────────────────────────
@@ -60,7 +60,7 @@ const PAGINA = 100
 const TETTO = 500
 
 type Errore = 'lettura' | { testo: string }
-type EsitoId = 'riprogrammata' | 'pubblicata' | 'ferma-liberatoria' | 'non-programmata' | 'non-trovata' | 'non-autorizzata'
+type EsitoId = 'riprogrammata' | 'pubblicata' | 'ferma-liberatoria' | 'non-programmata' | 'non-trovata' | 'non-autorizzata' | 'anno-chiuso'
 
 interface Gruppo {
   chiave: string
@@ -257,6 +257,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
     if (riuscite > 0) avv.push(t(a.tipo === 'orario' ? 'galleriaProgrammateEsitoOrario' : 'galleriaProgrammateEsitoPubblicati', { count: riuscite }))
     if (esiti.some((e) => e.esito === 'ferma-liberatoria')) avv.push(t('galleriaProgrammateMancaLiberatoria'))
     if (esiti.some((e) => e.esito === 'non-autorizzata')) avv.push(t('galleriaProgrammateNonTuoi'))
+    if (esiti.some((e) => e.esito === 'anno-chiuso')) avv.push(t('galleriaProgrammateAnnoChiuso'))
     await concludi(perimetro, avv, erroreTesto === null ? null : { testo: erroreTesto })
     // Anche dopo un errore: un guasto a metà elenco può avere già pubblicato qualcosa, e la griglia deve saperlo.
     onCambiate?.()
