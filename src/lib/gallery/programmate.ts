@@ -137,8 +137,12 @@ export async function annunciaUscite(
 
   let annunciati = 0
   let falliti = 0
+  let tentate = 0
   for (const riga of (data ?? []) as RigaDaAnnunciare[]) {
-    if (Date.now() > scadenza) break
+    // Ogni giro tenta SEMPRE almeno un annuncio: la scadenza taglia solo dal secondo in poi. Se rilascio e avvisi agli autori
+    // consumassero il tetto a ogni giro, senza questa garanzia gli annunci non partirebbero mai (e dopo 24 ore si perderebbero).
+    if (tentate > 0 && Date.now() > scadenza) break
+    tentate++
 
     // I bambini taggati che sono ancora nella sede (minuscoli e senza doppioni, come per i video).
     const taggati = [...new Set((riga.tag_students ?? []).map((id) => id.toLowerCase()))]

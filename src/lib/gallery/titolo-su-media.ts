@@ -138,7 +138,7 @@ export async function alunniTaggatiNeiMieiMediaVivi(
  */
 export async function titoloAGestireMedia(
     supabase: SupabaseAdmin,
-    args: { utente: AppUser; media: MediaPerTitolo; operazione: string },
+    args: { utente: AppUser; media: MediaPerTitolo; operazione: string; /** Salta il controllo dell'anno chiuso: serve a chi vuole sapere se il TITOLO c'è a prescindere dall'anno. */ senzaControlloAnno?: boolean },
 ): Promise<{ ok: true; ruolo: string | undefined; sedeMedia: string } | { ok: false; response: NextResponse }> {
     const { utente, media, operazione } = args;
     const userId = utente.id;
@@ -171,8 +171,10 @@ export async function titoloAGestireMedia(
         return { ok: false, response: NextResponse.json({ error: 'Media fuori dal tuo plesso', codice: 'SEDE_NON_ACCESSIBILE' }, { status: 403 }) };
     }
     // Una foto di un anno `in_chiusura` o `chiuso` non la elimina un docente, neanche chi l'ha caricata (lotto 8).
-    const annoChiusoDelete = await assertRigaDiAnnoScrivibile(supabase, utente, media, operazione);
-    if (annoChiusoDelete) return { ok: false, response: annoChiusoDelete };
+    if (!args.senzaControlloAnno) {
+        const annoChiusoDelete = await assertRigaDiAnnoScrivibile(supabase, utente, media, operazione);
+        if (annoChiusoDelete) return { ok: false, response: annoChiusoDelete };
+    }
 
     // 2. Recupera il ruolo dell'utente da utenti
     const { data: utentiRecord, error: errRuolo } = await supabase

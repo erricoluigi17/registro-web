@@ -506,6 +506,25 @@ describe('PATCH /api/gallery/programmate — anno scolastico chiuso: il motivo v
         expect(scrittureSu('galleria_media_v2')).toHaveLength(0)
     })
 
+    it('ORDINE dei controlli: l’anno viene DOPO il permesso: un contenuto non tuo, in anno chiuso, è `non-autorizzata`', async () => {
+        h.annoRifiutatoPer = { [PROG_1]: 'SEZIONE_SOLA_LETTURA' }
+        const res = await chiama({ ids: [PROG_1], azione: 'pubblica_subito' }, EDU_X)
+        expect((await res.json()).esiti).toEqual([{ id: PROG_1, esito: 'non-autorizzata' }])
+        expect(eventi().some((c) => (c[2] as Riga).esito === 'anno-chiuso')).toBe(false)
+        expect(h.rilascia).not.toHaveBeenCalled()
+    })
+
+    it('ORDINE dei controlli: l’anno viene DOPO «ancora programmata»: un contenuto già uscito, in anno chiuso, è `non-programmata` (niente «usciranno da soli»)', async () => {
+        h.annoRifiutatoPer = { [VIVA]: 'SEZIONE_IN_CHIUSURA', [PROG_CESTINATA]: 'SEZIONE_IN_CHIUSURA' }
+        const res = await chiama({ ids: [VIVA, PROG_CESTINATA], azione: 'cambia_orario', programmata_per: NUOVO_ORARIO }, SEGR_A)
+        expect((await res.json()).esiti).toEqual([
+            { id: VIVA, esito: 'non-programmata' },
+            { id: PROG_CESTINATA, esito: 'non-programmata' },
+        ])
+        expect(eventi().some((c) => (c[2] as Riga).esito === 'anno-chiuso')).toBe(false)
+        expect(h.scritture).toHaveLength(0)
+    })
+
     it('un rifiuto vero (nessun titolo) resta `non-autorizzata`, con il suo warn di sempre', async () => {
         const res = await chiama({ ids: [PROG_1], azione: 'cambia_orario', programmata_per: NUOVO_ORARIO }, EDU_X)
         expect((await res.json()).esiti).toEqual([{ id: PROG_1, esito: 'non-autorizzata' }])

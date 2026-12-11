@@ -85,11 +85,12 @@ async function codiceDelRifiuto(response: Response): Promise<string | null> {
 }
 
 /** Le colonne che la regola del titolo legge, più quelle che il log e l'audit usano. Mai la didascalia. */
-const COLONNE = 'id, scuola_id, anno_id, uploaded_by, target_classes, tag_students, programmata_per'
+const COLONNE = 'id, scuola_id, anno_id, uploaded_by, target_classes, tag_students, programmata_per, eliminato_il'
 
 interface RigaMedia extends MediaPerTitolo {
   id: string
   programmata_per: string | null
+  eliminato_il?: string | null
 }
 
 /** L'impianto non ha le colonne o la funzione nuove: si risponde 503 e non si fa altro. */
@@ -167,6 +168,21 @@ export const PATCH = withRoute('gallery/programmate:PATCH', async (request: Requ
         // sono tuoi». Si distingue dal codice del rifiuto; il warn lo porta, così chi legge il log vede il motivo vero.
         const codiceRifiuto = await codiceDelRifiuto(titolo.response)
         if (codiceRifiuto && CODICI_ANNO_CHIUSO.has(codiceRifiuto)) {
+          // L'ordine dei controlli per id: sede (già sopra: `non-trovata`), permesso, contenuto ancora programmato, e SOLO alla fine
+          // l'anno. Il testo dell'anno chiuso promette «usciranno da soli»: è vero soltanto per chi ha titolo e per un contenuto
+          // ancora in attesa. Il controllo dell'anno sta dentro la regola del titolo e vi passa per primo: qui si rifà la domanda
+          // del solo titolo, senza l'anno.
+          const soloTitolo = await titoloAGestireMedia(supabase, { utente: auth.user, media, operazione: OPERAZIONE, senzaControlloAnno: true })
+          if (!soloTitolo.ok) {
+            if (soloTitolo.response.status !== 403) return soloTitolo.response
+            logEvento('galleria', 'warn', { operazione: OPERAZIONE, esito: 'non-autorizzata', entita_id: id })
+            esiti.set(id, 'non-autorizzata')
+            continue
+          }
+          if (media.programmata_per === null || media.eliminato_il != null) {
+            esiti.set(id, 'non-programmata')
+            continue
+          }
           logEvento('galleria', 'warn', { operazione: OPERAZIONE, esito: 'anno-chiuso', entita_id: id, error_code: codiceRifiuto })
           esiti.set(id, 'anno-chiuso')
           continue

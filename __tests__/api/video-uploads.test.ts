@@ -1137,7 +1137,7 @@ describe('POST /api/video-uploads — un video PROGRAMMATO (`programmata_per`)',
     expect(h.rpc).not.toHaveBeenCalled()
   })
 
-  it('gli ALTRI rifiuti di schema restano 400 «Dati non validi» senza codice (orario in forma sbagliata; orario su un canale che non è la Galleria)', async () => {
+  it('gli ALTRI rifiuti di schema restano 400 «Dati non validi» senza codice (orario in forma sbagliata; orario senza destinatari)', async () => {
     h.requireDocente.mockResolvedValue({ user: { id: DOCENTE, role: 'segreteria', scuola_id: SEDE } })
     const sbagliato = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: 'domani' }))
     expect(sbagliato.status).toBe(400)
