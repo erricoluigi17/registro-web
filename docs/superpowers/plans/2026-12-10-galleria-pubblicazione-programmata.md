@@ -423,8 +423,9 @@ I compiti si eseguono **in fila, dall'1 al 12**, uno alla volta nella stessa cop
 ## Esito della PR di pulizia (11/12/2026)
 
 La PR [#337](https://github.com/erricoluigi17/registro-web/pull/337) è stata unita l'11/12/2026 dopo il sì scritto del titolare;
-le due migrazioni le ha applicate l'integrazione, una volta ciascuna. Niente di ciò che segue cambia che cosa una famiglia vede
-o quando viene avvisata, e la PR di pulizia non porta migrazioni.
+le due migrazioni le ha applicate l'integrazione, una volta ciascuna. Niente di ciò che segue cambia che cosa una famiglia vede.
+Sull'avviso cambia una cosa sola: è legato al giorno di uscita, così un ritentativo a cavallo della mezzanotte non lo duplica.
+La PR di pulizia non porta migrazioni.
 
 **Fatto**
 
@@ -435,7 +436,7 @@ o quando viene avvisata, e la PR di pulizia non porta migrazioni.
 - Fotografie del database rigenerate (tutte e undici) e `MIGRAZIONI_ATTESE_AL_MERGE` svuotata, compresa la voce delle «porte di
   vendita» del CRM del 15/11, mai ripresa.
 - Server: il giorno dell'avviso è il giorno di `pubblicata_il`; anno scolastico chiuso con il suo esito (`anno-chiuso`) e il suo
-  testo; video programmati con lo stesso codice delle foto (`PROGRAMMAZIONE_CON_COMPETENZA`) e con il numero dei bambini usciti
+  testo, che non promette l'uscita ai contenuti fermi; video programmati con lo stesso codice delle foto (`PROGRAMMAZIONE_CON_COMPETENZA`) e con il numero dei bambini usciti
   dalla sede; il tetto di 45 secondi vale per il giro intero, e ogni giro tenta comunque almeno un annuncio.
 - Schermate: comandi alti 44 px; fuoco dopo un'azione dalle «Ferme»; riga «elenco tagliato» oltre i 500 contenuti; nota
   tranquilla senza rete, con rilettura al ritorno in linea; lotto misto detto per intero; conto della coda offline azzerato al

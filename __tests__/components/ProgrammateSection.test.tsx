@@ -747,7 +747,7 @@ describe('Pubblica subito', () => {
     fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti/ }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pubblica subito' }))
     const stato = await screen.findByRole('status')
-    await waitFor(() => expect(stato).toHaveTextContent('L’anno scolastico di questi contenuti è chiuso: non si possono più cambiare. Usciranno da soli all’orario scelto.'))
+    await waitFor(() => expect(stato).toHaveTextContent('L’anno scolastico di questi contenuti è chiuso: da qui non si possono più cambiare. Quelli in attesa escono da soli all’orario scelto; per quelli fermi chiedi alla segreteria.'))
     expect(stato).not.toHaveTextContent('non sono tuoi')
     expect(stato).not.toHaveTextContent('pubblicat')
     expect(screen.queryByRole('alert')).toBeNull()
