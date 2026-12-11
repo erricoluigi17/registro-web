@@ -58,9 +58,12 @@ export const LIMITE_RILASCIO_PER_GIRO = 200
 /** Le uscite più vecchie non si annunciano più: è la finestra che vede anche il giro SQL. */
 const ORE_FINESTRA_ANNUNCIO = 24
 /** Quante uscite da annunciare si leggono per giro. */
-const LIMITE_ANNUNCI_PER_GIRO = 500
-/** Il giro dura al massimo 60 secondi (`maxDuration`): dopo questo tempo si smette di annunciare, il resto al giro dopo. */
-const TETTO_ANNUNCI_MS = 45_000
+export const LIMITE_ANNUNCI_PER_GIRO = 500
+/**
+ * Il giro dura al massimo 60 secondi (`maxDuration`): dopo questo tempo, CONTATO DALL'INIZIO DEL GIRO (rilascio e avvisi agli
+ * autori compresi), si smette di annunciare e il resto va al giro dopo.
+ */
+export const TETTO_ANNUNCI_MS = 45_000
 
 export const TITOLO_AVVISO_AUTORI_FERMI = 'Contenuti programmati fermi'
 export const LINK_AVVISO_AUTORI_FERMI = '/teacher/gallery'
@@ -108,8 +111,13 @@ interface RigaDaAnnunciare {
 export async function annunciaUscite(
   supabase: SupabaseClient,
   operazione: string,
+  opzioni: {
+    /** Istante (ms) oltre il quale non si annuncia più. Il giro lo calcola dal proprio inizio; senza, il conto parte da qui. */
+    scadenza?: number
+  } = {},
 ): Promise<{ annunciati: number; falliti: number }> {
   const t0 = Date.now()
+  const scadenza = opzioni.scadenza ?? t0 + TETTO_ANNUNCI_MS
   const soglia = new Date(t0 - ORE_FINESTRA_ANNUNCIO * 3_600_000).toISOString()
   // LETTURA DICHIARATA: `soloVive` = non nel cestino E già uscita (le righe che il giro SQL conta come «da annunciare»).
   const { data, error } = await soloVive(
@@ -130,7 +138,7 @@ export async function annunciaUscite(
   let annunciati = 0
   let falliti = 0
   for (const riga of (data ?? []) as RigaDaAnnunciare[]) {
-    if (Date.now() - t0 > TETTO_ANNUNCI_MS) break
+    if (Date.now() > scadenza) break
 
     // I bambini taggati che sono ancora nella sede (minuscoli e senza doppioni, come per i video).
     const taggati = [...new Set((riga.tag_students ?? []).map((id) => id.toLowerCase()))]
@@ -241,6 +249,9 @@ export type EsitoGiroProgrammate =
 /** Il giro intero: rilascio, avviso agli autori, annuncio. `{ ok: false }` solo se il rilascio non è riuscito. */
 export async function eseguiGiroProgrammate(supabase: SupabaseClient): Promise<EsitoGiroProgrammate> {
   const operazione = OPERAZIONE_GIRO_PROGRAMMATE
+  // Il tetto dell'annuncio parte da QUI: il tempo del rilascio e degli avvisi agli autori (che NON si tagliano: non hanno un
+  // ritentativo) conta, altrimenti il caso peggiore supera i 60 secondi della funzione.
+  const scadenzaAnnuncio = Date.now() + TETTO_ANNUNCI_MS
   const rilascio = await rilasciaProgrammate(supabase, { mediaId: null, subito: false, limite: LIMITE_RILASCIO_PER_GIRO })
   if ('errore' in rilascio) {
     logErrore({ operazione, evento: 'galleria' }, Object.assign(new Error(rilascio.errore.message), { code: rilascio.errore.code }))
@@ -251,7 +262,7 @@ export async function eseguiGiroProgrammate(supabase: SupabaseClient): Promise<E
 
   await avvisaAutoriFerme(supabase, rilascio.righe, operazione)
   // L'annuncio gira anche quando questo giro non ha fatto uscire niente: ritenta chi era fallito al giro prima.
-  const { annunciati, falliti } = await annunciaUscite(supabase, operazione)
+  const { annunciati, falliti } = await annunciaUscite(supabase, operazione, { scadenza: scadenzaAnnuncio })
 
   return { ok: true, usciti, trattenuti, annunciati, annunciFalliti: falliti }
 }
