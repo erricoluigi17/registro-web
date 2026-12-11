@@ -28,7 +28,9 @@ import {
   avvisaAutoriFerme,
   corpoAvvisoAutoriFermi,
   eseguiGiroProgrammate,
+  LIMITE_ANNUNCI_PER_GIRO,
   LIMITE_RILASCIO_PER_GIRO,
+  TETTO_ANNUNCI_MS,
   MINUTI_BUFFER_USCITA_PROGRAMMATA,
   OPERAZIONE_GIRO_PROGRAMMATE,
   rilasciaProgrammate,
@@ -104,7 +106,16 @@ function client() {
         }
         db.ordine.push('lettura')
         db.letture.push({ select, filtri })
-        return Promise.resolve({ data: db.erroreLettura ? null : db.righe, error: db.erroreLettura }).then(onF, onR)
+        // Il finto database RISPETTA `order` e `limit` (un mock piatto sarebbe verde anche con l'ordine sbagliato).
+        let dati = [...db.righe]
+        const ord = filtri.find((f) => f.op === 'order')
+        if (ord) {
+          const col = String(ord.args[0]); const su = (ord.args[1] as { ascending?: boolean } | undefined)?.ascending !== false
+          dati.sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : String(a[col]) > String(b[col]) ? 1 : 0) * (su ? 1 : -1))
+        }
+        const lim = filtri.find((f) => f.op === 'limit')
+        if (lim) dati = dati.slice(0, Number(lim.args[0]))
+        return Promise.resolve({ data: db.erroreLettura ? null : dati, error: db.erroreLettura }).then(onF, onR)
       }
       return b
     },
@@ -185,6 +196,61 @@ describe('annunciaUscite — cosa legge', () => {
   })
 })
 
+describe('annunciaUscite — i tetti di un giro', () => {
+  it('l’ordine: con due uscite, quella con `pubblicata_il` più vecchio viene annunciata (e timbrata) per prima', async () => {
+    db.righe = [
+      riga(M2, { pubblicata_il: '2026-12-10T09:30:00Z' }),
+      riga(M1, { pubblicata_il: '2026-12-10T09:00:00Z' }),
+    ]
+    await annunciaUscite(c(), 'giro-prova')
+    const ordineTimbri = db.timbri.map((t) => t.filtri.map(nome).find((f) => f.startsWith('eq:id,')))
+    expect(ordineTimbri).toEqual([`eq:id,${M1}`, `eq:id,${M2}`])
+  })
+
+  it('il limite di righe per giro: 500 per lettura (il resto lo prende il giro dopo)', async () => {
+    await annunciaUscite(c(), 'giro-prova')
+    expect(LIMITE_ANNUNCI_PER_GIRO).toBe(500)
+    expect(db.letture[0].filtri.find((f) => f.op === 'limit')!.args).toEqual([LIMITE_ANNUNCI_PER_GIRO])
+  })
+
+  it('scadenza GIÀ passata: il giro tenta comunque UN annuncio (e lo timbra), le restanti restano al giro dopo', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-10T10:00:00Z'))
+    db.righe = [riga(M1, { pubblicata_il: '2026-12-10T09:00:00Z' }), riga(M2, { pubblicata_il: '2026-12-10T09:10:00Z' }), riga(M3, { pubblicata_il: '2026-12-10T09:20:00Z' })]
+    const esito = await annunciaUscite(c(), 'giro-prova', { scadenza: Date.now() - 1 })
+    expect(esito).toEqual({ annunciati: 1, falliti: 0 })
+    expect(db.rpc.filter((x) => x.nome === 'notifiche_galleria_accoda')).toHaveLength(1)
+    expect(db.timbri).toHaveLength(1)
+    expect(db.timbri[0].filtri.map(nome)).toContain(`eq:id,${M1}`)
+  })
+
+  it('a metà ciclo: si ferma alla scadenza e lascia le restanti (senza timbro) al giro dopo, in ordine', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-10T10:00:00Z'))
+    db.righe = [riga(M1), riga(M2), riga(M3)]
+    // Ogni avviso «costa» 20 secondi, il tetto è di 45: le tre righe partono a 0, 20 e 40 secondi (la terza è ancora dentro).
+    dest.genitoriDiAlunni.mockImplementation(async () => { vi.setSystemTime(Date.now() + 20_000); return ['p1'] })
+    const esito = await annunciaUscite(c(), 'giro-prova')
+    // t=0 → M1 (fine a 20 s), t=20 → M2 (fine a 40 s), t=40 → M3 (40 < 45: ancora dentro; fine a 60 s)
+    expect(esito).toEqual({ annunciati: 3, falliti: 0 })
+    // Con 4 righe, la quarta parte a t=60 > 45: resta al giro dopo.
+    db.righe = [riga(M1), riga(M2), riga(M3), riga('aaaaaaaa-0000-4000-8000-000000000004')]
+    db.timbri = []; db.rpc = []
+    vi.setSystemTime(new Date('2026-12-10T10:10:00Z'))
+    const esito2 = await annunciaUscite(c(), 'giro-prova')
+    expect(esito2).toEqual({ annunciati: 3, falliti: 0 })
+    expect(db.timbri.map((t) => t.filtri.map(nome).find((f) => f.startsWith('eq:id,')))).toEqual([`eq:id,${M1}`, `eq:id,${M2}`, `eq:id,${M3}`])
+  })
+
+  it('una scadenza passata dal chiamante conta dall’INIZIO del giro, non dall’inizio dell’annuncio', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-10T10:00:00Z'))
+    db.righe = [riga(M1), riga(M2)]
+    dest.genitoriDiAlunni.mockImplementation(async () => { vi.setSystemTime(Date.now() + 10_000); return ['p1'] })
+    // Il giro è partito 40 s fa: restano 5 s. La prima riga (a 40 s) entra, la seconda (a 50 s) no.
+    const esito = await annunciaUscite(c(), 'giro-prova', { scadenza: Date.now() - 40_000 + TETTO_ANNUNCI_MS })
+    expect(esito).toEqual({ annunciati: 1, falliti: 0 })
+    expect(db.timbri).toHaveLength(1)
+  })
+})
+
 describe('annunciaUscite — avviso e timbro', () => {
   it('una riga con famiglie: avviso con buffer di 2 minuti, tag e classi della riga, poi il timbro con `annuncio_il IS NULL` nel filtro', async () => {
     db.righe = [riga(M1, { tag_students: [ALUNNO], target_classes: ['3A'] })]
@@ -243,17 +309,28 @@ describe('annunciaUscite — avviso e timbro', () => {
     expect(e[2].entita_id).toBe(M1)
   })
 
-  it('il GIORNO dell’annuncio è quello dell’uscita (oggi a Roma), non quello del caricamento', async () => {
+  it('il GIORNO dell’annuncio è quello dell’USCITA (giorno di Roma di `pubblicata_il`), non quello in cui si annuncia né quello del caricamento', async () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-10T10:00:00Z'))
-    // Caricato tre giorni fa e uscito adesso: `created_at` della riga non viene nemmeno letta.
-    db.righe = [riga(M1, { created_at: '2026-12-07T08:00:00Z' })]
+    // Caricato tre giorni fa, uscito ieri sera alle 23:30 di Roma e annunciato oggi: il giorno è ieri.
+    db.righe = [riga(M1, { created_at: '2026-12-07T08:00:00Z', pubblicata_il: '2026-12-09T22:30:00Z' })]
     await annunciaUscite(c(), 'giro-prova')
     const accoda = db.rpc.find((x) => x.nome === 'notifiche_galleria_accoda')!
-    const politica = accoda.args.p_politica_operazione as { giornoCompetenza: string; giornoOperazioneRoma: string }
+    const politica = accoda.args.p_politica_operazione as { giornoCompetenza: string; giornoOperazioneRoma: string; sopprimiGenitori: boolean }
+    expect(politica.giornoCompetenza).toBe('2026-12-09')
+    expect(politica.giornoOperazioneRoma).toBe('2026-12-09')
+    // non è una rettifica storica: l'avviso alle famiglie parte
+    expect(politica.sopprimiGenitori).toBe(false)
+    expect(db.letture[0].select).toContain('pubblicata_il')
+    expect(db.letture[0].select).not.toContain('created_at')
+  })
+
+  it('un’uscita di oggi dà il giorno di oggi (e l’avviso non è soppresso)', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-10T10:00:00Z'))
+    db.righe = [riga(M1, { pubblicata_il: '2026-12-10T09:58:00Z' })]
+    await annunciaUscite(c(), 'giro-prova')
+    const politica = db.rpc.find((x) => x.nome === 'notifiche_galleria_accoda')!.args.p_politica_operazione as { giornoCompetenza: string }
     expect(politica.giornoCompetenza).toBe(oggiRoma())
     expect(politica.giornoCompetenza).toBe('2026-12-10')
-    expect(politica.giornoOperazioneRoma).toBe('2026-12-10')
-    expect(db.letture[0].select).not.toContain('created_at')
   })
 })
 
@@ -384,6 +461,32 @@ describe('eseguiGiroProgrammate', () => {
     Object.defineProperty(db.rpcEsito, 'notifiche_galleria_accoda', { get() { seq.push('annuncio'); return orig }, configurable: true })
     await eseguiGiroProgrammate(c())
     expect(seq).toEqual(['avviso', 'annuncio'])
+  })
+
+  it('IL TETTO VALE PER IL GIRO INTERO: il tempo speso nel rilascio e negli avvisi agli autori conta, e l’annuncio si ferma prima', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-10T10:00:00Z'))
+    // Il rilascio dura 40 s. All'annuncio ne restano 5: la prima riga (che ne costa 10) entra, la seconda no.
+    db.rpcEsito.galleria_programmate_rilascia = { data: [uscita(M1)], error: null }
+    db.righe = [riga(M1), riga(M2)]
+    dest.genitoriDiAlunni.mockImplementation(async () => { vi.setSystemTime(Date.now() + 10_000); return ['p1'] })
+    const orig = db.rpcEsito.galleria_programmate_rilascia
+    Object.defineProperty(db.rpcEsito, 'galleria_programmate_rilascia', { get() { vi.setSystemTime(Date.now() + 40_000); return orig }, configurable: true })
+    const esito = await eseguiGiroProgrammate(c())
+    expect(esito).toEqual({ ok: true, usciti: 1, trattenuti: 0, annunciati: 1, annunciFalliti: 0 })
+    expect(db.timbri).toHaveLength(1)
+  })
+
+  it('gli avvisi agli AUTORI non si tagliano mai, nemmeno a tetto già scaduto; l’annuncio ne tenta una sola', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-10T10:00:00Z'))
+    const orig = { data: [ferma(M2, AUTORE_A), ferma(M3, AUTORE_B)], error: null }
+    db.rpcEsito.galleria_programmate_rilascia = orig
+    Object.defineProperty(db.rpcEsito, 'galleria_programmate_rilascia', { get() { vi.setSystemTime(Date.now() + 50_000); return orig }, configurable: true })
+    db.righe = [riga(M1), riga(M2)]
+    const esito = await eseguiGiroProgrammate(c())
+    expect(trig.notificaEvento).toHaveBeenCalledTimes(2)
+    // A tetto scaduto l'annuncio tenta comunque UNA riga (garanzia di progresso) e lascia l'altra al giro dopo.
+    expect(esito).toEqual({ ok: true, usciti: 0, trattenuti: 2, annunciati: 1, annunciFalliti: 0 })
+    expect(db.timbri).toHaveLength(1)
   })
 
   it('l’annuncio gira anche quando il rilascio non ha mosso niente (ritenta chi era fallito)', async () => {

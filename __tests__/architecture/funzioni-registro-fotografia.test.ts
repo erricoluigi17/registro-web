@@ -30,7 +30,8 @@ const registro = new Set(
 // (`passaggio_conferma`, `passaggio_annulla`, `passaggio_conferma_tardiva`, `passaggio_ricopia_schede`), in produzione dalla 4.8 (#307)
 // ma mai entrate qui perché dopo quel merge la fotografia non era stata rigenerata. Prima: 66 l'08/11 dopo la PR 4.3 (65 il 07/11,
 // +1 frequenza_segue_classe_alunno; il piano ne scriveva 58, vedi il report del 3.0).
-const FUNZIONI_ATTESE = 72
+// 75 misurate in produzione l'11/12/2026 dopo la galleria programmata (#337): +3 (`gallery_publish_photo_programmata` e `video_galleria_intent_apri_programmata`, classe `corrente`; `galleria_programmate_rilascia`, classe `esente-colonne`).
+const FUNZIONI_ATTESE = 75
 const CLASSI = ['corrente', 'esente-colonne', 'oblio', 'macchina-a-stati', 'dichiara', 'passaggio']
 
 describe('fotografia delle funzioni che scrivono il registro', () => {

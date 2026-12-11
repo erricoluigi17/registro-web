@@ -309,6 +309,8 @@ export const POST = withRoute('gallery/ripristina:POST', async (request: Request
         // di coerenza accetta solo con `programmata_per` valorizzata). Esce quando qualcuno sceglie «Pubblica subito» o un nuovo
         // orario. Anche se l'orario scelto è nel frattempo passato: il giro non guarda le righe fermate, e un contenuto che era
         // nel cestino non deve uscire da solo al primo minuto utile.
+        // Vale anche per una riga che era già ferma per liberatoria (`trattenuta_motivo = 'liberatoria'`) prima di finire nel cestino:
+        // torna ferma col motivo `ripristino`, e la liberatoria si ricontrolla comunque quando qualcuno la pubblica (la porta d'uscita).
         const eraProgrammata = (media.programmata_per ?? null) !== null;
         const ripristinoRes = await soloNelCestino(
             supabase

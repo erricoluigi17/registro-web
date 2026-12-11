@@ -650,6 +650,23 @@ describe('POST /api/gallery/ripristina — un contenuto PROGRAMMATO non esce dal
         })
     })
 
+    it('una riga FERMA PER LIBERATORIA, mandata nel cestino e ripristinata, passa al motivo `ripristino` (con un istante nuovo)', async () => {
+        aggiungiProgrammataCestinata('2026-09-20T15:00:00.000Z')
+        const riga = mediaDi(PROGRAMMATA_CESTINATA) as Record<string, unknown>
+        riga.trattenuta_il = '2026-09-18T09:00:00.000Z'
+        riga.trattenuta_motivo = 'liberatoria'
+        const res = await chiama({ id: PROGRAMMATA_CESTINATA }, SEGR_A)
+        expect(res.status).toBe(200)
+        const scrittura = scrittureSu('galleria_media_v2').find((w) => w.op === 'update')
+        expect(scrittura?.patch).toEqual({
+            eliminato_il: null,
+            eliminato_da: null,
+            trattenuta_il: ADESSO.toISOString(),
+            trattenuta_motivo: 'ripristino',
+        })
+        expect(mediaDi(PROGRAMMATA_CESTINATA)).toMatchObject({ pubblicata_il: null, trattenuta_motivo: 'ripristino', trattenuta_il: ADESSO.toISOString() })
+    })
+
     it('anche se l’orario programmato nel frattempo è PASSATO la riga resta ferma: nel cestino il giro non la guardava', async () => {
         aggiungiProgrammataCestinata('2026-09-10T15:00:00.000Z')
         const res = await chiama({ id: PROGRAMMATA_CESTINATA }, SEGR_A)

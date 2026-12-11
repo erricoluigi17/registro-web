@@ -13,6 +13,7 @@ import {
   BUCKET_ORIGINALI_VIDEO,
   codiceMessaggioVideo,
   MAX_VOCI_ELENCO_VIDEO,
+  MESSAGGIO_PROGRAMMAZIONE_CON_COMPETENZA,
   schemaAperturaIntentVideo,
   schemaQueryElencoVideo,
   type CanaleVideo,
@@ -196,6 +197,24 @@ type JobAperto = RispostaAperturaVideo['job'][number]
  */
 const INTENTI_CONCLUSI = ['published', 'cancelled', 'superseded']
 
+/**
+ * Orario di uscita E giorno di competenza insieme: lo schema li rifiuta (400 «Dati non validi»), e qui il rifiuto prende lo stesso
+ * codice che le foto danno in `POST /api/gallery` (`PROGRAMMAZIONE_CON_COMPETENZA`), così la schermata dice il motivo vero.
+ * Ogni altro rifiuto di schema passa com'è; il dettaglio di validazione resta nel corpo.
+ */
+async function conCodiceSeProgrammataConCompetenza(rifiuto: NextResponse): Promise<NextResponse> {
+  try {
+    const corpo = (await rifiuto.clone().json()) as { details?: Array<{ path?: string; message?: string }> }
+    const eQuesto = Array.isArray(corpo.details) && corpo.details.some((d) => d.path === 'programmata_per' && d.message === MESSAGGIO_PROGRAMMAZIONE_CON_COMPETENZA)
+    if (!eQuesto) return rifiuto
+    logEvento('galleria', 'warn', { operazione: 'video-uploads:POST', esito: 'programmazione-con-competenza', error_code: 'PROGRAMMAZIONE_CON_COMPETENZA' })
+    return NextResponse.json({ ...corpo, codice: 'PROGRAMMAZIONE_CON_COMPETENZA' }, { status: 400 })
+  } catch (e) {
+    logEvento('galleria', 'info', { operazione: 'video-uploads:POST', esito: 'rifiuto-schema-non-letto' }, e)
+    return rifiuto
+  }
+}
+
 export const POST = withRoute('video-uploads:POST', async (request: NextRequest) => {
   const OPERAZIONE = 'video-uploads:POST'
   try {
@@ -209,7 +228,7 @@ export const POST = withRoute('video-uploads:POST', async (request: NextRequest)
     if (!rl.ok) return rispostaTroppeRichieste(rl.retryAfterMs)
 
     const b = await parseBody(request, schemaAperturaIntentVideo)
-    if ('response' in b) return b.response
+    if ('response' in b) return conCodiceSeProgrammataConCompetenza(b.response)
     const richiesta = b.data
     const canale = richiesta.canale
 
