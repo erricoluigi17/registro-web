@@ -255,7 +255,13 @@ describe('pagina /visita · il modulo, come quello dell’anno scorso, funziona 
     expect(radio.map((r) => r.closest('label')?.textContent)).toEqual(['Accetto', 'No, grazie'])
     const scelta = f.querySelector('fieldset.scelta-cookie')!
     expect(scelta.querySelector('legend')?.textContent).toContain(DOMANDA_COOKIE)
-    expect(DOMANDA_COOKIE).toBe('Possiamo usare i cookie di Meta e Google per capire se i nostri annunci funzionano?')
+    // Testo approvato da Luigi l'11/12/2026 («Sì, cambiala»). Pulsanti, ordine, peso e obbligo restano come sopra.
+    expect(DOMANDA_COOKIE).toBe(
+      'Ci aiutate a capire quali annunci fanno arrivare le famiglie a Kidville? Per saperlo usiamo i cookie di Meta e Google.',
+    )
+    // Le richieste arrivate con la domanda nuova si distinguono nel CRM: la versione della pagina avanza.
+    expect(CONTENUTI.versione).toBe('2026-12-11.1')
+    expect(f.querySelector('input[name="v"]')?.getAttribute('value')).toBe('2026-12-11.1')
     expect(scelta.querySelector('legend a')?.getAttribute('href')).toBe('/visita/privacy')
     // Dopo la casella della privacy, prima dell'esca e del pulsante.
     expect(scelta.previousElementSibling?.matches('label.consenso')).toBe(true)

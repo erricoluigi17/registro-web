@@ -386,6 +386,34 @@ test.describe('pagina /visita · impaginazione sul telefono', () => {
     expect(larghezza).toBe(page.viewportSize()!.width);
   });
 
+  // La domanda sui cookie si è allungata (11/12/2026): sul telefono più stretto domanda e pulsanti stanno ancora in una
+  // schermata, i due pulsanti affiancati, interi e sotto la domanda, e niente scorre di lato.
+  test.describe('su un telefono stretto (320×568)', () => {
+    test.use({ viewport: { width: 320, height: 568 } });
+
+    test('la domanda sui cookie e i suoi due pulsanti stanno in una schermata, affiancati, senza scorrere di lato', async ({ page }) => {
+      await page.goto('/visita?sede=cesa');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+      const domanda = page.locator('#modulo .scelta-cookie legend');
+      await expect(domanda).toContainText('Ci aiutate a capire quali annunci');
+      // Scorrimento immediato (la pagina scorre morbida) e tutte le misure in un colpo solo.
+      const { l, si, no } = await domanda.evaluate((x) => {
+        x.scrollIntoView({ block: 'start', behavior: 'instant' });
+        const [a, b] = [...x.closest('fieldset')!.querySelectorAll('label')].map((e) => e.getBoundingClientRect().toJSON());
+        return { l: x.getBoundingClientRect().toJSON(), si: a, no: b };
+      });
+      expect(l.top).toBeGreaterThanOrEqual(0);
+      expect(Math.round(si.top)).toBe(Math.round(no.top));
+      for (const b of [si, no]) {
+        expect(b.top).toBeGreaterThanOrEqual(l.bottom - 1);
+        expect(b.left).toBeGreaterThanOrEqual(0);
+        expect(b.right).toBeLessThanOrEqual(320);
+        expect(b.height).toBeGreaterThanOrEqual(44);
+        expect(b.bottom).toBeLessThanOrEqual(568);
+      }
+    });
+  });
+
   test('le tre sedi stanno in una schermata', async ({ page }) => {
     await page.goto('/visita');
     const sedi = await page.locator('#sedi').boundingBox();

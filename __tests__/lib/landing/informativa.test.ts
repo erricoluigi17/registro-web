@@ -63,6 +63,10 @@ describe('informativa della pagina delle visite', () => {
     expect(testoVisibile()).not.toContain('un solo cookie nostro')
   })
 
+  it('la versione in fondo è quella dell’11 dicembre 2026', () => {
+    expect(doc.querySelector('p.data')?.textContent).toBe('Versione dell’11 dicembre 2026.')
+  })
+
   it('come dire di no: i due capoversi approvati l’11/12, parola per parola e soli', () => {
     expect(capoversi('Come dire di no')).toEqual(COME_DIRE_DI_NO_APPROVATO)
     // il recapito resta un collegamento

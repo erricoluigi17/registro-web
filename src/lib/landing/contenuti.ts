@@ -18,8 +18,9 @@ export type SedeSlug = (typeof SEDI_SLUG)[number]
 export const ETA = ['nido', 'infanzia', 'primaria'] as const
 export type Eta = (typeof ETA)[number]
 
-/** Cambia a ogni versione dei testi: finisce nell'evento `richiesta_sito`, così si sa quale pagina ha convinto. */
-export const VERSIONE_PAGINA = '2026-12-10.3'
+/** Cambia a ogni versione dei testi: finisce nell'evento `richiesta_sito`, così si sa quale pagina ha convinto.
+ *  `2026-12-11.1`: la domanda sui cookie del modulo nuova (le richieste prima hanno `2026-12-10.3`). */
+export const VERSIONE_PAGINA = '2026-12-11.1'
 
 /**
  * Il testo della casella del modulo: quello della landing dell'anno scorso più la riga su WhatsApp, senza la quale
@@ -27,9 +28,11 @@ export const VERSIONE_PAGINA = '2026-12-10.3'
  */
 /**
  * La domanda sui cookie dentro il modulo (spec del 10/12/2026): rispondere è obbligatorio, accettare no. È la stessa
- * scelta del riquadro in fondo allo schermo. Bozza: la approva il titolare sull'anteprima.
+ * scelta del riquadro in fondo allo schermo. Testo approvato dal titolare l'11/12/2026 (prima: «Possiamo usare i cookie
+ * di Meta e Google per capire se i nostri annunci funzionano?»); il riquadro resta com'era.
  */
-export const DOMANDA_COOKIE = 'Possiamo usare i cookie di Meta e Google per capire se i nostri annunci funzionano?'
+export const DOMANDA_COOKIE =
+  'Ci aiutate a capire quali annunci fanno arrivare le famiglie a Kidville? Per saperlo usiamo i cookie di Meta e Google.'
 
 export const FRASE_CONSENSO =
   "Ho letto e accetto l'Informativa sulla Privacy. Il trattamento dei miei dati personali avverrà nel rispetto del " +

@@ -127,7 +127,7 @@ export function paginaInformativa(c: ContenutiVisita): string {
     `<header class="testata"><a href="/visita">${logo(true)}</a></header>` +
     `<main class="informativa"><div class="dentro"><h1>Informativa della pagina delle visite</h1>` +
     SEZIONI.map((s) => `<section><h2>${e(s.titolo)}</h2>${s.corpo}</section>`).join('') +
-    `<p class="data">Versione del 10 dicembre 2026.</p>${torna}</div></main>` +
+    `<p class="data">Versione dell’11 dicembre 2026.</p>${torna}</div></main>` +
     piede(c, false) + bannerCookie() +
     `<script>${scriptConsenso(c.pixelId, c.googleId)}</script></body></html>`
 }
