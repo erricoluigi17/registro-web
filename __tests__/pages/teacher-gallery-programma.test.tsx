@@ -343,6 +343,25 @@ describe('«Annulla» e l’orario che scade (C1, C2)', () => {
   })
 })
 
+describe('l’uscita anticipata quando l’orario è diventato passato (9d)', () => {
+  it('foto e video: niente parte neanche DOPO, quando i passi asincroni avrebbero fatto il loro corso', async () => {
+    await finoAlTag(foto(), video())
+    scegliProgramma()
+    expect(bottoneProgramma(2)).toBeEnabled()
+    vi.setSystemTime(new Date('2026-12-16T15:30:00.000Z')) // le 16:30 a Roma: la proposta (le 16:00) è passata
+    fireEvent.click(bottoneProgramma(2))
+    // Foto (elaborazione, coda) e video (durata, apertura dell'intento) si muovono dopo qualche `await`: si lascia loro il tempo.
+    await new Promise((r) => setTimeout(r, 80))
+    expect(h.accodaFoto).not.toHaveBeenCalled()
+    expect(aperturaVideo()).toBeNull()
+    expect(h.accoda).not.toHaveBeenCalled()
+    // Lo schermo lo dice e i file sono ancora lì, con la scelta ferma su «Programma».
+    expect(screen.getByText(itShared.galleriaQuandoNelPassato)).toBeInTheDocument()
+    expect(radio(itShared.galleriaQuandoProgramma)).toBeChecked()
+    expect(bottoneProgramma(2)).toBeDisabled()
+  })
+})
+
 describe('«Programma»: quello che parte', () => {
   it('la foto entra in coda con `programmata_per` in cifre di Roma e SENZA `giorno_competenza`', async () => {
     await finoAlTag(foto())
@@ -657,6 +676,28 @@ describe('la sezione «Programmate» nella galleria (compito 11)', () => {
     fireEvent.click(bottoneProgramma(1))
     await waitFor(() => expect(h.accodaFoto).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(vista().at(-1)!.ricarica).toBeGreaterThan(prima))
+  })
+
+  it('cambiato il docente il conto della coda riparte da zero: la prima lettura nel nuovo ambito non fa rileggere le programmate a vuoto', async () => {
+    conUnaProgrammata()
+    // Tre foto in coda per il primo docente, una per il secondo: con un conto rimasto del primo, «1 < 3» sembrerebbe una coda che
+    // si accorcia (foto arrivate al server) e farebbe salire `ricarica` senza che sia successo niente.
+    const inCoda = (ownerId: string, quante: number) => Array.from({ length: quante }, (_, i) => ({
+      id: uuid(700 + i), uploaded_by: ownerId, scuola_id: SEDE_A, file_type: 'foto', caption: null, tag_students: [], is_broadcast: true,
+      target_classes: null, file_blob: new Blob(['x']), file_name: `coda-${i}.jpg`, sync_status: 'pending', creato_il: '2026-12-16T09:00:00.000Z',
+    }))
+    h.listaFoto.mockImplementation(async (ambito: { ownerId: string }) => inCoda(ambito.ownerId, ambito.ownerId === DOCENTE ? 3 : 1))
+    const v = render(<TeacherGalleryPage />)
+    await screen.findByRole('heading', { level: 2, name: 'Programmate (1)' })
+    await waitFor(() => expect(h.listaFoto).toHaveBeenCalledWith(expect.objectContaining({ ownerId: DOCENTE })))
+    await new Promise((r) => setTimeout(r, 30))
+    const prima = vista().at(-1)!.ricarica
+
+    h.identita.userId = ALTRO_DOCENTE
+    v.rerender(<TeacherGalleryPage />)
+    await waitFor(() => expect(h.listaFoto).toHaveBeenCalledWith(expect.objectContaining({ ownerId: ALTRO_DOCENTE })))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(vista().at(-1)!.ricarica).toBe(prima)
   })
 
   it('`onCambiate` della sezione rilancia la lettura della griglia, una volta', async () => {

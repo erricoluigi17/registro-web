@@ -217,6 +217,10 @@ function TeacherGalleryContent() {
     const ambitoAttivoRef = useRef({ ownerId: teacherId, schoolId: sedeVideo, active: true });
     useEffect(() => {
         ambitoAttivoRef.current = { ownerId: teacherId, schoolId: sedeVideo, active: true };
+        // Il conto della coda che fa rileggere le programmate è di QUESTO ambito (docente e sede): cambiato l'ambito riparte da zero,
+        // altrimenti la prima lettura nel nuovo ambito lo confronta col conto del vecchio e scatta a vuoto (o non scatta quando deve).
+        // Sta qui perché questo effetto è dichiarato prima di quello che legge la coda, quindi gira prima della sua prima lettura.
+        codaPrecedenteRef.current = 0;
         return () => { ambitoAttivoRef.current.active = false; };
     }, [teacherId, sedeVideo]);
     const ambitoCorrente = useCallback(() =>
