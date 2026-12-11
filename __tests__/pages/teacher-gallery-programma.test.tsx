@@ -33,6 +33,8 @@ const h = vi.hoisted(() => ({
   elaboraFoto: vi.fn(),
   sync: vi.fn(),
   righeArchivio: [] as Array<Record<string, unknown>>,
+  /** Chi è l'utente della sessione: i test che cambiano docente lo cambiano qui e ridisegnano la pagina. */
+  identita: { userId: '' },
   propsSezione: [] as Array<{ query: string; ricarica: number; onCambiate?: () => void }>,
 }))
 
@@ -47,7 +49,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/teacher/gallery',
 }))
 vi.mock('@/lib/auth/use-session-identity', () => ({
-  useSessionIdentity: () => ({ userId: DOCENTE, role: 'educator', ready: true }),
+  useSessionIdentity: () => ({ userId: h.identita.userId || DOCENTE, role: 'educator', ready: true }),
 }))
 vi.mock('@/lib/native/camera', () => ({
   fotocameraNativaDisponibile: vi.fn(() => false),
@@ -96,6 +98,7 @@ import TeacherGalleryPage from '@/app/(dashboard)/teacher/gallery/page'
 import { cifreRomaDaIstante, orarioProposto } from '@/lib/gallery/orario-programmato'
 
 const DOCENTE = 'aaaa1111-0000-4000-8000-000000000001'
+const ALTRO_DOCENTE = 'aaaa1111-0000-4000-8000-000000000009'
 const SEZIONE = 'TEST Infanzia'
 const ADA = { id: 'bbbb2222-0000-4000-8000-000000000002', nome: 'Ada', cognome: 'Bianchi', consenso_privacy: true }
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -158,6 +161,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   h.propsSezione.length = 0
+  h.identita.userId = DOCENTE
   chiamate = []
   aperture = 0
   rifiutaVideo = false
@@ -543,6 +547,43 @@ describe('se il server non ha programmato', () => {
     fireEvent.click(bottoneProgramma(1))
     await within(avvisi()).findByText(/Programmati/)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('il dialogo bloccante ha UN SOLO titolo: il dialogo prende il nome dal titolo che si vede, non lo ripete', async () => {
+    h.sync.mockResolvedValue({ nonProgrammate: 1 })
+    await finoAlTag(foto())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(1))
+    const dialogo = await screen.findByRole('dialog', { name: itServizi.galleryNonProgrammateTitolo })
+    // Niente `aria-label` accanto al titolo visibile: un lettore di schermo lo leggerebbe due volte.
+    expect(dialogo).not.toHaveAttribute('aria-label')
+    const titolo = within(dialogo).getByRole('heading', { level: 2, name: itServizi.galleryNonProgrammateTitolo })
+    expect(dialogo.getAttribute('aria-labelledby')).toBe(titolo.id)
+    expect(within(dialogo).getAllByText(itServizi.galleryNonProgrammateTitolo)).toHaveLength(1)
+  })
+
+  it('lotto MISTO: alcune foto non programmate e un video davvero programmato — l’esito dice quanti sono programmati e quando escono, e quante foto no', async () => {
+    h.sync.mockResolvedValue({ nonProgrammate: 1 })
+    await finoAlTag(foto(), video())
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(2))
+    // Il video è programmato (il server ha confermato l'orario): la sua riga non deve sparire.
+    expect(await within(avvisi()).findByText('1 contenuto è programmato: escono oggi alle 16:00.')).toBeInTheDocument()
+    // E per la foto che il server ha pubblicato subito c'è l'avviso, oltre al dialogo.
+    expect(within(avvisi()).getByText('1 foto non è stata programmata: è stata pubblicata subito.')).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: itServizi.galleryNonProgrammateTitolo })).toBeInTheDocument()
+    // Non la frase intera «Programmati: escono…», che parlerebbe anche della foto.
+    expect(screen.queryByText(/^Programmati: escono/)).toBeNull()
+  })
+
+  it('lotto in cui TUTTE le foto non sono programmate e non ci sono video: nessuna riga «escono», parla solo il dialogo', async () => {
+    h.sync.mockResolvedValue({ nonProgrammate: 2 })
+    await finoAlTag(foto('a.jpg'), foto('b.jpg'))
+    scegliProgramma()
+    fireEvent.click(bottoneProgramma(2))
+    await screen.findByRole('dialog', { name: itServizi.galleryNonProgrammateTitolo })
+    expect(screen.queryByText(/escono/)).toBeNull()
+    expect(screen.queryByText(/non è stata programmata|non sono state programmate/)).toBeNull()
   })
 
   it('con «Subito» un `nonProgrammate` non c’è e non si dice niente', async () => {

@@ -1,6 +1,6 @@
 'use client'
 
-import type { Ref } from 'react'
+import { useId, type Ref } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { Film } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
@@ -46,16 +46,18 @@ export function ProgrammateFerme({ righe, occupato, onRiprova, onCambiaOrario, o
   const t = useTranslations('shared')
   const locale = useLocale()
   const adesso = new Date().getTime()
+  const idTitolo = useId()
 
   return (
     <Modal
       open
       onClose={onChiudi}
       title={t('galleriaProgrammateApriECorreggi')}
+      labelledBy={idTitolo}
       className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-card bg-kidville-white p-5 shadow-xl"
     >
       <div ref={contenutoRef} tabIndex={-1} className="outline-none">
-      <h2 className="mb-3 font-barlow text-lg font-bold uppercase leading-tight text-kidville-green">
+      <h2 id={idTitolo} className="mb-3 font-barlow text-lg font-bold uppercase leading-tight text-kidville-green">
         {t('galleriaProgrammateApriECorreggi')}
       </h2>
       <ul className="space-y-3">

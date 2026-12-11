@@ -1044,6 +1044,20 @@ describe('accessibilità e lingua', () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 
+  it('ogni dialogo ha UN SOLO titolo: il nome del dialogo è il suo titolo visibile, non un’etichetta in più', async () => {
+    await monta(bozzetto())
+    const controlla = (dialogo: HTMLElement) => {
+      expect(dialogo).not.toHaveAttribute('aria-label')
+      const titolo = within(dialogo).getAllByRole('heading', { level: 2 })[0]
+      expect(dialogo.getAttribute('aria-labelledby')).toBe(titolo.id)
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Pubblica subito i contenuti di ven/ }))
+    controlla(await screen.findByRole('dialog'))
+    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apri e correggi i contenuti fermi' }))
+    controlla(await screen.findByRole('dialog', { name: 'Apri e correggi' }))
+  })
+
   it('le chiavi nuove hanno la loro traduzione inglese con gli stessi segnaposto', () => {
     const it = itShared as Record<string, string>
     const en = enShared as Record<string, string>

@@ -53,12 +53,14 @@ export interface ConfermaProgrammateProps {
 export function ConfermaProgrammate({ titolo, messaggio, etichettaConferma, pericolo = false, onConferma, onChiudi }: ConfermaProgrammateProps) {
   const t = useTranslations('shared')
   const { inCorso, conferma } = useInvioUnico(onConferma)
+  const idTitolo = useId()
   const chiudiSePossibile = (): void => {
     if (!inCorso) onChiudi()
   }
   return (
-    <Modal open onClose={chiudiSePossibile} title={titolo} closeOnBackdrop={false} className={PANNELLO}>
-      <h2 className={TITOLO}>{titolo}</h2>
+    // Il dialogo prende il nome dal titolo che si vede (`labelledBy`): con `title` E un `<h2>` uguale il nome si leggeva due volte.
+    <Modal open onClose={chiudiSePossibile} title={titolo} labelledBy={idTitolo} closeOnBackdrop={false} className={PANNELLO}>
+      <h2 id={idTitolo} className={TITOLO}>{titolo}</h2>
       <p className="font-maven text-[13px] text-kidville-ink">{messaggio}</p>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <Btn variant="ghost" size="sm" aria-disabled={inCorso} onClick={chiudiSePossibile}>
