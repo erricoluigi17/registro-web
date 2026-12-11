@@ -161,6 +161,23 @@ describe('lettura', () => {
     expect(gets()).toHaveLength(5)
   })
 
+  it('quando l’elenco è tagliato al tetto lo dice: «Sono mostrati i primi 500 contenuti programmati…»', async () => {
+    server = nuovoServer(Array.from({ length: 900 }, () => riga(VEN_16)))
+    render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    await screen.findByRole('heading', { level: 2, name: 'Programmate (500)' })
+    expect(screen.getByText('Sono mostrati i primi 500 contenuti programmati. Gli altri compaiono man mano che questi escono.')).toBeInTheDocument()
+  })
+
+  it('sotto il tetto, o esattamente al tetto senza altro da leggere, la riga non c’è', async () => {
+    const { unmount } = await monta(Array.from({ length: 150 }, () => riga(VEN_16)))
+    expect(screen.queryByText(/Sono mostrati i primi/)).toBeNull()
+    unmount()
+    server = nuovoServer(Array.from({ length: 500 }, () => riga(VEN_16)))
+    render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    await screen.findByRole('heading', { level: 2, name: 'Programmate (500)' })
+    expect(screen.queryByText(/Sono mostrati i primi/)).toBeNull()
+  })
+
   it('zero programmate: non disegna niente, né titolo né riquadro', async () => {
     const { container } = await monta([])
     await waitFor(() => expect(gets()).toHaveLength(1))
@@ -216,6 +233,64 @@ describe('lettura', () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
     render(<ProgrammateSection query="classe=2A" ricarica={0} />)
     expect(await screen.findByRole('alert')).toHaveTextContent(itShared.galleriaProgrammateErroreLettura)
+  })
+})
+
+describe('senza rete', () => {
+  let online = true
+  beforeEach(() => {
+    online = true
+    vi.spyOn(window.navigator, 'onLine', 'get').mockImplementation(() => online)
+  })
+  afterEach(() => { vi.restoreAllMocks() })
+  const cambiaRete = (valore: boolean) => act(() => {
+    online = valore
+    window.dispatchEvent(new Event(valore ? 'online' : 'offline'))
+  })
+
+  it('senza rete mostra una nota tranquilla, niente allarme rosso e niente richieste a vuoto', async () => {
+    online = false
+    server = nuovoServer([riga(VEN_16)])
+    render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    expect(await screen.findByText('Sei senza rete: i contenuti programmati si vedono quando torni in linea.')).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(gets()).toHaveLength(0)
+    expect(h.logClient).not.toHaveBeenCalled()
+  })
+
+  it('la nota sta nella regione viva degli esiti, che c’è già prima', async () => {
+    online = false
+    server = nuovoServer([])
+    render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    expect(await screen.findByRole('status')).toHaveTextContent('Sei senza rete')
+  })
+
+  it('quando la rete torna rilegge da sola, e la nota sparisce', async () => {
+    online = false
+    server = nuovoServer([riga(VEN_16)])
+    render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    await screen.findByText(/Sei senza rete/)
+    cambiaRete(true)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Programmate (1)' })).toBeInTheDocument()
+    expect(screen.queryByText(/Sei senza rete/)).toBeNull()
+    expect(gets()).toHaveLength(1)
+  })
+
+  it('con la rete presente e il server che risponde male l’errore rosso resta com’è', async () => {
+    server = nuovoServer([])
+    vi.stubGlobal('fetch', vi.fn(async () => risposta(500, {})))
+    render(<ProgrammateSection query="classe=2A" ricarica={0} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(itShared.galleriaProgrammateErroreLettura)
+    expect(screen.queryByText(/Sei senza rete/)).toBeNull()
+  })
+
+  it('se la rete cade a elenco già letto, l’elenco resta e compare la nota', async () => {
+    await monta([riga(VEN_16)])
+    cambiaRete(false)
+    expect(await screen.findByText(/Sei senza rete/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Programmate (1)' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })
 

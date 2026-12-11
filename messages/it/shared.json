@@ -939,5 +939,7 @@
   "galleriaProgrammateNonDisponibile": "La programmazione non è disponibile in questo momento. Riprova fra poco.",
   "galleriaProgrammateErroreLettura": "Non riesco a leggere i contenuti programmati in questo momento. Riprova fra poco.",
   "galleriaProgrammateErroreAzione": "Non è stato possibile completare l’operazione sui contenuti programmati. Riprova fra poco.",
-  "galleriaProgrammateVuoto": "Nessun contenuto programmato."
+  "galleriaProgrammateVuoto": "Nessun contenuto programmato.",
+  "galleriaProgrammateTroncate": "Sono mostrati i primi {n} contenuti programmati. Gli altri compaiono man mano che questi escono.",
+  "galleriaProgrammateSenzaRete": "Sei senza rete: i contenuti programmati si vedono quando torni in linea."
 }

@@ -8,6 +8,7 @@ import { useSessionIdentity } from '@/lib/auth/use-session-identity'
 import { cifreRomaDaIstante } from '@/lib/gallery/orario-programmato'
 import { quandoRelativo } from '@/lib/i18n/quando-relativo'
 import { logClient } from '@/lib/logging/client'
+import { useOnlineStatus } from '@/lib/hooks/use-online-status'
 import { erroreDaRisposta } from '@/lib/ui/esito-fetch'
 import { CambiaOrarioProgrammate, ConfermaProgrammate } from '@/components/features/gallery/ProgrammateDialoghi'
 import { focusabiliIn } from '@/lib/accessibility/focus-dialogo'
@@ -98,6 +99,8 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
   const t = useTranslations('shared')
   const locale = useLocale()
   const { userId } = useSessionIdentity()
+  // Lo stesso modo con cui la pagina della galleria capisce di essere senza rete (`navigator.onLine`, SSR-safe).
+  const online = useOnlineStatus()
   const idTitolo = useId()
   const radiceRef = useRef<HTMLDivElement>(null)
   const titoloRef = useRef<HTMLHeadingElement>(null)
@@ -117,6 +120,8 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
   const [righe, setRighe] = useState<RigaProgrammata[]>([])
   /** Almeno una lettura è riuscita per questo perimetro: solo allora «nessun contenuto» è un fatto e non un'attesa. */
   const [letto, setLetto] = useState(false)
+  /** L'elenco letto era più lungo del tetto: ne sono mostrati solo i primi (la riga lo dice). */
+  const [troncato, setTroncato] = useState(false)
   const [errore, setErrore] = useState<Errore | null>(null)
   const [avvisi, setAvvisi] = useState<string[]>([])
   const [azione, setAzione] = useState<Azione | null>(null)
@@ -132,6 +137,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
     setQueryVista(query)
     setRighe([])
     setLetto(false)
+    setTroncato(false)
     setErrore(null)
     setAvvisi([])
     setAzione(null)
@@ -141,6 +147,9 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
 
   const rileggi = useCallback(async (): Promise<void> => {
     if (!userId) return
+    // Senza rete non si chiede niente: la richiesta cadrebbe, e a ogni apertura comparirebbe un errore rosso per una cosa che
+    // non è un guasto. La nota tranquilla sta nel disegno, e quando la rete torna `online` cambia e questa lettura riparte.
+    if (!online) return
     const mia = ++richiestaRef.current
     try {
       const tutte: RigaProgrammata[] = []
@@ -160,6 +169,8 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
       // Una riga senza orario e non ferma non ha un posto nella sezione (e non va contata nel titolo).
       setRighe(tutte.slice(0, TETTO).filter((r) => r.programmata_per || r.trattenuta_il))
       setLetto(true)
+      // Più righe di quante se ne leggono (tetto di 500): chi guarda deve sapere che l'elenco non è tutto.
+      setTroncato(totale > TETTO)
       // La lettura riuscita toglie solo l'errore di lettura: l'errore di un'azione è appena stato dato, e deve restare.
       setErrore((prima) => (prima === 'lettura' ? null : prima))
       // Niente più contenuti fermi: il dialogo «Apri e correggi» si chiude, e non riapparirà da solo se ne arrivano altri.
@@ -171,7 +182,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
       // I gruppi già mostrati restano: si aggiunge il messaggio, non si toglie l'elenco.
       setErrore('lettura')
     }
-  }, [query, userId])
+  }, [query, userId, online])
 
   useEffect(() => {
     // Dopo un microtask, come fa la pagina: la lettura aggiorna lo stato solo a risposta arrivata, mai dentro l'effetto.
@@ -317,7 +328,8 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
   }
   const idsDi = (rr: RigaProgrammata[]): string[] => rr.map((r) => r.id)
 
-  const testoErrore = errore === null ? null : errore === 'lettura' ? t('galleriaProgrammateErroreLettura') : errore.testo
+  // Senza rete l'errore di LETTURA non si mostra: è la nota a dire com'è la situazione. L'errore di un'azione resta sempre.
+  const testoErrore = errore === null ? null : errore === 'lettura' ? (online ? t('galleriaProgrammateErroreLettura') : null) : errore.testo
   const motiviFerme = [
     ferme.some((r) => r.trattenuta_motivo === 'liberatoria') ? t('galleriaProgrammateFermeLiberatoria') : null,
     ferme.some((r) => r.trattenuta_motivo === 'ripristino') ? t('galleriaProgrammateFermeRipristino') : null,
@@ -334,6 +346,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
         {avvisi.map((a) => (
           <p key={a} className="mb-2 font-maven text-sm text-kidville-ink">{a}</p>
         ))}
+        {!online && <p className="mb-2 font-maven text-sm text-kidville-sub">{t('galleriaProgrammateSenzaRete')}</p>}
       </div>
       {testoErrore && (
         <p role="alert" className="mb-3 rounded-input bg-kidville-error-soft px-3 py-2.5 font-maven text-[13px] text-kidville-error-strong">
@@ -352,6 +365,9 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
           <h2 id={idTitolo} ref={titoloRef} tabIndex={-1} className="mb-3 font-barlow text-base font-bold uppercase tracking-wide text-kidville-green outline-none">
             {t('galleriaProgrammateTitolo', { count: righe.length })}
           </h2>
+          {troncato && (
+            <p className="mb-3 font-maven text-[13px] text-kidville-sub">{t('galleriaProgrammateTroncate', { n: righe.length })}</p>
+          )}
           <ul className="space-y-3">
             {gruppi.map((g) => {
               const q = quandoRelativo(g.istante, adesso, locale)
