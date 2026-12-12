@@ -479,9 +479,12 @@ export function posterioriCheContengono(
 // 2026-12-12 · Pagina `/visita` (PR #338): `20261212170808_crm_richiesta_sito.sql`. Rinominata riallineando il ramo a main: la version era 20261210092500, PIÙ
 // VECCHIA delle due migrazioni della galleria già in produzione (stesso caso del 13/11). `20261211110900_crm_non_comunicare_annunci.sql` (due colonne e un
 // indice non unico) non è dichiarata: nessuna guardia la vede. L'ordine fra le due non conta: nessuna usa ciò che crea l'altra.
-export const MIGRAZIONI_ATTESE_AL_MERGE: Readonly<Record<string, string>> = {
-  '20261212170808_crm_richiesta_sito.sql': 'Pagina /visita: ricrea due CHECK (creato_via, tipo degli eventi) con DROP/ADD CONSTRAINT e aggiunge crm_sito_richiesta; nessuna FK verso utenti. L’integrazione la applica al merge; fotografie da rigenerare nella PR-B.',
-}
+// SVUOTATA il 12/12/2026 (PR di pulizia dopo il merge di #338, `2e594b18`): `20261211110900_crm_non_comunicare_annunci` e
+// `20261212170808_crm_richiesta_sito` sono registrate in produzione, una riga ciascuna con la version del file, e le undici fotografie sono
+// rigenerate dal database (sola lettura). Cambiano: migrazioni 285 -> 287; colonne di `crm_schede` azzerabili (+2: `non_comunicare_annunci`,
+// `non_comunicare_annunci_il`). Le altre nove cambiano solo nell'istante: `crm_sito_richiesta` non scrive nel registro (le funzioni restano 75)
+// e i due CHECK ricreati non sono chiavi esterne.
+export const MIGRAZIONI_ATTESE_AL_MERGE: Readonly<Record<string, string>> = {}
 
 /**
  * Le posteriori che una guardia deve segnalare: quelle che `riconosci` vede, MENO i file
