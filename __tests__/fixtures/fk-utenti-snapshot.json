@@ -1,7 +1,7 @@
 {
   "_come_si_rigenera": "node __tests__/fixtures/fk-utenti-fotografia.mjs --sql | (esegui su prod) ; node __tests__/fixtures/fk-utenti-fotografia.mjs < risposta.json",
-  "generato_il": "2026-11-14",
-  "generato_alle": "2026-11-14T09:52:13Z",
+  "generato_il": "2026-12-11",
+  "generato_alle": "2026-12-11T10:07:56Z",
   "sha256": "01f8d39f2add859e02b6a3512632fc38244bd573e190728b5e9f6975106a9e11",
   "fk": [
     {

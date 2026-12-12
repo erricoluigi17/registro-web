@@ -931,6 +931,7 @@
   "galleriaProgrammateElemento": "{tipo, select, video {video} other {foto}} {n} di {totale}",
   "galleriaProgrammateMancaLiberatoria": "Manca ancora una liberatoria: restano ferme.",
   "galleriaProgrammateNonTuoi": "Alcuni contenuti non sono tuoi: non sono stati toccati.",
+  "galleriaProgrammateAnnoChiuso": "L’anno scolastico di questi contenuti è chiuso: da qui non si possono più cambiare. Quelli in attesa escono da soli all’orario scelto; per quelli fermi chiedi alla segreteria.",
   "galleriaProgrammateEsitoOrario": "{count, plural, one {# contenuto riprogrammato.} other {# contenuti riprogrammati.}}",
   "galleriaProgrammateEsitoPubblicati": "{count, plural, one {# contenuto pubblicato.} other {# contenuti pubblicati.}}",
   "galleriaProgrammateEsitoEliminati": "{count, plural, one {# contenuto eliminato.} other {# contenuti eliminati.}}",
@@ -938,5 +939,7 @@
   "galleriaProgrammateNonDisponibile": "La programmazione non è disponibile in questo momento. Riprova fra poco.",
   "galleriaProgrammateErroreLettura": "Non riesco a leggere i contenuti programmati in questo momento. Riprova fra poco.",
   "galleriaProgrammateErroreAzione": "Non è stato possibile completare l’operazione sui contenuti programmati. Riprova fra poco.",
-  "galleriaProgrammateVuoto": "Nessun contenuto programmato."
+  "galleriaProgrammateVuoto": "Nessun contenuto programmato.",
+  "galleriaProgrammateTroncate": "{n, plural, one {È mostrato solo il primo contenuto programmato. Gli altri compaiono man mano che questo esce.} other {Sono mostrati i primi # contenuti programmati. Gli altri compaiono man mano che questi escono.}}",
+  "galleriaProgrammateSenzaRete": "Sei senza rete: i contenuti programmati si vedono quando torni in linea."
 }

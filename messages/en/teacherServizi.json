@@ -336,6 +336,8 @@
   "galleryAnnoPassatoAiuto": "Photos are view-only: they cannot be uploaded or changed.",
   "galleryProgramma": "Schedule {count, plural, one {# item} other {# items}}",
   "galleryProgrammatiEsito": "{giorno, select, oggi {Scheduled: they go out today at {ora}.} domani {Scheduled: they go out tomorrow at {ora}.} other {Scheduled: they go out {data} at {ora}.}}",
+  "galleryProgrammatiEsitoMisto": "{count, plural, one {# item is scheduled} other {# items are scheduled}}: {giorno, select, oggi {they go out today at {ora}.} domani {they go out tomorrow at {ora}.} other {they go out {data} at {ora}.}}",
+  "galleryNonProgrammateConto": "{count, plural, one {# photo was not scheduled: it was published immediately.} other {# photos were not scheduled: they were published immediately.}}",
   "galleryProgrammatiInCoda": "{inCoda, plural, one {# photo is still queued} other {# photos are still queued}}: the chosen time is kept.",
   "galleryNonProgrammateTitolo": "Scheduling failed",
   "galleryNonProgrammate": "The system could not schedule them: the content was published immediately."

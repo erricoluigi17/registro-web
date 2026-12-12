@@ -470,12 +470,17 @@ export function posterioriCheContengono(
 // funzione d'appoggio senza grant; nessuna tabella, nessun vincolo. SVUOTATA il 14/11/2026 (PR-B dopo il merge di #321, `ea48e2c1`): la migrazione e'
 // registrata una volta sola, con la version del file (migrazioni 281 -> 282); le fotografie della RLS e degli indici unici cambiano solo nell'istante (contenuto identico, verificato con un hash dalla produzione); le altre non cambiano (le funzioni che scrivono nel registro
 // restano 72, `demo_ripristina` con le stesse cinque tabelle).
+// SVUOTATA l'11/12/2026 (PR di pulizia dopo il merge di #337, `72524497`): le tre migrazioni in attesa (`20261115183417_crm_porte_vendita`,
+// `20261210185317_galleria_programmata_schema`, `20261210194105_galleria_programmata_cron`) sono registrate in produzione e le fotografie sono
+// rigenerate dal database (sola lettura). Cambiano: migrazioni 282 -> 285; colonne di `crm_schede` azzerabili (+5: `ai_stato`, `ai_riassunto`,
+// `ai_aggiornata_il`, `non_contattare`, `non_contattare_il`); funzioni che scrivono nel registro 72 -> 75 (`gallery_publish_photo_programmata`,
+// `video_galleria_intent_apri_programmata` classe `corrente`, `galleria_programmate_rilascia` classe `esente-colonne`). Le altre fotografie cambiano
+// solo nell'istante.
+// 2026-12-12 · Pagina `/visita` (PR #338): `20261212170808_crm_richiesta_sito.sql`. Rinominata riallineando il ramo a main: la version era 20261210092500, PIÙ
+// VECCHIA delle due migrazioni della galleria già in produzione (stesso caso del 13/11). `20261211110900_crm_non_comunicare_annunci.sql` (due colonne e un
+// indice non unico) non è dichiarata: nessuna guardia la vede. L'ordine fra le due non conta: nessuna usa ciò che crea l'altra.
 export const MIGRAZIONI_ATTESE_AL_MERGE: Readonly<Record<string, string>> = {
-  '20261115183417_crm_porte_vendita.sql': 'L’integrazione applica al merge le colonne della vendita e tre funzioni CRM AI; fotografie nella PR-B.',
-  '20261210092500_crm_richiesta_sito.sql': 'Pagina /visita: ricrea due CHECK (creato_via, tipo degli eventi) con DROP/ADD CONSTRAINT e aggiunge crm_sito_richiesta; nessuna FK verso utenti. L’integrazione la applica al merge; fotografie da rigenerare nella PR-B.',
-  // 10/12/2026 · Galleria programmata: tre vincoli CHECK su `galleria_media_v2` (nessuna chiave esterna verso `utenti`, nessuna ON DELETE: la guardia
-  // scatta per la sola presenza di `ADD CONSTRAINT`). Applicata dall'integrazione al merge; le fotografie si aggiornano nella PR di pulizia (Task 12).
-  '20261210185317_galleria_programmata_schema.sql': 'L’integrazione applica al merge cinque colonne, tre vincoli CHECK e le funzioni della galleria programmata; fotografie nella PR-B (la PR di pulizia, Task 12).',
+  '20261212170808_crm_richiesta_sito.sql': 'Pagina /visita: ricrea due CHECK (creato_via, tipo degli eventi) con DROP/ADD CONSTRAINT e aggiunge crm_sito_richiesta; nessuna FK verso utenti. L’integrazione la applica al merge; fotografie da rigenerare nella PR-B.',
 }
 
 /**

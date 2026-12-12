@@ -50,7 +50,8 @@ on:
       files:
         description: >-
           Percorsi dei file .sql da applicare, separati da virgola o spazio,
-          relativi alla radice del repo. Solo file sotto supabase/migrations/.
+          relativi alla radice del repo. Solo file sotto supabase/migrations/ o
+          supabase/ci/ (SQL che vale solo per la CI: l'integrazione non lo applica mai).
         required: true
         default: 'supabase/migrations/20260810094610_candidature_insegnanti.sql,supabase/migrations/20260810094625_codice_belfiore_nascita.sql'
 
@@ -96,7 +97,8 @@ jobs:
       # un passo da `psql -f`. Un percorso libero lì dentro è una porta aperta:
       # `-f /etc/passwd` non farebbe niente di grave, ma `-f` su un file che un
       # workflow precedente ha lasciato in giro sì. La regola è stretta e non
-      # negoziabile: il percorso deve stare sotto `supabase/migrations/`, finire
+      # negoziabile: il percorso deve stare sotto `supabase/migrations/` o
+      # `supabase/ci/` (SQL solo per questo database), finire
       # in `.sql`, non contenere sottocartelle (quindi nessun `..` possibile,
       # perché il nome file non può contenere `/`), esistere ed essere un file
       # regolare — non un link simbolico che punta altrove.
@@ -118,8 +120,8 @@ jobs:
 
           errori=0
           while IFS= read -r f; do
-            if [[ ! "$f" =~ ^supabase/migrations/[A-Za-z0-9][A-Za-z0-9._-]*\.sql$ ]]; then
-              echo "::error::percorso rifiutato: «$f» — sono ammessi solo file supabase/migrations/<nome>.sql"
+            if [[ ! "$f" =~ ^supabase/(migrations|ci)/[A-Za-z0-9][A-Za-z0-9._-]*\.sql$ ]]; then
+              echo "::error::percorso rifiutato: «$f» — sono ammessi solo file supabase/migrations/<nome>.sql e supabase/ci/<nome>.sql"
               errori=$((errori+1))
               continue
             fi

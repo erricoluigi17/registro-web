@@ -1125,11 +1125,26 @@ describe('POST /api/video-uploads — un video PROGRAMMATO (`programmata_per`)',
     expect(nomiRpc()).toEqual([RPC_PROGRAMMATA])
   })
 
-  it('insieme a `giorno_competenza` è un 400 di validazione, prima di qualunque RPC', async () => {
+  it('insieme a `giorno_competenza` è un 400 con il codice PROGRAMMAZIONE_CON_COMPETENZA (come le foto), prima di qualunque RPC', async () => {
     h.requireDocente.mockResolvedValue({ user: { id: DOCENTE, role: 'segreteria', scuola_id: SEDE } })
     const res = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: fra(2), giorno_competenza: '2026-10-01' }))
 
     expect(res.status).toBe(400)
+    const corpo = await res.json()
+    expect(corpo.codice).toBe('PROGRAMMAZIONE_CON_COMPETENZA')
+    // il dettaglio di validazione resta: chi legge il log vede ancora il percorso
+    expect(corpo.details).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'programmata_per' })]))
+    expect(h.rpc).not.toHaveBeenCalled()
+  })
+
+  it('gli ALTRI rifiuti di schema restano 400 «Dati non validi» senza codice (orario in forma sbagliata; orario senza destinatari)', async () => {
+    h.requireDocente.mockResolvedValue({ user: { id: DOCENTE, role: 'segreteria', scuola_id: SEDE } })
+    const sbagliato = await POST(richiesta({ ...CORPO_GALLERIA, programmata_per: 'domani' }))
+    expect(sbagliato.status).toBe(400)
+    expect((await sbagliato.json()).codice).toBeUndefined()
+    const senzaDest = await POST(richiesta({ ...CORPO_GALLERIA, destinatari: undefined, programmata_per: fra(2) }))
+    expect(senzaDest.status).toBe(400)
+    expect((await senzaDest.json()).codice).toBeUndefined()
     expect(h.rpc).not.toHaveBeenCalled()
   })
 

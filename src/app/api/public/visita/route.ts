@@ -32,7 +32,7 @@ import { withRoute } from '@/lib/logging/with-route'
  *  · niente di registrato e posta fallita → `/visita/grazie#non-riuscito` (WhatsApp e numero);
  *  · dati da correggere → `/visita?sede&per#modulo-errore`.
  *
- * Il CRM si scrive con `crm_sito_richiesta` (migrazione 20261210092500): scheda nuova con origine e `creato_via` «sito»
+ * Il CRM si scrive con `crm_sito_richiesta` (migrazione 20261212170808): scheda nuova con origine e `creato_via` «sito»
  * (nome e cognome in `genitore_nome`, telefono, email), oppure la richiesta aggiunta alla storia della scheda che ha già
  * quel numero. Il messaggio della famiglia è il `testo` dell'evento `richiesta_sito`, come una nota. Gli agenti di vendita la leggono da
  * `GET /api/crm/ai/contatti/nuovi`. Sul database della CI la funzione non c'è (`PGRST202`): la richiesta resta salva

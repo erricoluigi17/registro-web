@@ -8,8 +8,10 @@ import { useSessionIdentity } from '@/lib/auth/use-session-identity'
 import { cifreRomaDaIstante } from '@/lib/gallery/orario-programmato'
 import { quandoRelativo } from '@/lib/i18n/quando-relativo'
 import { logClient } from '@/lib/logging/client'
+import { useOnlineStatus } from '@/lib/hooks/use-online-status'
 import { erroreDaRisposta } from '@/lib/ui/esito-fetch'
 import { CambiaOrarioProgrammate, ConfermaProgrammate } from '@/components/features/gallery/ProgrammateDialoghi'
+import { focusabiliIn } from '@/lib/accessibility/focus-dialogo'
 import { ProgrammateFerme, type RigaProgrammata } from '@/components/features/gallery/ProgrammateFerme'
 
 /**
@@ -32,7 +34,7 @@ import { ProgrammateFerme, type RigaProgrammata } from '@/components/features/ga
  * (e dopo un DELETE interrotto) la sezione rilegge l'elenco oltre a mostrare l'errore, invece di fidarsi di ciò che aveva.
  *
  * ── ESITI PER ID ─────────────────────────────────────────────────────────────
- * `ferma-liberatoria` e `non-autorizzata` hanno un testo. `non-programmata` e `non-trovata` NO: il contenuto è già uscito o
+ * `ferma-liberatoria`, `non-autorizzata` e `anno-chiuso` hanno un testo. `non-programmata` e `non-trovata` NO: il contenuto è già uscito o
  * è stato eliminato nel frattempo, ed è esattamente ciò che la rilettura mostra.
  *
  * ── IL FUOCO ─────────────────────────────────────────────────────────────────
@@ -60,7 +62,7 @@ const PAGINA = 100
 const TETTO = 500
 
 type Errore = 'lettura' | { testo: string }
-type EsitoId = 'riprogrammata' | 'pubblicata' | 'ferma-liberatoria' | 'non-programmata' | 'non-trovata' | 'non-autorizzata'
+type EsitoId = 'riprogrammata' | 'pubblicata' | 'ferma-liberatoria' | 'non-programmata' | 'non-trovata' | 'non-autorizzata' | 'anno-chiuso'
 
 interface Gruppo {
   chiave: string
@@ -75,6 +77,8 @@ type Azione =
 
 const MINUTO = 60_000
 const CHIAVE_FERME = 'ferme'
+/** Altezza minima di un comando al tocco (44 px, come i campi dello stesso lavoro): i comandi di un gruppo vanno a capo, non si stringono. */
+const COMANDO = 'min-h-[44px]'
 
 /** Un gruppo per ogni minuto di `programmata_per`, in ordine di orario. Le righe senza orario non hanno gruppo. */
 function raggruppa(righe: RigaProgrammata[]): Gruppo[] {
@@ -95,6 +99,8 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
   const t = useTranslations('shared')
   const locale = useLocale()
   const { userId } = useSessionIdentity()
+  // Lo stesso modo con cui la pagina della galleria capisce di essere senza rete (`navigator.onLine`, SSR-safe).
+  const online = useOnlineStatus()
   const idTitolo = useId()
   const radiceRef = useRef<HTMLDivElement>(null)
   const titoloRef = useRef<HTMLHeadingElement>(null)
@@ -107,12 +113,19 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
   // Con un effetto passivo resterebbe una finestra in cui la risposta di un'azione della classe vecchia passa ancora il controllo.
   useLayoutEffect(() => {
     perimetroRef.current += 1
+    // La stessa tecnica per la RILETTURA: una lettura partita per la classe (o il perimetro) lasciata e ancora in volo non deve
+    // scrivere righe vecchie nella vista nuova. Affidarsi solo alla pulizia dell'effetto di lettura (che è passivo) lascia aperta
+    // la finestra fra il commit e gli effetti passivi, in cui una risposta già pronta passa ancora il controllo `mia !== …`.
+    richiestaRef.current += 1
   }, [query])
   const fuocoDaRidareRef = useRef(false)
+  const fermeRef = useRef<HTMLDivElement>(null)
 
   const [righe, setRighe] = useState<RigaProgrammata[]>([])
   /** Almeno una lettura è riuscita per questo perimetro: solo allora «nessun contenuto» è un fatto e non un'attesa. */
   const [letto, setLetto] = useState(false)
+  /** L'elenco letto era più lungo del tetto: ne sono mostrati solo i primi (la riga lo dice). */
+  const [troncato, setTroncato] = useState(false)
   const [errore, setErrore] = useState<Errore | null>(null)
   const [avvisi, setAvvisi] = useState<string[]>([])
   const [azione, setAzione] = useState<Azione | null>(null)
@@ -128,6 +141,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
     setQueryVista(query)
     setRighe([])
     setLetto(false)
+    setTroncato(false)
     setErrore(null)
     setAvvisi([])
     setAzione(null)
@@ -137,6 +151,9 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
 
   const rileggi = useCallback(async (): Promise<void> => {
     if (!userId) return
+    // Senza rete non si chiede niente: la richiesta cadrebbe, e a ogni apertura comparirebbe un errore rosso per una cosa che
+    // non è un guasto. La nota tranquilla sta nel disegno, e quando la rete torna `online` cambia e questa lettura riparte.
+    if (!online) return
     const mia = ++richiestaRef.current
     try {
       const tutte: RigaProgrammata[] = []
@@ -156,6 +173,8 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
       // Una riga senza orario e non ferma non ha un posto nella sezione (e non va contata nel titolo).
       setRighe(tutte.slice(0, TETTO).filter((r) => r.programmata_per || r.trattenuta_il))
       setLetto(true)
+      // Più righe di quante se ne leggono (tetto di 500): chi guarda deve sapere che l'elenco non è tutto.
+      setTroncato(totale > TETTO)
       // La lettura riuscita toglie solo l'errore di lettura: l'errore di un'azione è appena stato dato, e deve restare.
       setErrore((prima) => (prima === 'lettura' ? null : prima))
       // Niente più contenuti fermi: il dialogo «Apri e correggi» si chiude, e non riapparirà da solo se ne arrivano altri.
@@ -167,7 +186,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
       // I gruppi già mostrati restano: si aggiunge il messaggio, non si toglie l'elenco.
       setErrore('lettura')
     }
-  }, [query, userId])
+  }, [query, userId, online])
 
   useEffect(() => {
     // Dopo un microtask, come fa la pagina: la lettura aggiorna lo stato solo a risposta arrivata, mai dentro l'effetto.
@@ -177,14 +196,25 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
     }
   }, [rileggi, ricarica])
 
-  // Il gruppo che ha ospitato il comando può sparire con la rilettura: se il fuoco è caduto su `<body>`, lo si riporta in sezione.
+  // L'AZIONE È FINITA (`occupato` torna a null, e a quel punto `righe` è già quella riletta, o quella di prima se la rilettura è
+  // fallita): se il comando che l'aveva lanciata è sparito, il fuoco è caduto su `<body>` e si riporta dove ha senso.
+  //  · a dialogo «Apri e correggi» APERTO resta dentro il dialogo (il titolo della sezione sta dietro, inerte);
+  //  · a dialogo chiuso va al titolo della sezione (o alla sezione stessa).
+  // Il segnale si spegne qui, a prescindere da come è andata la rilettura: dipendere da `righe` lo lasciava acceso se la lettura
+  // falliva, e il fuoco si spostava più tardi, a sorpresa, alla prima lettura riuscita.
   useEffect(() => {
-    if (!fuocoDaRidareRef.current) return
+    if (occupato !== null || !fuocoDaRidareRef.current) return
     fuocoDaRidareRef.current = false
     const attivo = document.activeElement
+    const dialogo = fermeRef.current
+    if (dialogo) {
+      if (attivo && dialogo.contains(attivo)) return
+      ;(focusabiliIn(dialogo)[0] ?? dialogo).focus()
+      return
+    }
     if (attivo && attivo !== document.body) return
     ;(titoloRef.current ?? radiceRef.current)?.focus()
-  }, [righe])
+  }, [occupato])
 
   const gruppi = raggruppa(righe.filter((r) => !r.trattenuta_il))
   const ferme = righe.filter((r) => r.trattenuta_il)
@@ -257,6 +287,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
     if (riuscite > 0) avv.push(t(a.tipo === 'orario' ? 'galleriaProgrammateEsitoOrario' : 'galleriaProgrammateEsitoPubblicati', { count: riuscite }))
     if (esiti.some((e) => e.esito === 'ferma-liberatoria')) avv.push(t('galleriaProgrammateMancaLiberatoria'))
     if (esiti.some((e) => e.esito === 'non-autorizzata')) avv.push(t('galleriaProgrammateNonTuoi'))
+    if (esiti.some((e) => e.esito === 'anno-chiuso')) avv.push(t('galleriaProgrammateAnnoChiuso'))
     await concludi(perimetro, avv, erroreTesto === null ? null : { testo: erroreTesto })
     // Anche dopo un errore: un guasto a metà elenco può avere già pubblicato qualcosa, e la griglia deve saperlo.
     onCambiate?.()
@@ -301,7 +332,8 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
   }
   const idsDi = (rr: RigaProgrammata[]): string[] => rr.map((r) => r.id)
 
-  const testoErrore = errore === null ? null : errore === 'lettura' ? t('galleriaProgrammateErroreLettura') : errore.testo
+  // Senza rete l'errore di LETTURA non si mostra: è la nota a dire com'è la situazione. L'errore di un'azione resta sempre.
+  const testoErrore = errore === null ? null : errore === 'lettura' ? (online ? t('galleriaProgrammateErroreLettura') : null) : errore.testo
   const motiviFerme = [
     ferme.some((r) => r.trattenuta_motivo === 'liberatoria') ? t('galleriaProgrammateFermeLiberatoria') : null,
     ferme.some((r) => r.trattenuta_motivo === 'ripristino') ? t('galleriaProgrammateFermeRipristino') : null,
@@ -318,6 +350,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
         {avvisi.map((a) => (
           <p key={a} className="mb-2 font-maven text-sm text-kidville-ink">{a}</p>
         ))}
+        {!online && <p className="mb-2 font-maven text-sm text-kidville-sub">{t('galleriaProgrammateSenzaRete')}</p>}
       </div>
       {testoErrore && (
         <p role="alert" className="mb-3 rounded-input bg-kidville-error-soft px-3 py-2.5 font-maven text-[13px] text-kidville-error-strong">
@@ -336,6 +369,9 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
           <h2 id={idTitolo} ref={titoloRef} tabIndex={-1} className="mb-3 font-barlow text-base font-bold uppercase tracking-wide text-kidville-green outline-none">
             {t('galleriaProgrammateTitolo', { count: righe.length })}
           </h2>
+          {troncato && (
+            <p className="mb-3 font-maven text-[13px] text-kidville-sub">{t('galleriaProgrammateTroncate', { n: righe.length })}</p>
+          )}
           <ul className="space-y-3">
             {gruppi.map((g) => {
               const q = quandoRelativo(g.istante, adesso, locale)
@@ -348,15 +384,15 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
                   </h3>
                   <p className="font-maven text-sm text-kidville-sub">{contenuti(g.righe)}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Btn variant="secondary" size="sm" aria-disabled={inCorso} aria-label={t('galleriaProgrammateCambiaOrarioDi', { quando: nome })}
+                    <Btn variant="secondary" size="sm" className={COMANDO} aria-disabled={inCorso} aria-label={t('galleriaProgrammateCambiaOrarioDi', { quando: nome })}
                       onClick={() => apri({ tipo: 'orario', ids: idsDi(g.righe), chiave: g.chiave, istante: g.istante })}>
                       {t('galleriaProgrammateCambiaOrario')}
                     </Btn>
-                    <Btn variant="primary" size="sm" aria-disabled={inCorso} aria-label={t('galleriaProgrammatePubblicaSubitoDi', { quando: nome })}
+                    <Btn variant="primary" size="sm" className={COMANDO} aria-disabled={inCorso} aria-label={t('galleriaProgrammatePubblicaSubitoDi', { quando: nome })}
                       onClick={() => apri({ tipo: 'subito', ids: idsDi(g.righe), chiave: g.chiave })}>
                       {t('galleriaProgrammatePubblicaSubito')}
                     </Btn>
-                    <Btn variant="danger" size="sm" aria-disabled={inCorso} aria-label={t('galleriaProgrammateEliminaDi', { quando: nome })}
+                    <Btn variant="danger" size="sm" className={COMANDO} aria-disabled={inCorso} aria-label={t('galleriaProgrammateEliminaDi', { quando: nome })}
                       onClick={() => apri({ tipo: 'elimina', ids: idsDi(g.righe), chiave: g.chiave })}>
                       {t('galleryEliminaConferma')}
                     </Btn>
@@ -375,11 +411,11 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
                   <p key={m} className="font-maven text-sm text-kidville-ink">{m}</p>
                 ))}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Btn variant="primary" size="sm" aria-disabled={occupato === CHIAVE_FERME} aria-label={t('galleriaProgrammateApriECorreggiNome')}
+                  <Btn variant="primary" size="sm" className={COMANDO} aria-disabled={occupato === CHIAVE_FERME} aria-label={t('galleriaProgrammateApriECorreggiNome')}
                     onClick={() => { if (occupato === null) setFermeAperto(true) }}>
                     {t('galleriaProgrammateApriECorreggi')}
                   </Btn>
-                  <Btn variant="danger" size="sm" aria-disabled={occupato === CHIAVE_FERME} aria-label={t('galleriaProgrammateEliminaFerme')}
+                  <Btn variant="danger" size="sm" className={COMANDO} aria-disabled={occupato === CHIAVE_FERME} aria-label={t('galleriaProgrammateEliminaFerme')}
                     onClick={() => apri({ tipo: 'elimina', ids: idsDi(ferme), chiave: CHIAVE_FERME })}>
                     {t('galleryEliminaConferma')}
                   </Btn>
@@ -393,6 +429,7 @@ export function ProgrammateSection({ query, ricarica, onCambiate, mostraVuoto = 
       {fermeAperto && ferme.length > 0 && (
         <ProgrammateFerme
           righe={ferme}
+          contenutoRef={fermeRef}
           occupato={occupato !== null}
           onChiudi={() => setFermeAperto(false)}
           onRiprova={(r) => apri({ tipo: 'subito', ids: [r.id], chiave: CHIAVE_FERME })}
