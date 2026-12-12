@@ -294,8 +294,15 @@
 // È testo legale: il titolare lo rilegge.
 // I TERMINI DI SERVIZIO NON SONO STATI TOCCATI: `VERSIONE_TERMINI` resta al 2026-07-31.
 
+// 2026-12-10 — SOLO l'informativa privacy. La sezione «Cookie» diceva, di tutte le pagine web del servizio, che non
+// si usano cookie di profilazione né strumenti di tracciamento di terze parti. Dal 10/12 c'è un'eccezione vera: la
+// pagina delle visite (`/visita`) usa i cookie di Meta e Google, solo dopo il consenso, e ha un'informativa sua
+// (`/visita/privacy`). Una frase nuova lo dice e rimanda lì. Sostanziale: corregge un'affermazione che per quella
+// pagina sarebbe falsa. Piano dei tracciamenti della pagina delle visite. È testo legale: il titolare lo rilegge.
+// I TERMINI DI SERVIZIO NON SONO STATI TOCCATI: `VERSIONE_TERMINI` resta al 2026-07-31.
+
 /** Versione corrente dei Termini di servizio. */
 export const VERSIONE_TERMINI = '2026-07-31'
 
 /** Versione corrente dell'Informativa privacy. */
-export const VERSIONE_PRIVACY = '2026-10-26'
+export const VERSIONE_PRIVACY = '2026-12-10'

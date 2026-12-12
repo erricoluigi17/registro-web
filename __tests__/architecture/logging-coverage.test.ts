@@ -143,3 +143,37 @@ describe('logging coverage lock', () => {
         expect(muti, 'route con un catch che non logga (AGENTS regola 6)').toEqual([]);
     });
 });
+
+/**
+ * LE ROUTE DI PAGINA, fuori da `src/app/api` (dal 10/12/2026).
+ *
+ * La pagina delle visite (`/visita`, `/visita/grazie`) è un Route Handler che rende HTML, non una `page.tsx`: sta
+ * fuori da `api/`, dove il lock qui sopra non guarda. Senza questa parte una route di pagina potrebbe nascere nuda,
+ * e un 500 su una pagina che riceve i clic degli annunci non lascerebbe nessuna riga. Stessa regola, stesso nome:
+ * `<percorso relativo a src/app>:<METODO>`.
+ */
+const APP_ROOT = path.join(process.cwd(), 'src', 'app');
+const FILE_PAGINA = routeFiles(APP_ROOT).filter((f) => !f.startsWith(API_ROOT + path.sep));
+
+describe('logging coverage lock · route di pagina fuori da api/', () => {
+    it('la pagina delle visite c’è (se cade, questa parte non guarda niente)', () => {
+        const nomi = FILE_PAGINA.map((f) => path.relative(APP_ROOT, path.dirname(f)).split(path.sep).join('/'));
+        expect(nomi).toEqual(expect.arrayContaining(['visita', 'visita/grazie']));
+    });
+
+    it('ogni export HTTP è avvolto in withRoute con il nome giusto', () => {
+        const sbagliati: string[] = [];
+        for (const f of FILE_PAGINA) {
+            const src = fs.readFileSync(f, 'utf8');
+            const atteso = path.relative(APP_ROOT, path.dirname(f)).split(path.sep).join('/');
+            for (const m of src.matchAll(NUDO)) sbagliati.push(`${atteso} → ${m[1]} nudo`);
+            const avvolti = new Map([...src.matchAll(AVVOLTO)].map((m) => [m[1], m[2]]));
+            for (const m of src.matchAll(CONST_EXPORT)) {
+                const nome = avvolti.get(m[1]);
+                if (nome !== `${atteso}:${m[1]}`) sbagliati.push(`${atteso} → ${m[1]}: withRoute('${nome ?? '—'}')`);
+            }
+            if (avvolti.size === 0) sbagliati.push(`${atteso}: nessun export avvolto`);
+        }
+        expect(sbagliati).toEqual([]);
+    });
+});

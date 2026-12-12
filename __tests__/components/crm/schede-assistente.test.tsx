@@ -634,3 +634,107 @@ describe('elenco · i segni sulla riga', () => {
     expect(within(v).getByText(/Visita:/)).toBeInTheDocument()
   })
 })
+
+// ════════════════════════════════════════════════════════════════════════════════
+// «Non comunicare a Meta e Google» (regia, 11/12/2026): la spunta che la segreteria mette quando una famiglia lo chiede.
+describe('scheda · «non comunicare a Meta e Google»', () => {
+  const ETICHETTA = 'Non comunicare a Meta e Google'
+  const conSpunta = (over: Record<string, unknown> = {}) =>
+    dettaglio({ scheda: scheda(vendita({ non_comunicare_annunci: false, non_comunicare_annunci_il: null, ...over })) })
+
+  it('spenta: una casella non spuntata, con le parole di una segretaria e mai «lead»', async () => {
+    rispondi('GET', URL_DETTAGLIO, { corpo: conSpunta() })
+    await apriDettaglio()
+    const casella = screen.getByRole('checkbox', { name: ETICHETTA })
+    expect(casella).not.toBeChecked()
+    const riquadro = screen.getByRole('region', { name: 'Meta e Google' })
+    expect(riquadro.textContent ?? '').not.toMatch(/lead/i)
+  })
+
+  it('spuntarla salva subito `nonComunicareAnnunci: true`, poi la scheda si rilegge', async () => {
+    rispondi('GET', URL_DETTAGLIO, { corpo: conSpunta() })
+    rispondi('PATCH', URL_DETTAGLIO, { corpo: { id: ID_SCHEDA, modificata: true } })
+    await apriDettaglio()
+    const letture = chiamateA('GET', URL_DETTAGLIO).length
+    fireEvent.click(screen.getByRole('checkbox', { name: ETICHETTA }))
+    await waitFor(() => expect(chiamateA('PATCH', URL_DETTAGLIO)).toHaveLength(1))
+    expect(chiamateA('PATCH', URL_DETTAGLIO)[0].corpo).toEqual({ nonComunicareAnnunci: true })
+    await waitFor(() => expect(chiamateA('GET', URL_DETTAGLIO).length).toBeGreaterThan(letture))
+  })
+
+  it('accesa: spuntata, con la data; toglierla chiede PRIMA una conferma', async () => {
+    rispondi('GET', URL_DETTAGLIO, { corpo: conSpunta({ non_comunicare_annunci: true, non_comunicare_annunci_il: '2026-12-10T08:00:00.000Z' }) })
+    rispondi('PATCH', URL_DETTAGLIO, { corpo: { id: ID_SCHEDA, modificata: true } })
+    await apriDettaglio()
+    expect(screen.getByRole('checkbox', { name: ETICHETTA })).toBeChecked()
+    expect(within(screen.getByRole('region', { name: 'Meta e Google' })).getByText(/Dal .*2026/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: ETICHETTA }))
+    const conferma = screen.getByRole('group', { name: 'Togliere la spunta?' })
+    expect(chiamateA('PATCH', URL_DETTAGLIO)).toHaveLength(0)
+    fireEvent.click(within(conferma).getByRole('button', { name: 'Annulla' }))
+    expect(screen.queryByRole('group', { name: 'Togliere la spunta?' })).not.toBeInTheDocument()
+    expect(chiamateA('PATCH', URL_DETTAGLIO)).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('checkbox', { name: ETICHETTA }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sì, togli' }))
+    await waitFor(() => expect(chiamateA('PATCH', URL_DETTAGLIO)).toHaveLength(1))
+    expect(chiamateA('PATCH', URL_DETTAGLIO)[0].corpo).toEqual({ nonComunicareAnnunci: false })
+  })
+
+  it('se il salvataggio non riesce lo dice, e la casella resta com’era (niente rilettura)', async () => {
+    rispondi('GET', URL_DETTAGLIO, { corpo: conSpunta() })
+    rispondi('PATCH', URL_DETTAGLIO, { stato: 503, corpo: { error: 'Il CRM non è ancora disponibile su questo ambiente.', codice: 'CRM_NON_INSTALLATO' } })
+    await apriDettaglio()
+    const letture = chiamateA('GET', URL_DETTAGLIO).length
+    fireEvent.click(screen.getByRole('checkbox', { name: ETICHETTA }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(chiamateA('GET', URL_DETTAGLIO)).toHaveLength(letture)
+    expect(screen.getByRole('checkbox', { name: ETICHETTA })).not.toBeChecked()
+  })
+
+  it('PRIMA della migrazione (la chiave non arriva) la casella non c’è', async () => {
+    rispondi('GET', URL_DETTAGLIO, { corpo: dettaglio({ scheda: scheda(vendita()) }) })
+    await apriDettaglio()
+    expect(screen.queryByRole('checkbox', { name: ETICHETTA })).not.toBeInTheDocument()
+  })
+})
+
+describe('scheda · lo storico dice la spunta e il «No» dato dopo l’invio', () => {
+  const evento = (over: Record<string, unknown>) => ({
+    id: 'evento-y',
+    scuola_id: SEDE_A,
+    scheda_id: ID_SCHEDA,
+    tipo: 'modificata',
+    autore: 'utente-1',
+    autore_via: 'segreteria',
+    dati: {},
+    testo: null,
+    creato_il: '2026-12-11T09:00:00.000Z',
+    autore_persona: { id: 'utente-1', nome: 'Prova', cognome: 'Segreteria' },
+    ...over,
+  })
+  const apriConEventi = async (eventi: Record<string, unknown>[]) => {
+    rispondi('GET', URL_DETTAGLIO, { corpo: dettaglio({ scheda: scheda(vendita()), eventi, eventi_totale: eventi.length }) })
+    return apriDettaglio()
+  }
+
+  it('la spunta messa: una frase, con chi l’ha messa', async () => {
+    const storico = await apriConEventi([evento({ dati: { campi: 'non_comunicare_annunci', acceso: true } })])
+    expect(within(storico).getByText('Segnata: non comunicare a Meta e Google')).toBeInTheDocument()
+    expect(within(storico).getByText('Prova Segreteria')).toBeInTheDocument()
+  })
+
+  it('la spunta tolta', async () => {
+    const storico = await apriConEventi([evento({ dati: { campi: 'non_comunicare_annunci', acceso: false } })])
+    expect(within(storico).getByText('Tolta la spunta «non comunicare a Meta e Google»')).toBeInTheDocument()
+  })
+
+  it('il «No» ai cookie dato dalla pagina dopo l’invio, scritto dal sistema', async () => {
+    const storico = await apriConEventi([
+      evento({ autore: null, autore_via: 'sistema', autore_persona: null, dati: { campi: 'cookie', scelta: 'no' } }),
+    ])
+    expect(within(storico).getByText('Dalla pagina delle visite ha scelto «No» ai cookie dopo l’invio: la visita fissata non va a Meta né a Google')).toBeInTheDocument()
+    expect(within(storico).getByText('Sistema')).toBeInTheDocument()
+  })
+})

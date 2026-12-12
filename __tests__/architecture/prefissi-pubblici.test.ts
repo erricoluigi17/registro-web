@@ -94,13 +94,29 @@ function esistePagina(prefisso: string): boolean {
   return candidate.some((c) => fs.existsSync(c) && contienePagina(c))
 }
 
-/** True se sotto la cartella c'è almeno una `page.tsx` (anche in segmenti dinamici). */
+/**
+ * True se sotto la cartella c'è almeno una `page.tsx` (anche in segmenti dinamici), oppure una `route.ts` che
+ * risponde con una PAGINA HTML.
+ *
+ * Perché anche la `route.ts` (10/12/2026): la pagina delle visite `/visita` è un Route Handler che manda HTML puro,
+ * di proposito fuori dal layout radice (niente React né catalogo delle lingue sul telefono di chi arriva da un
+ * annuncio). Per chi la apre è una pagina come le altre, e senza la voce in `PUBLIC_PREFIXES` finirebbe dietro il
+ * login. Non basta che la `route.ts` esista: deve dichiarare `text/html`, altrimenti è un'API messa nel posto
+ * sbagliato e questo lock non deve scambiarla per una pagina.
+ */
 function contienePagina(dir: string): boolean {
   for (const voce of fs.readdirSync(dir, { withFileTypes: true })) {
     if (voce.isFile() && voce.name === 'page.tsx') return true
+    if (voce.isFile() && voce.name === 'route.ts' && rendeHtml(path.join(dir, voce.name))) return true
     if (voce.isDirectory() && contienePagina(path.join(dir, voce.name))) return true
   }
   return false
+}
+
+/** Una `route.ts` che costruisce la risposta con le intestazioni HTML della pagina delle visite, o con `text/html`. */
+function rendeHtml(file: string): boolean {
+  const src = fs.readFileSync(file, 'utf8')
+  return /INTESTAZIONI_PAGINA|text\/html/.test(src)
 }
 
 describe('lock — i prefissi pubblici e ciò che proteggono', () => {
@@ -141,6 +157,14 @@ describe('lock — i prefissi pubblici e ciò che proteggono', () => {
     for (const p of Object.keys(SENZA_PAGINA_DICHIARATI)) {
       expect(attuali, `«${p}» è dichiarato qui ma non è più un prefisso pubblico`).toContain(p)
     }
+  })
+
+  it('la pagina delle visite esiste ED è pubblica, anche se è un Route Handler', () => {
+    expect(prefissiPubblici()).toContain('/visita')
+    expect(esistePagina('/visita'), 'il prefisso pubblico c’è ma la pagina no').toBe(true)
+    expect(esistePagina('/visita/grazie')).toBe(true)
+    // Una route.ts che NON rende HTML non vale come pagina: un'API fuori posto resterebbe un prefisso senza pagina.
+    expect(esistePagina('/api/health')).toBe(false)
   })
 
   it('la pagina di «Lavora con noi» esiste ED è pubblica (niente più deroga)', () => {

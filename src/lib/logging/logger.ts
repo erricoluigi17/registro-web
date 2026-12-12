@@ -94,6 +94,10 @@ export const EVENTI_NOTI = new Set([
     'competenze', 'credenziali', 'crm', 'diary', 'fascicolo', 'fattura', 'fea', 'fiscale', 'galleria', 'gdpr',
     'iscrizione', 'mensa', 'modulistica', 'multi_sede', 'news', 'notifica', 'otp', 'pagamento',
     'pagella', 'personale', 'protocolli', 'registro', 'segnalazione', 'sidi', 'votazioni',
+    // `visita` (10/12/2026) è il modulo della pagina delle visite `/visita`: la richiesta di una famiglia che non è
+    // ancora cliente. Non è `iscrizione` (la domanda vera, con i dati del bambino) né `crm` (le operazioni della
+    // segreteria e dell'assistente sulle schede): «quante richieste arrivano dalla pagina?» deve essere UNA query.
+    'visita',
     // Infrastruttura. `db`/`rpc`/`storage`/`auth`/`altro` sono le aree di `supabase-fetch`,
     // `esterno` il default di `externalFetch`, `email`/`push` i suoi due chiamanti nominati,
     // `route` la riga di esito di `withRoute`, `app_log` il sink che si segnala da solo,
@@ -227,6 +231,10 @@ export const EVENTI_PERSISTITI = new Set([
     // che NON arriva in tabella — cioè il difetto misurato su `avvisi` il 2026-07-31 —
     // oppure promuovere di colpo 23 chiamate scritte per un altro scopo.
     'personale',
+    // `visita` (10/12/2026): il ramo felice di `POST /api/public/visita` emette `esito: 'richiesta-ricevuta'`, la sola
+    // prova che la pagina delle visite riceve richieste — nessuna schermata si riempie a vista, e una famiglia che non
+    // riceve il WhatsApp non telefona per dirlo. Volume: qualche richiesta al giorno.
+    'visita',
     // `credenziali` entra il 2026-09-01 con `POST /api/account/password`, che porta il
     // battito: il ramo felice emette `logEvento('credenziali','info',…)` con
     // `esito: 'password-cambiata'`.

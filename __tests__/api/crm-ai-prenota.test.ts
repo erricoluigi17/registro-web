@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   logErrore: vi.fn(),
   logEvento: vi.fn(),
   logOk: vi.fn(),
+  annuncia: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase/server-client', () => ({
@@ -35,6 +36,9 @@ vi.mock('@/lib/notifiche/triggers', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/notifiche/triggers')>()),
   notificaEvento: h.notifica,
 }))
+// La visita fissata detta a Meta e a Google (piano dei tracciamenti del 10/12/2026): qui si prova solo QUANDO la
+// route la annuncia; cosa parte lo prova `__tests__/lib/crm/visita-fissata.test.ts`.
+vi.mock('@/lib/crm/visita-fissata', () => ({ annunciaVisitaFissata: (...a: unknown[]) => h.annuncia(...a) }))
 vi.mock('@/lib/logging/logger', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/logging/logger')>()),
   logErrore: h.logErrore,
@@ -546,5 +550,38 @@ describe('POST /api/crm/ai/prenota', () => {
     expect(await r.json()).toEqual({ error: expect.any(String), codice: 'CRM_OPERAZIONE_NON_RIUSCITA' })
     expect(h.logErrore).toHaveBeenCalledWith(expect.objectContaining({ stato: 500 }), new Error('Esito inatteso da crm_ai_prenota'))
     expect(h.notifica).not.toHaveBeenCalled()
+  })
+})
+
+describe('la visita fissata si annuncia (Meta e Google) solo quando l’assistente la crea davvero', () => {
+  it('creata → una volta, via «ai»', async () => {
+    h.rpc.mockReturnValueOnce(esito(creata()))
+    expect((await chiama()).status).toBe(201)
+    expect(h.annuncia).toHaveBeenCalledExactlyOnceWith({ scuolaId: SEDE_A, schedaId: SCHEDA, appuntamentoId: VISITA, via: 'ai' })
+  })
+
+  it('creata ma ripetuta (la RPC ha riconosciuto la stessa chiave) → mai', async () => {
+    h.rpc.mockReturnValueOnce(esito(creata({ ripetuta: true })))
+    expect((await chiama()).status).toBe(200)
+    expect(h.annuncia).not.toHaveBeenCalled()
+  })
+
+  it('la risposta riletta dal registro → mai', async () => {
+    h.rpc.mockReturnValueOnce(esito(creata()))
+    await chiama()
+    registra(h.rpc.mock.calls[0][0].p_impronta, creata())
+    h.annuncia.mockClear()
+    const r = await chiama()
+    expect(r.status).toBe(200)
+    expect(h.annuncia).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['gia_prenotato', { ...creata(), esito: 'gia_prenotato' }],
+    ['slot_occupato', { esito: 'slot_occupato', scheda_id: SCHEDA }],
+  ])('%s → mai', async (_n, dati) => {
+    h.rpc.mockReturnValueOnce(esito(dati))
+    expect((await chiama()).status).toBe(409)
+    expect(h.annuncia).not.toHaveBeenCalled()
   })
 })

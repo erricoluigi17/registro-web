@@ -34,6 +34,10 @@ describe('middleware-rules', () => {
         // pubblica, `install` scaricherebbe il 307 verso il login invece della
         // pagina, e offline l'app mostrerebbe un redirect al posto del ripiego.
         '/offline',
+        // La pagina delle visite (iscrizioni 2027-28): chi arriva dall'annuncio non ha un account.
+        '/visita',
+        '/visita/grazie',
+        '/api/public/visita',
       ]) {
         expect(isPublicPath(p), p).toBe(true);
       }
@@ -55,6 +59,7 @@ describe('middleware-rules', () => {
       expect(isPublicPath('/terminifoo')).toBe(false);
       expect(isPublicPath('/assistenzafoo')).toBe(false);
       expect(isPublicPath('/cancellazione-accountx')).toBe(false);
+      expect(isPublicPath('/visitatori')).toBe(false);
     });
   });
 

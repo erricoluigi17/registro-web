@@ -218,9 +218,21 @@ curl -X POST "$BASE_URL/api/crm/ai/contatti" \
   --data '{"sede":"<uuid della sede>","telefono":"333 000 0001","origine":"sito"}'
 ```
 
-## 11. Contatti nuovi della segreteria — GET /api/crm/ai/contatti/nuovi
+## 11. Contatti nuovi della segreteria e del sito — GET /api/crm/ai/contatti/nuovi
 
 Query `sede`, `dopo`, `dopoId` facoltativo. **200** — `{contatti, prossimoDopo, prossimoDopoId}` con `Cache-Control: no-store`, come per le visite non venute. Dettagli in [accesso](crm-accesso-ai.md), sezione 6.
+
+Dal 10/12/2026 restituisce le schede con `creato_via` **`segreteria` oppure `sito`** (quelle nate dal modulo della pagina `/visita`, funzione `crm_sito_richiesta`). Stesso permesso `contatti_nuovi`. Ogni contatto ha in più:
+
+| Campo | Quando | Valore |
+|---|---|---|
+| `via` | sempre | `'segreteria'` o `'sito'` |
+| `nome` | solo `via: 'sito'` | il solo nome di battesimo (prima parola di `genitore_nome`), o `null` |
+| `eta` | solo `via: 'sito'` | `'nido'`, `'infanzia'`, `'primaria'` dall'ultimo evento `richiesta_sito`, o `null` |
+
+Dal 10/12/2026 (sera) il modulo della pagina è quello della landing dell'anno scorso: nome, cognome, telefono, email, sede, messaggio e la casella della privacy con «accetto di essere ricontattato, anche su WhatsApp». **L'età non si chiede più**: `eta` è valorizzata solo se il link dell'annuncio la portava (`/visita?per=nido`), altrimenti è `null` e la chiede l'assistente nel primo messaggio. Cognome ed email stanno nella scheda (`genitore_nome`, `email1`), il messaggio nel `testo` dell'evento `richiesta_sito`: nessuno dei tre esce da questa porta.
+
+Le schede della segreteria non portano `nome` né `eta`. È il contratto col motore della vendita: cambiarlo vuol dire cambiare `vendita/crm_azioni.py`.
 
 ```sh
 curl --get "$BASE_URL/api/crm/ai/contatti/nuovi" \

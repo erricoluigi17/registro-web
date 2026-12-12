@@ -100,6 +100,11 @@ const PUBLIC_PREFIXES = [
   // pubblicità a fare da prova. Non va rimosso dopo la verifica — Google lo
   // ricontrolla e revoca la proprietà se sparisce.
   '/google8a174b25967018e2.html',
+  // La pagina delle visite per le iscrizioni 2027-28 (`/visita` e `/visita/grazie`, dal 10/12/2026): chi arriva da un
+  // annuncio non ha un account. Sono Route Handler che rendono HTML, non `page.tsx`: il lock
+  // `prefissi-pubblici.test.ts` le riconosce come pagine per questo. Il modulo posta a `/api/public/visita`, che passa
+  // già da `/api/public`.
+  '/visita',
 ];
 
 export function isPublicPath(pathname: string): boolean {

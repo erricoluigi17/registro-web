@@ -115,6 +115,20 @@ const PROVIDER_ESTERNI = new Map<string, Provider>([
         chiamanti: ['src/lib/translate/claude.ts'],
         nome: 'anthropic',
     }],
+    ['meta (Conversions API della pagina delle visite)', {
+        // Il «contatto» di `POST /api/public/visita` (solo con «Accetto» nel modulo) e la visita fissata dal CRM
+        // (`Schedule`, piano dei tracciamenti del 10/12/2026), solo se `META_CAPI_TOKEN` c'è.
+        host: ['graph.facebook.com'],
+        chiamanti: ['src/lib/landing/meta.ts'],
+        nome: 'meta',
+    }],
+    ['google (Measurement Protocol di Analytics, visita fissata)', {
+        // `visita_fissata` per le famiglie che hanno risposto «Accetto», solo se `GA4_MP_SECRET` c'è. Il segreto
+        // viaggia nella query: `externalFetch` ne scrive nei log solo il percorso.
+        host: ['google-analytics.com'],
+        chiamanti: ['src/lib/landing/google.ts'],
+        nome: 'google',
+    }],
     ['sidi (Ministero dell\'Istruzione)', {
         host: ['sidi.pubblica.istruzione.it', 'demo-sidi.pubblica.istruzione.it'],
         chiamanti: [],
@@ -183,6 +197,14 @@ const HOST_NON_CHIAMATI = new Map<string, string>([
         + '2026-10-02 né il runner Sandbox né la CI prendono niente da GitHub — la release datata è '
         + 'stata cancellata da BtbN il 29/09/2026 (404) e i binari vivono nel nostro bucket privato '
         + '`video_build`. Da `src/` non parte nessuna richiesta verso questo host.'],
+    ['connect.facebook.net',
+        'lo script del Pixel di Meta (`fbevents.js`) che la pagina delle visite (`src/lib/landing/script.ts`) aggiunge '
+        + 'SOLO dopo «Accetto» nel banner dei cookie: lo scarica il telefono del genitore, il nostro server non ci parla. '
+        + 'Il conteggio dal server passa da `graph.facebook.com`, fra i provider qui sopra.'],
+    ['www.googletagmanager.com',
+        'il tag di Google Analytics (`gtag/js`) che la pagina delle visite (`src/lib/landing/script.ts`) aggiunge accanto '
+        + 'al Pixel, SOLO dopo «Accetto» nel riquadro o nel modulo: lo scarica il telefono del genitore, il nostro server '
+        + 'non ci parla (piano dei tracciamenti del 10/12/2026).'],
     ['wa.me',
         'il collegamento «Scrivi su WhatsApp» della scheda di una famiglia del CRM '
         + '(`src/components/features/crm/schede/contatti-link.ts`): è un `<a href>` che la segreteria '

@@ -425,6 +425,9 @@ describe('lock — pagine legali', () => {
         // 2026-10-26 — sessione 8 della seconda serie: i «log tecnici» tengono le righe di ERRORE
         // novanta giorni (T7); le altre restano trenta. La '2026-10-25' resta dov'è.
         '2026-10-26': '1717c55311789b413349206e9e0ad777639cf184dfad949870d155042c138826',
+        // 2026-12-10 — la sezione «Cookie» rimanda all'informativa della pagina delle visite, che usa i cookie di
+        // Meta e Google dopo il consenso. La '2026-10-26' resta dov'è.
+        '2026-12-10': '5b13e317ec39df467154857986ea4875209e12ee66b066ea83420995be7c596d',
         // 2026-08-20 — la voce «candidature spontanee di personale» dichiara la COPIA
         // che arriva nella casella di OGNI sede scelta, e il fatto che quella copia il
         // job di cancellazione NON la tocca.

@@ -476,7 +476,12 @@ export function posterioriCheContengono(
 // `ai_aggiornata_il`, `non_contattare`, `non_contattare_il`); funzioni che scrivono nel registro 72 -> 75 (`gallery_publish_photo_programmata`,
 // `video_galleria_intent_apri_programmata` classe `corrente`, `galleria_programmate_rilascia` classe `esente-colonne`). Le altre fotografie cambiano
 // solo nell'istante.
-export const MIGRAZIONI_ATTESE_AL_MERGE: Readonly<Record<string, string>> = {}
+// 2026-12-12 · Pagina `/visita` (PR #338): `20261212170808_crm_richiesta_sito.sql`. Rinominata riallineando il ramo a main: la version era 20261210092500, PIÙ
+// VECCHIA delle due migrazioni della galleria già in produzione (stesso caso del 13/11). `20261211110900_crm_non_comunicare_annunci.sql` (due colonne e un
+// indice non unico) non è dichiarata: nessuna guardia la vede. L'ordine fra le due non conta: nessuna usa ciò che crea l'altra.
+export const MIGRAZIONI_ATTESE_AL_MERGE: Readonly<Record<string, string>> = {
+  '20261212170808_crm_richiesta_sito.sql': 'Pagina /visita: ricrea due CHECK (creato_via, tipo degli eventi) con DROP/ADD CONSTRAINT e aggiunge crm_sito_richiesta; nessuna FK verso utenti. L’integrazione la applica al merge; fotografie da rigenerare nella PR-B.',
+}
 
 /**
  * Le posteriori che una guardia deve segnalare: quelle che `riconosci` vede, MENO i file

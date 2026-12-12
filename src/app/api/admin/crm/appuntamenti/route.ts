@@ -24,6 +24,7 @@ import { withRoute } from '@/lib/logging/with-route'
 import { createAdminClient } from '@/lib/supabase/server-client'
 import { zDataYMD, zUuid } from '@/lib/validation/common'
 import { parseBody, parseQuery, validationError } from '@/lib/validation/http'
+import { annunciaVisitaFissata } from '@/lib/crm/visita-fissata'
 
 /**
  * CRM della segreteria · le visite fissate.
@@ -227,6 +228,9 @@ export const POST = withRoute('admin/crm/appuntamenti:POST', async (request: Nex
     autoreVia: 'segreteria',
     dati: { appuntamento_id: id, inizio, durata_min: durata, assegnata_a: b.data.assegnataA },
   })
+
+  // A Meta e a Google, dopo la risposta e solo se è la prima visita della famiglia: lo decide `visita-fissata.ts`.
+  annunciaVisitaFissata({ scuolaId, schedaId: gate.scheda.id, appuntamentoId: id, via: 'segreteria' })
 
   // Per una collega: una notifica con SOLO giorno e ora. Per sé stessa non serve.
   if (b.data.assegnataA !== auth.user.id) {
