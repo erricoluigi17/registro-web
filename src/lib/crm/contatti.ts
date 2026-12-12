@@ -24,6 +24,15 @@ export function normalizzaTelefono(raw: string | null | undefined): string | nul
   return cifre.slice(-10)
 }
 
+/**
+ * Il nome di battesimo: la prima parola di quello che la famiglia ha scritto (`crm_schede.genitore_nome`). Serve al
+ * primo messaggio WhatsApp degli agenti di vendita («Ciao Maria»): il cognome non esce mai dal CRM.
+ */
+export function primoNome(nome: string | null | undefined): string | null {
+  const prima = (nome ?? '').trim().split(/\s+/)[0]
+  return prima ? prima.slice(0, 40) : null
+}
+
 /** Minuscolo e senza spazi ai lati; senza chiocciola (o con spazi dentro) è `null`. */
 export function normalizzaEmail(raw: string | null | undefined): string | null {
   if (typeof raw !== 'string') return null

@@ -1077,6 +1077,15 @@ export default async function PrivacyPage({ searchParams }: { searchParams?: Pro
               strumenti di tracciamento di terze parti; per questa ragione, in conformità alle
               Linee guida del Garante del 10 giugno 2021, non è richiesto alcun banner di consenso.
             </p>
+            {/* La pagina delle visite (dal 10/12/2026) usa i cookie di Meta e Google dopo il consenso: non è
+                l'app, e ha un'informativa sua. Spec dei tracciamenti della pagina delle visite. */}
+            <p className={P}>
+              La pagina delle visite ha la sua informativa:{' '}
+              <Link href="/visita/privacy" className="font-semibold underline">
+                informativa della pagina delle visite
+              </Link>
+              . Lì, e solo dopo il consenso, si usano anche cookie di Meta e Google.
+            </p>
           </section>
 
           <section className="mt-8 space-y-3">

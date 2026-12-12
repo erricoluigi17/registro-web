@@ -32,6 +32,7 @@ import { AvvisoDomandaDaAssociare } from '../collegamento/AvvisoDomandaDaAssocia
 import { BadgeCollegamento } from '../collegamento/BadgeCollegamento'
 import { AzioniScheda } from '../follow-up/AzioniScheda'
 import { AvvisoNonContattare, RiquadroAssistente } from './AssistenteVendita'
+import { NonComunicareAnnunci } from './NonComunicareAnnunci'
 import { CollegaAlunno } from './CollegaAlunno'
 import { linkTelefono, linkWhatsApp } from './contatti-link'
 import { TONO_ESITO } from './filtri-schede'
@@ -193,6 +194,7 @@ function Contenuto({ dati, rileggi }: { dati: Dettaglio; rileggi: () => void }) 
       {/* «Non contattare» acceso sta in cima a tutto: la segreteria deve vederlo prima di telefonare o scrivere. */}
       <AvvisoNonContattare scheda={scheda} onCambiato={rileggi} />
       <Famiglia scheda={scheda} onSalvata={rileggi} />
+      <NonComunicareAnnunci scheda={scheda} onCambiato={rileggi} />
       <RiquadroAssistente scheda={scheda} onCambiato={rileggi} />
       {typeof scheda.domanda_da_associare === 'string' && <AvvisoDomandaDaAssociare scheda={scheda} onAggiornata={rileggi} />}
       <SezioneBambini scheda={scheda} bambini={bambini} rileggi={rileggi} />
@@ -221,7 +223,7 @@ function Famiglia({ scheda, onSalvata }: { scheda: SchedaRow; onSalvata: () => v
     [t('domandaPaura'), scheda.paura],
     [t('domandaDesiderio'), scheda.desiderio],
   ] as const
-  const via = scheda.creato_via === 'ai' ? t('viaAi') : t('viaSegreteria')
+  const via = scheda.creato_via === 'ai' ? t('viaAi') : scheda.creato_via === 'sito' ? t('viaSito') : t('viaSegreteria')
 
   return (
     <section aria-label={t('sezioneFamiglia')} className={RIQUADRO}>
@@ -956,10 +958,19 @@ function dettaglioEvento(e: EventoDettaglio, nomiBambini: Map<string, string>, t
   if (e.tipo === 'quota_tolta') return t('eventoQuotaTolta', { nome })
   if (e.tipo === 'alunno_collegato') return t('eventoAlunnoCollegato', { nome })
   if (e.tipo === 'alunno_scollegato') return t('eventoAlunnoScollegato', { nome })
+  // La pagina `/visita` scrive l'età del link dell'annuncio (nido, infanzia, primaria) o null: un codice, mai un testo
+  // della famiglia. Il messaggio della famiglia è il `testo` dell'evento, che si mostra sotto come per una nota.
+  if (e.tipo === 'richiesta_sito') return t('eventoRichiestaSito', { eta: typeof dati.eta === 'string' ? dati.eta : 'altro' })
   if (e.tipo === 'modificata' && dati.campi === 'non_contattare' && typeof dati.acceso === 'boolean') {
     // La segreteria che accende o spegne «non contattare»: il booleano `acceso` dice in che verso (mai un testo).
     return t(dati.acceso ? 'eventoNonContattareSegnato' : 'eventoNonContattareTolto')
   }
+  // La spunta «non comunicare a Meta e Google» (11/12/2026), stesso formato; e il «No» ai cookie che la pagina delle
+  // visite manda dopo l'invio (autore il sistema, `dati.scelta = 'no'`).
+  if (e.tipo === 'modificata' && dati.campi === 'non_comunicare_annunci' && typeof dati.acceso === 'boolean') {
+    return t(dati.acceso ? 'eventoAnnunciSegnato' : 'eventoAnnunciTolto')
+  }
+  if (e.tipo === 'modificata' && dati.campi === 'cookie' && dati.scelta === 'no') return t('eventoCookieNoDopo')
   if (e.tipo === 'modificata' || e.tipo === 'bambino_modificato') {
     const campi = typeof dati.campi === 'string' ? dati.campi.split(',').map((c) => nomeCampo(t, c.trim())) : []
     const noti = campi.filter((c): c is string => c !== null)

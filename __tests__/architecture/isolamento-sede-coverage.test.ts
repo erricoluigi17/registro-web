@@ -2713,7 +2713,12 @@ describe('coverage-lock isolamento fra sedi', () => {
             // 427 → 428 il 2026-12-10 (Galleria programmata, Task 9): `gallery/programmate` (PATCH), CONTROLLATA: legge e scrive per id
             // dentro le sedi di chi opera (`.in('scuola_id', plessi)` nella lettura e nell'UPDATE) e verifica il titolo di ogni id con
             // `titoloAGestireMedia`, la regola del DELETE. Misurato rieseguendo il lock: 427 → 428.
-            routeConServiceRole: 428,
+            // 426 → 427 il 2026-12-10 (pagina delle visite): entra `public/visita` (POST), CONTROLLATA: la sede non arriva mai come
+            // uuid dal client, si cerca per NOME fra le sedi reali e attive (`sedeDaSlug` su `sediReali`), e si scrive solo con
+            // `crm_sito_richiesta` su quella sede. Misurato rieseguendo il lock: 426 → 427.
+            // Le note sopra vengono da due rami (galleria programmata su `main`, pagina delle visite su `landing-visita`), partiti
+            // tutti e due da 426: unendoli il numero è 426 + 2 + 1. Misurato rieseguendo il lock sul ramo unito l'11/12/2026: 429.
+            routeConServiceRole: 429,
             // 441 → 440 il 2026-08-11: è USCITO `admin/adults:POST`, cancellato perché
             // irraggiungibile (nessuna pagina montava la sua scheda) e rotto (scriveva le
             // colonne generate di `utenti`: `428C9` a ogni tentativo, dopo aver già invitato
@@ -3089,7 +3094,9 @@ describe('coverage-lock isolamento fra sedi', () => {
             // Misurato rieseguendo il lock sopra `main` (642 + 5 handler delle porte): 647.
             // 647 → 648 il 2026-12-10 (Galleria programmate, Task 8): `gallery/programmate/cron:POST`, CONTROLLATO; `handlerEsentati` non cambia (108).
             // 648 → 649 il 2026-12-10 (Galleria programmata, Task 9): `gallery/programmate:PATCH`, CONTROLLATO; `handlerEsentati` non cambia (107).
-            handlerControllati: 649,
+            // 647 → 648 il 2026-12-10: `public/visita:POST`, controllato (vedi la nota su `routeConServiceRole`). `handlerEsentati` restava 108 su quel ramo.
+            // Unione dell'11/12/2026: i due rami partivano da 647 (galleria +2, visite +1). Misurato rieseguendo il lock sul ramo unito: 650.
+            handlerControllati: 650,
             // 111 → 109 il 2026-07-31: `tasks:GET` e `tasks:POST` non sono più
             // esentati. Questo numero CALA solo quando un debito viene pagato;
             // se sale, qualcuno ha appena tolto un pezzo di questo lock.

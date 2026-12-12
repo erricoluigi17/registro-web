@@ -26,7 +26,12 @@ const h = vi.hoisted(() => ({
     /** Se valorizzato: eseguito PRIMA che parta la seconda `from('crm_appuntamenti')` (la scrittura). */
     corsa: null as null | (() => void),
     notifica: vi.fn(),
+    annuncia: vi.fn(),
 }))
+
+// La visita fissata detta a Meta e a Google (piano dei tracciamenti del 10/12/2026): qui si prova solo QUANDO la
+// route la annuncia; cosa parte lo prova `__tests__/lib/crm/visita-fissata.test.ts`.
+vi.mock('@/lib/crm/visita-fissata', () => ({ annunciaVisitaFissata: (...a: unknown[]) => h.annuncia(...a) }))
 
 vi.mock('@/lib/auth/require-staff', () => ({
     requireStaff: (_req: unknown, ammessi: string[] = ['admin', 'coordinator', 'segreteria']) => {
@@ -160,6 +165,7 @@ beforeEach(() => {
     h.scritture = []
     h.corsa = null
     h.notifica = vi.fn().mockResolvedValue(undefined)
+    h.annuncia = vi.fn()
     h.db = {
         utenti: [
             { id: U1, nome: 'Anna', cognome: 'Prova', ruolo: 'segreteria', scuola_id: SEDE_A, archiviato_il: null },
@@ -1058,5 +1064,49 @@ describe('GET /api/admin/crm/appuntamenti', () => {
             const { appuntamenti } = await (await GET(get(settimana))).json()
             expect(appuntamenti[0]).toMatchObject({ id: 'v-s', fuori_disponibilita: false })
         })
+    })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────────────
+describe('la visita fissata si annuncia (Meta e Google) solo quando nasce dall’agenda', () => {
+    const corpo = (o: Record<string, unknown> = {}) => ({
+        schedaId: SCHEDA_A,
+        inizio: '2026-11-02T10:00',
+        assegnataA: U2,
+        ...o,
+    })
+
+    it('un POST riuscito la annuncia una volta, con la sede della scheda e l’id della risposta', async () => {
+        const res = await POST(post(corpo()))
+        expect(res.status).toBe(201)
+        const { id } = await res.json()
+        expect(h.annuncia).toHaveBeenCalledExactlyOnceWith({
+            scuolaId: SEDE_A, schedaId: SCHEDA_A, appuntamentoId: id, via: 'segreteria',
+        })
+    })
+
+    it.each([
+        ['403, scheda di un’altra sede', () => corpo({ schedaId: SCHEDA_B }), 403],
+        ['404, scheda che non esiste', () => corpo({ schedaId: '30000000-0000-4000-8000-0000000000ff' }), 404],
+        ['422, assegnataria di un’altra sede', () => corpo({ assegnataA: U_B }), 422],
+    ])('un POST rifiutato (%s) non la annuncia', async (_n, c, stato) => {
+        const res = await POST(post(c()))
+        expect(res.status).toBe(stato)
+        expect(h.annuncia).not.toHaveBeenCalled()
+    })
+
+    it('409 SLOT_OCCUPATO non la annuncia', async () => {
+        h.errori = { 'crm_appuntamenti:insert': { code: '23P01', message: 'conflicting key value violates exclusion constraint' } }
+        expect((await POST(post(corpo()))).status).toBe(409)
+        expect(h.annuncia).not.toHaveBeenCalled()
+    })
+
+    it.each([
+        ['sposta', { azione: 'sposta', inizio: '2026-11-03T10:00' }],
+        ['annulla', { azione: 'annulla' }],
+    ])('il PATCH che %s non la annuncia', async (_n, c) => {
+        h.db.crm_appuntamenti = [visita()]
+        await PATCH(patch(c), ctx())
+        expect(h.annuncia).not.toHaveBeenCalled()
     })
 })

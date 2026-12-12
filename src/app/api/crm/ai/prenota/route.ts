@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { dataCivile } from '@/i18n/config'
 import { notificaVisitaAssegnata } from '@/lib/crm/agenda'
+import { annunciaVisitaFissata } from '@/lib/crm/visita-fissata'
 import { assertSedeDelToken, chiudiChiamataAi, requireIntegrazioneAi, rifiutoAi, type CodiceAi } from '@/lib/crm/ai/accesso'
 import { candidatiPer, caricaAgendaAi, sedeCopre } from '@/lib/crm/ai/disponibilita'
 import { gradiPerNascita, meseDiNascita } from '@/lib/crm/ai/eta'
@@ -164,6 +165,10 @@ export const POST = withRoute('crm/ai/prenota:POST', async (request: NextRequest
       })
       logEvento('crm', 'info', {
         operazione: op, esito: 'ai-visita-fissata', scuola_id: ai.scuolaId, entita_id: esito.appuntamento_id,
+      })
+      // A Meta e a Google, dopo la risposta: mai sulle ripetizioni (`ripetuta`), che la visita l'hanno già annunciata.
+      annunciaVisitaFissata({
+        scuolaId: ai.scuolaId, schedaId: esito.scheda_id, appuntamentoId: esito.appuntamento_id, via: 'ai',
       })
     }
     return chiudiChiamataAi(ai, risposta, { codice, entitaId })

@@ -70,9 +70,16 @@ export type EsitoAzione = (typeof ESITI_AZIONE)[number]
 export const MOTIVI_INDISPONIBILITA = ['ferie', 'malattia', 'chiusura', 'altro'] as const
 export type MotivoIndisponibilita = (typeof MOTIVI_INDISPONIBILITA)[number]
 
-/** Da dove è stata creata una scheda o fissata una visita. */
+/** Da dove è stata fissata una visita (e, fino al 10/12/2026, creata una scheda). */
 export const VIA = ['segreteria', 'ai'] as const
 export type Via = (typeof VIA)[number]
+
+/**
+ * Da dove è nata una scheda (`crm_schede.creato_via`). Dal 10/12/2026 anche dal modulo della pagina `/visita`
+ * (`crm_sito_richiesta`): una lista a parte perché una visita «fissata dal sito» oggi non esiste.
+ */
+export const VIA_SCHEDA = ['segreteria', 'ai', 'sito'] as const
+export type ViaScheda = (typeof VIA_SCHEDA)[number]
 
 /** Chi ha scritto una riga dello storico. */
 export const AUTORE_VIA = ['segreteria', 'sistema', 'ai'] as const
@@ -136,6 +143,8 @@ export const TIPI_EVENTO = [
   'quota_tolta',
   'alunno_collegato',
   'alunno_scollegato',
+  // Dal 10/12/2026: la richiesta di visita lasciata sulla pagina `/visita` (età, annuncio, consenso).
+  'richiesta_sito',
 ] as const
 export type TipoEvento = (typeof TIPI_EVENTO)[number]
 
@@ -187,7 +196,7 @@ export interface SchedaRow {
   desiderio: string | null
   domanda_da_associare: string | null
   creato_da: string | null
-  creato_via: Via
+  creato_via: ViaScheda
   creata_il: string
   aggiornata_il: string
   anonimizzata_il: string | null
@@ -199,6 +208,10 @@ export interface SchedaRow {
   /** La famiglia ha chiesto di non essere contattata. L'assistente lo accende soltanto; lo spegne una persona. */
   non_contattare: boolean
   non_contattare_il: string | null
+  /** Dall'11/12/2026: la famiglia ha chiesto di non comunicare a Meta e a Google la visita fissata. La mette la
+   *  segreteria. Assente prima della migrazione. */
+  non_comunicare_annunci?: boolean
+  non_comunicare_annunci_il?: string | null
 }
 
 export interface BambinoRow {
