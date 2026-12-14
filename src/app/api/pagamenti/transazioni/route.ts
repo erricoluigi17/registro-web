@@ -12,6 +12,7 @@ import { zUuid } from '@/lib/validation/common'
 import { withRoute } from '@/lib/logging/with-route'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { rifiutoSede } from '@/lib/auth/rifiuto-sede'
+import { rifiutaVoceSoloTicket } from '@/lib/pagamenti/categoria-solo-ticket'
 // I tetti si IMPORTANO, non si riscrivono (vedi `riconciliazione/[id]/componi`).
 import {
   MAX_QUANTITA_TICKET,
@@ -401,6 +402,19 @@ export const POST = withRoute('pagamenti/transazioni:POST', async (request: Requ
         // traducibile; nessun id nel corpo.
         return rifiutoSede('SEDE_NON_ACCESSIBILE')
       }
+    }
+
+    // ── «Mensa = solo ticket»: una voce NUOVA in categoria Mensa non accredita
+    // pasti (i ticket passano da `voci_ticket` o `ricariche_mensa`). Si rifiuta
+    // tutta la transazione, dopo i controlli di sede e prima di qualunque scrittura.
+    if (body.voci_nuove.length > 0) {
+      const soloTicket = await rifiutaVoceSoloTicket(
+        supabase,
+        body.voci_nuove.map((v) => v.categoria_id),
+        OP,
+        { n: body.voci_nuove.length },
+      )
+      if (soloTicket) return soloTicket
     }
 
     // ── Divisione: un gruppo per sede, nell'ordine in cui le sedi compaiono ──

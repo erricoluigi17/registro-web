@@ -890,6 +890,7 @@
   "erroreRigaNonValida": "Questa operazione non è ammessa per questo bambino così com’è ora. Ricarica la pagina e guarda la sua riga.",
   "erroreDocenteNonValido": "Questa persona non può avere la classe: scegli un docente di questa sede.",
   "erroreAlunnoSenzaIscrizione": "Questo bambino non ha un’iscrizione nell’anno in corso, quindi non si può riportare fra gli iscritti da qui. Se è uscito col passaggio d’anno, usa «Conferma tardiva» nella pagina «Passaggio d’anno». Se invece il passaggio è stato annullato e riconfermato e la «Conferma tardiva» non trova la sua riga, serve una nuova iscrizione.",
+  "erroreVoceMensaSoloTicket": "Una voce Mensa non accredita pasti al bambino: registra una ricarica di ticket mensa.",
   "erroreSezioneInChiusura": "Questa classe è nell’anno che si sta chiudendo: solo la Direzione e la segreteria possono correggerla.",
   "galleriaQuandoTitolo": "Quando pubblicare",
   "galleriaQuandoSubito": "Subito",

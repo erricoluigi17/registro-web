@@ -3708,6 +3708,13 @@ export const CODICI_ERRORE = {
     /** Giro 1 del passaggio: 422 `DOCENTE_NON_VALIDO` (B5) · 409 `ALUNNO_SENZA_ISCRIZIONE` (B7). */
     DOCENTE_NON_VALIDO: 'erroreDocenteNonValido',
     ALUNNO_SENZA_ISCRIZIONE: 'erroreAlunnoSenzaIscrizione',
+    /**
+     * «Mensa = solo ticket» (14/12/2026): 400 da ogni route che crea o sposta una voce di
+     * pagamento nella categoria Mensa senza passare dalla ricarica dei ticket. Una voce
+     * così finiva in contabilità ma non accreditava pasti al bambino (429 voci a Giugliano
+     * fra settembre e dicembre). Nessuna scrittura: si registra una ricarica ticket.
+     */
+    VOCE_MENSA_SOLO_TICKET: 'erroreVoceMensaSoloTicket',
 } as const;
 
 export type CodiceErrore = keyof typeof CODICI_ERRORE;

@@ -8,6 +8,7 @@ import { assertAlunnoInScope, resolveScuoleAttive } from '@/lib/auth/scope'
 import { withRoute } from '@/lib/logging/with-route'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { rispostaGuastoDb } from '@/lib/pagamenti/guasto-db'
+import { rifiutaVoceSoloTicket } from '@/lib/pagamenti/categoria-solo-ticket'
 import { erroreAnno } from '@/lib/anno/errori'
 import {
   normalizzaMetodiAmmessi,
@@ -79,6 +80,11 @@ export const POST = withRoute('pagamenti/rate:POST', async (request: Request) =>
     if (errAl) return rispostaGuastoDb('pagamenti/rate:POST', 'db:alunni', errAl)
     if (!al) return NextResponse.json({ error: 'Alunno non trovato' }, { status: 404 })
     const scuolaId = al.scuola_id
+
+    // Mensa = solo ticket (14/12/2026): un piano rateale di categoria Mensa sarebbe una
+    // voce che incassa senza accreditare pasti.
+    const soloTicket = await rifiutaVoceSoloTicket(supabase, [body.categoria_id], 'pagamenti/rate:POST', { alunno_id })
+    if (soloTicket) return soloTicket
 
     // Sostituzione: tutte le guardie PRIMA di scrivere qualunque cosa.
     let originale: VoceDaEliminare | null = null
