@@ -38,6 +38,8 @@ const VOCE_2 = '99999999-9999-4999-8999-999999999999'
 const VOCE_3 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const CAT_RETTA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const CAT_GITA = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+/** La categoria di sistema Mensa: i suoi soldi sono ticket, non una voce qualsiasi. */
+const CAT_MENSA = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 
 /** Una voce aperta nella forma esatta in cui la manda `…/contesto` (= `VoceApertaDb`). */
 function voce(over: Partial<Record<string, unknown>> = {}) {
@@ -98,7 +100,11 @@ function contesto(over: Partial<Record<string, unknown>> = {}, importo = 300) {
                 { id: CAT_RETTA, nome: 'Retta', slug: 'retta', scuola_id: null },
                 { id: CAT_GITA, nome: 'Gita', slug: 'gita', scuola_id: SEDE_1 },
             ],
-            pacchetti_ticket: { [SEDE_1]: [{ label: '10 pasti', pezzi: 10, costo: 5 }] },
+            // `costo` è il prezzo dell'INTERO pacchetto (come nelle impostazioni di sede e
+            // nel pannello «Ticket mensa»): 10 pasti a 50 € fanno 5 € a pasto. Fino al
+            // 14/12/2026 questo fixture diceva `costo: 5`, cioè codificava lo stesso
+            // equivoco del pannello: il prezzo del pacchetto usato come costo unitario.
+            pacchetti_ticket: { [SEDE_1]: [{ label: '10 pasti', pezzi: 10, costo: 50 }] },
             sedi: { [SEDE_1]: 'Kidville Giugliano', [SEDE_2]: 'Kidville Aversa' },
             ...over,
         },
@@ -414,6 +420,117 @@ describe('ComposizioneBonifico — la ricarica di ticket mensa', () => {
         expect(within(riga).getByLabelText(CAT.reconComponiCampoCostoUnitario)).toHaveValue(null)
         // Nessun selettore di pacchetto dove pacchetti non ce ne sono.
         expect(within(riga).queryByLabelText(CAT.reconComponiCampoPacchetto)).toBeNull()
+    })
+})
+
+// ─── IL PREZZO DEL PACCHETTO È DELL'INTERO PACCHETTO (14/12/2026) ─────────────
+// A Giugliano il pacchetto è «20 pasti a 60 €». Il pannello metteva quei 60 € nel
+// COSTO UNITARIO: una riga da 1 × 60 € quadrava col bonifico e accreditava UN
+// pasto (è successo il 16/11), mentre 20 × 60 = 1.200 € non quadrava mai — ed è
+// il motivo per cui la segreteria ripiegava su «Aggiungi voce» in categoria Mensa.
+describe('ComposizioneBonifico — il pacchetto di ticket e la categoria Mensa', () => {
+    const GIUGLIANO = { [SEDE_1]: [{ label: 'TICKET MENSA', pezzi: 20, costo: 60 }] }
+
+    it('scelto il bambino, il costo unitario proposto è costo ÷ pezzi (3 €), non il prezzo del pacchetto', async () => {
+        const { fn } = rete({ ctx: contesto({ pacchetti_ticket: GIUGLIANO }, 60) })
+        vi.stubGlobal('fetch', fn)
+        monta({ importoMovimento: 60 })
+
+        await screen.findByRole('button', { name: CAT.reconComponiAggiungiTicket })
+        fireEvent.click(screen.getByRole('button', { name: CAT.reconComponiAggiungiTicket }))
+        const riga = await screen.findByTestId('riga-ticket-0')
+        fireEvent.change(within(riga).getByLabelText(CAT.reconComponiCampoBambino), {
+            target: { value: ALUNNO_1 },
+        })
+        await waitFor(() =>
+            expect(within(riga).getByLabelText(CAT.reconComponiCampoCostoUnitario)).toHaveValue(3),
+        )
+    })
+
+    it('il pacchetto «20 pasti a 60 €» riempie 20 × 3,00 e il totale fa 60,00: quadra col bonifico', async () => {
+        const { fn, chiamate } = rete({
+            ctx: contesto({ pacchetti_ticket: GIUGLIANO, figli: [figlio({ voci_aperte: [] })] }, 60),
+        })
+        vi.stubGlobal('fetch', fn)
+        monta({ importoMovimento: 60 })
+
+        await screen.findByRole('button', { name: CAT.reconComponiAggiungiTicket })
+        fireEvent.click(screen.getByRole('button', { name: CAT.reconComponiAggiungiTicket }))
+        const riga = await screen.findByTestId('riga-ticket-0')
+        fireEvent.change(within(riga).getByLabelText(CAT.reconComponiCampoBambino), {
+            target: { value: ALUNNO_1 },
+        })
+        const pacchetto = await within(riga).findByLabelText(CAT.reconComponiCampoPacchetto)
+        // L'etichetta dice i pezzi E il prezzo dell'intero pacchetto.
+        expect(within(pacchetto).getByRole('option', { name: /TICKET MENSA · 20pz · .*60,00/ })).toBeInTheDocument()
+        fireEvent.change(pacchetto, { target: { value: '0' } })
+
+        await waitFor(() =>
+            expect(within(riga).getByLabelText(CAT.reconComponiCampoQuantita)).toHaveValue(20),
+        )
+        expect(within(riga).getByLabelText(CAT.reconComponiCampoCostoUnitario)).toHaveValue(3)
+        expect(within(riga).getByTestId('ticket-totale-0')).toHaveTextContent('60,00')
+
+        // E arriva al server così: venti pasti a tre euro, non uno a sessanta.
+        await waitFor(() => expect(conferma()).toBeEnabled())
+        fireEvent.click(conferma())
+        await waitFor(() => expect(chiamate.componi).toHaveLength(1))
+        expect(chiamate.componi[0].voci_ticket).toEqual([
+            { alunno_id: ALUNNO_1, quantita: 20, costo_unitario: 3 },
+        ])
+    })
+
+    it('un pacchetto che non si divide al centesimo (30 pasti a 100 €) NON inventa un costo: campo vuoto e spiegazione', async () => {
+        const { fn } = rete({
+            ctx: contesto({ pacchetti_ticket: { [SEDE_1]: [{ label: 'Trenta', pezzi: 30, costo: 100 }] } }, 100),
+        })
+        vi.stubGlobal('fetch', fn)
+        monta({ importoMovimento: 100 })
+
+        await screen.findByRole('button', { name: CAT.reconComponiAggiungiTicket })
+        fireEvent.click(screen.getByRole('button', { name: CAT.reconComponiAggiungiTicket }))
+        const riga = await screen.findByTestId('riga-ticket-0')
+        fireEvent.change(within(riga).getByLabelText(CAT.reconComponiCampoBambino), {
+            target: { value: ALUNNO_1 },
+        })
+        fireEvent.change(await within(riga).findByLabelText(CAT.reconComponiCampoPacchetto), {
+            target: { value: '0' },
+        })
+
+        await waitFor(() =>
+            expect(within(riga).getByLabelText(CAT.reconComponiCampoQuantita)).toHaveValue(30),
+        )
+        // 100 ÷ 30 = 3,333…: il server ammette due decimali, e 30 × 3,33 non fa 100.
+        expect(within(riga).getByLabelText(CAT.reconComponiCampoCostoUnitario)).toHaveValue(null)
+        expect(riga).toHaveTextContent(CAT.reconComponiPacchettoNonDivisibile)
+        expect(conferma()).toBeDisabled()
+    })
+
+    it('in una voce NUOVA la categoria Mensa non è selezionabile e rimanda ad «Aggiungi ticket mensa»', async () => {
+        const { fn } = rete({
+            ctx: contesto({
+                categorie: [
+                    { id: CAT_RETTA, nome: 'Retta', slug: 'retta', scuola_id: null },
+                    { id: CAT_GITA, nome: 'Gita', slug: 'gita', scuola_id: SEDE_1 },
+                    { id: CAT_MENSA, nome: 'Mensa', slug: 'mensa', scuola_id: null },
+                ],
+            }),
+        })
+        vi.stubGlobal('fetch', fn)
+        monta()
+
+        await screen.findByRole('button', { name: CAT.reconComponiAggiungiVoce })
+        fireEvent.click(screen.getByRole('button', { name: CAT.reconComponiAggiungiVoce }))
+        const riga = await screen.findByTestId('riga-nuova-0')
+        fireEvent.change(within(riga).getByLabelText(CAT.reconComponiCampoBambino), {
+            target: { value: ALUNNO_1 },
+        })
+        const categoria = within(riga).getByLabelText(CAT.reconComponiCampoCategoria)
+        // Presenza prima: le altre categorie ci sono e si possono scegliere.
+        expect(within(categoria).getByRole('option', { name: 'Gita' })).toBeEnabled()
+        const mensa = within(categoria).getByRole('option', { name: /Mensa/ })
+        expect(mensa).toBeDisabled()
+        expect(mensa).toHaveTextContent(CAT.reconComponiAggiungiTicket)
     })
 })
 

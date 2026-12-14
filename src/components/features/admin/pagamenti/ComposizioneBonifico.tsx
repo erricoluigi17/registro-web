@@ -199,6 +199,32 @@ function chiaveDelCodice(codice: string): string {
         .join('')}`
 }
 
+/** La categoria di sistema i cui soldi sono TICKET: una voce nuova non può usarla. */
+const SLUG_MENSA = 'mensa'
+
+/**
+ * Il costo di UN pasto di un pacchetto, come stringa per il campo «Costo unitario».
+ *
+ * ⚠️ `costo` È IL PREZZO DELL'INTERO PACCHETTO — così lo scrivono le impostazioni
+ * di sede e così lo usa il pannello «Ticket mensa» («20 pasti a 60 €»). Fino al
+ * 14/12/2026 questo pannello lo metteva nel costo UNITARIO: una riga da 1 × 60 €
+ * quadrava col bonifico e accreditava UN pasto invece di venti, mentre 20 × 60 €
+ * = 1.200 € non quadrava mai — e la segreteria ripiegava su «Aggiungi voce» in
+ * categoria Mensa, che di pasti non ne accredita nessuno.
+ *
+ * Si divide in CENTESIMI interi: il server ammette al massimo due decimali, e
+ * 100 € ÷ 30 = 3,333… darebbe 30 × 3,33 = 99,90 €, cioè una riga che non quadra.
+ * Quando la divisione non è esatta si restituisce '' e il costo lo scrive
+ * l'operatrice: mai un prezzo inventato.
+ */
+function costoUnitarioPacchetto(p: { pezzi: number; costo: number }): string {
+    const pezzi = Number(p.pezzi)
+    const centesimi = Math.round(Number(p.costo) * 100)
+    if (!Number.isInteger(pezzi) || pezzi <= 0 || !Number.isFinite(centesimi) || centesimi <= 0) return ''
+    if (centesimi % pezzi !== 0) return ''
+    return String(centesimi / pezzi / 100)
+}
+
 const num = (v: string): number => {
     const n = Number(v)
     return Number.isFinite(n) ? n : 0
@@ -909,6 +935,8 @@ export function ComposizioneBonifico({
      * Scelto il bambino, il costo unitario si propone dal pacchetto della SUA sede
      * (decisione 7) — e solo se il campo è ancora vuoto: un valore già digitato non
      * si sovrascrive, o cambiare bambino cancellerebbe in silenzio una correzione.
+     * Il costo proposto è quello di UN pasto (`costoUnitarioPacchetto`), non il
+     * prezzo del pacchetto.
      */
     const scegliBambinoTicket = (idx: number, alunnoId: string) =>
         setTicket((p) =>
@@ -921,7 +949,7 @@ export function ComposizioneBonifico({
                     ...k,
                     alunnoId,
                     costoUnitario:
-                        k.costoUnitario === '' && proposto ? String(proposto.costo) : k.costoUnitario,
+                        k.costoUnitario === '' && proposto ? costoUnitarioPacchetto(proposto) : k.costoUnitario,
                 }
             }),
         )
@@ -1386,11 +1414,25 @@ export function ComposizioneBonifico({
                                                 }
                                             >
                                                 <option value="">—</option>
-                                                {categoriePer(n.alunnoId).map((c) => (
-                                                    <option key={c.id} value={c.id}>
-                                                        {c.nome}
-                                                    </option>
-                                                ))}
+                                                {/* «Mensa = solo ticket»: una voce nuova in Mensa entrerebbe
+                                                    in contabilità senza accreditare pasti. Resta in elenco,
+                                                    spenta, con la strada giusta scritta accanto — sparendo
+                                                    lascerebbe l'operatrice a cercarla. Il server la rifiuta
+                                                    comunque (`VOCE_MENSA_SOLO_TICKET`). */}
+                                                {categoriePer(n.alunnoId).map((c) =>
+                                                    c.slug === SLUG_MENSA ? (
+                                                        <option key={c.id} value={c.id} disabled>
+                                                            {t('reconComponiCategoriaSoloTicket', {
+                                                                nome: c.nome,
+                                                                azione: t('reconComponiAggiungiTicket'),
+                                                            })}
+                                                        </option>
+                                                    ) : (
+                                                        <option key={c.id} value={c.id}>
+                                                            {c.nome}
+                                                        </option>
+                                                    ),
+                                                )}
                                             </select>
                                         </div>
                                         <div className="sm:col-span-2">
@@ -1452,6 +1494,11 @@ export function ComposizioneBonifico({
                             const base = `${uid}-ticket-${k.chiave}`
                             const sede = k.alunnoId ? sedeDelFiglio(figli, k.alunnoId) : null
                             const pacchetti = sede ? (ctx.pacchetti_ticket?.[sede] ?? []) : []
+                            // Il pacchetto è un'azione e non resta selezionato: l'avviso si
+                            // ricava da ciò che ha lasciato — la sua quantità, e il costo vuoto.
+                            const costoDaScrivere =
+                                k.costoUnitario === '' &&
+                                pacchetti.some((p) => String(p.pezzi) === k.quantita && costoUnitarioPacchetto(p) === '')
                             return (
                                 <div key={k.chiave} data-testid={`riga-ticket-${idx}`} className={SEZIONE}>
                                     <div className="grid gap-2 sm:grid-cols-2">
@@ -1493,7 +1540,7 @@ export function ComposizioneBonifico({
                                                         setTicket((prec) =>
                                                             prec.map((x, i) =>
                                                                 i === idx
-                                                                    ? { ...x, quantita: String(p.pezzi), costoUnitario: String(p.costo) }
+                                                                    ? { ...x, quantita: String(p.pezzi), costoUnitario: costoUnitarioPacchetto(p) }
                                                                     : x,
                                                             ),
                                                         )
@@ -1502,7 +1549,10 @@ export function ComposizioneBonifico({
                                                     <option value="">—</option>
                                                     {pacchetti.map((p, i) => (
                                                         <option key={`${p.label}-${i}`} value={i}>
-                                                            {p.label || `${p.pezzi} × ${formatEuro(p.costo)}`}
+                                                            {/* Come nel pannello «Ticket mensa»: i pezzi e il prezzo
+                                                                dell'INTERO pacchetto. Il vecchio ripiego «20 × 60,00 €»
+                                                                lo faceva leggere come un costo unitario. */}
+                                                            {`${p.label ? `${p.label} · ` : ''}${p.pezzi}${t('ticket_pz')} · ${formatEuro(p.costo)}`}
                                                         </option>
                                                     ))}
                                                 </select>
@@ -1543,12 +1593,18 @@ export function ComposizioneBonifico({
                                                 min="0"
                                                 className={INPUT}
                                                 value={k.costoUnitario}
+                                                aria-describedby={costoDaScrivere ? `${base}-costo-nota` : undefined}
                                                 onChange={(e) =>
                                                     setTicket((p) =>
                                                         p.map((x, i) => (i === idx ? { ...x, costoUnitario: e.target.value } : x)),
                                                     )
                                                 }
                                             />
+                                            {costoDaScrivere && (
+                                                <p id={`${base}-costo-nota`} className="mt-1 font-maven text-xs text-kidville-sub">
+                                                    {t('reconComponiPacchettoNonDivisibile')}
+                                                </p>
+                                            )}
                                         </div>
                                         <div>
                                             {/* ⚠️ IL TOTALE È CALCOLATO, NON DIGITABILE (decisione 6): un totale

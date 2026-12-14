@@ -1178,6 +1178,8 @@
   "reconComponiFuoriSede": "Bambino di {sede}: fuori dalle tue sedi il nome non si mostra.",
   "reconComponiPacchettiAssenti": "Per questa sede non c’è nessun pacchetto di ticket mensa configurato: scrivi il costo di un pasto.",
   "reconComponiCampoPacchetto": "Pacchetto di ticket mensa",
+  "reconComponiPacchettoNonDivisibile": "Il prezzo di questo pacchetto non si divide in parti uguali al centesimo: scrivi tu il costo di un pasto.",
+  "reconComponiCategoriaSoloTicket": "{nome} — si registra con «{azione}»",
   "reconComponiNonConfermabile": "Non si può ancora confermare:",
   "reconComponiErroreCaricamento": "Non è stato possibile leggere i dati di questo bonifico.",
   "reconComponiAlunnoNonAttivo": "Non è più fra gli iscritti: si possono incassare le voci già a registro, non crearne di nuove.",

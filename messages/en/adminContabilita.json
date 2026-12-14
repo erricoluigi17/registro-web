@@ -1178,6 +1178,8 @@
   "reconComponiFuoriSede": "Child from {sede}: outside your locations the name is not shown.",
   "reconComponiPacchettiAssenti": "No meal ticket package is configured for this location: type the cost of one meal.",
   "reconComponiCampoPacchetto": "Meal ticket package",
+  "reconComponiPacchettoNonDivisibile": "This package’s price does not divide evenly to the cent: type the cost of one meal yourself.",
+  "reconComponiCategoriaSoloTicket": "{nome} — record it with “{azione}”",
   "reconComponiNonConfermabile": "Not ready to confirm yet:",
   "reconComponiErroreCaricamento": "The details of this bank transfer could not be read.",
   "reconComponiAlunnoNonAttivo": "No longer enrolled: items already on record can be collected, but new ones cannot be created.",
