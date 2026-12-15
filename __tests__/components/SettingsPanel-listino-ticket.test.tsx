@@ -68,7 +68,7 @@ describe('Impostazioni · listino dei ticket mensa della sede', () => {
     expect(await s.findByDisplayValue('TICKET MENSA')).toBeInTheDocument()
     expect(s.getByLabelText('Pezzi')).toHaveValue(20)
     expect(s.getByLabelText('Costo totale (€)')).toHaveValue(60)
-    expect(s.getByText(/3,00.*l’uno/)).toBeInTheDocument()
+    expect(s.getByText(/^Prezzo a ticket: €.3,00$/)).toBeInTheDocument()
     expect(s.getByLabelText('Prezzo del ticket singolo (€)')).toHaveValue(null)
   })
 
@@ -100,10 +100,25 @@ describe('Impostazioni · listino dei ticket mensa della sede', () => {
     expect(listinoSalvato()[0].ticket_pacchetti).toEqual([{ label: 'TICKET MENSA', pezzi: 20, costo: 60 }])
   })
 
+  it('un prezzo del singolo ILLEGGIBILE non passa per «tolto»: si ferma, e quello salvato resta', async () => {
+    // Con `type=number` il browser restituisce '' anche per «4€» o per una virgola che non accetta:
+    // identico a un campo svuotato, se non si guarda `badInput`.
+    listini[SEDE_A] = [{ label: 'Ticket singolo', pezzi: 1, costo: 4 }]
+    render(<SettingsPanel userId="u1" scuolaId={SEDE_A} />)
+    const s = await sezione()
+    const singolo = await s.findByLabelText('Prezzo del ticket singolo (€)')
+    fireEvent.change(singolo, { target: { value: '' } })
+    Object.defineProperty(singolo, 'validity', { configurable: true, value: { badInput: true } })
+    fireEvent.click(s.getByRole('button', { name: /Salva/ }))
+    expect((await s.findByRole('alert')).textContent).toMatch(/Il prezzo del ticket singolo deve essere un importo/)
+    expect(listinoSalvato()).toEqual([])
+  })
+
   it.each([
     ['senza costo', '10', ''],
     ['da un pezzo solo', '1', '4'],
     ['con mezzo ticket', '1.5', '6'],
+    ['oltre il massimo che il server accetta', '1001', '6'],
   ])('un pacchetto %s si ferma qui, con la ragione: nessun salvataggio', async (_caso, pezzi, costo) => {
     render(<SettingsPanel userId="u1" scuolaId={SEDE_B} />)
     const s = await sezione()
@@ -111,7 +126,7 @@ describe('Impostazioni · listino dei ticket mensa della sede', () => {
     fireEvent.change(s.getByLabelText('Pezzi'), { target: { value: pezzi } })
     fireEvent.change(s.getByLabelText('Costo totale (€)'), { target: { value: costo } })
     fireEvent.click(s.getByRole('button', { name: /Salva/ }))
-    expect((await s.findByRole('alert')).textContent).toMatch(/numero intero di pezzi, da 2 in su/)
+    expect((await s.findByRole('alert')).textContent).toMatch(/numero intero di pezzi, da 2 a 1000/)
     expect(listinoSalvato()).toEqual([])
   })
 

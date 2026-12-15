@@ -304,16 +304,30 @@ describe('QuickAcquistoModal — in categoria Mensa registra una ricarica di tic
       expect(screen.queryByRole('button', { name: 'Usa il prezzo di listino' })).toBeNull();
     });
 
+    it('importo svuotato: uscire dal campo non rimette il listino, e non si registra niente', async () => {
+      listino = GIUGLIANO;
+      vi.stubGlobal('fetch', fetchMensa([ricaricaOk(1)]));
+      apri();
+      await waitFor(() => expect(importo()).toHaveValue(4));
+      fireEvent.change(importo(), { target: { value: '' } });
+      fireEvent.blur(importo());
+      fireEvent.click(screen.getByRole('button', { name: 'Registra ricarica' }));
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(ricariche()).toHaveLength(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Usa il prezzo di listino' }));
+      expect(importo()).toHaveValue(4);
+    });
+
     it('18 ticket costano più di 20: lo dice, e non cambia l’importo da solo', async () => {
       listino = GIUGLIANO;
       vi.stubGlobal('fetch', fetchMensa([]));
       apri();
       await waitFor(() => expect(importo()).toHaveValue(4));
       quanti('18');
-      expect(screen.getByText(/20 ticket costano €.60,00: meno di 18/)).toBeInTheDocument();
+      expect(screen.getByText(/^20 ticket costano €.60,00: meno di 18 ticket\.$/)).toBeInTheDocument();
       expect(importo()).toHaveValue(72);
       quanti('15');
-      expect(screen.getByText(/20 ticket costano €.60,00, come 15/)).toBeInTheDocument();
+      expect(screen.getByText(/^20 ticket costano €.60,00, come 15 ticket\.$/)).toBeInTheDocument();
     });
 
     it('l’importo scritto PRIMA che il listino arrivi non viene sovrascritto', async () => {

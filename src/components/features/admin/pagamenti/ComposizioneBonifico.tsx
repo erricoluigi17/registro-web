@@ -1585,9 +1585,12 @@ export function ComposizioneBonifico({
                                                 onChange={(e) =>
                                                     cambiaTicket(idx, { costoUnitario: e.target.value, costoManuale: true })
                                                 }
-                                                // Svuotato e lasciato: torna la proposta del listino.
-                                                onBlur={() => {
-                                                    if (k.costoManuale && k.costoUnitario === '') cambiaTicket(idx, { costoManuale: false })
+                                                // Svuotato e lasciato: torna la proposta del listino. Non se il campo
+                                                // contiene qualcosa che il browser non sa leggere: anche quello dà ''.
+                                                onBlur={(e) => {
+                                                    if (k.costoManuale && k.costoUnitario === '' && !e.target.validity.badInput) {
+                                                        cambiaTicket(idx, { costoManuale: false })
+                                                    }
                                                 }}
                                             />
                                             {notaCosto && (

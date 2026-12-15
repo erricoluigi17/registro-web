@@ -1,5 +1,5 @@
 import { logClient, nomeErrore } from '@/lib/logging/client';
-import { leggiListino, type VoceListino } from './listino-ticket';
+import { leggiListino, type VoceListino } from '@/lib/pagamenti/listino-ticket';
 
 export type EsitoListino = { ok: true; listino: VoceListino[] } | { ok: false };
 
@@ -37,7 +37,11 @@ export async function caricaListinoTicket(
       logClient({ livello: 'error', evento: 'fetch', messaggio: `${contesto}-sede-diversa`, stato: 200 });
       return { ok: false };
     }
-    return { ok: true, listino: leggiListino(lista) };
+    const listino = leggiListino(lista);
+    if (listino.length < lista.length) {
+      logClient({ livello: 'warn', evento: 'fetch', messaggio: `${contesto}-voci-scartate`, stato: 200 });
+    }
+    return { ok: true, listino };
   } catch (err) {
     logClient({ livello: 'warn', evento: 'fetch', messaggio: `${contesto}-non-caricati: ${nomeErrore(err)}` });
     return { ok: false };

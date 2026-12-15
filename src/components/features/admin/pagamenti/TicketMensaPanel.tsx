@@ -18,7 +18,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { STATI_PAGAMENTO as STATI, METODO_LABEL } from './stati';
 import { formatEuro } from '@/lib/format/valuta';
 import { useSediAttive } from '@/lib/context/sede-context';
-import { caricaListinoTicket } from '@/lib/pagamenti/carica-listino-ticket';
+import { caricaListinoTicket } from './carica-listino-ticket';
 import { proponiImporto, type VoceListino } from '@/lib/pagamenti/listino-ticket';
 import { NotaListino, VociListino } from './PropostaListino';
 
@@ -378,17 +378,17 @@ export function TicketMensaPanel({ userId, scuolaId }: Props) {
                                 <div><label htmlFor={`${uid}-pezzi`} className="font-maven text-xs text-kidville-muted">{t('ticket_pezzi_label')}</label>
                                     <input id={`${uid}-pezzi`} type="number" min={1} step={1} inputMode="numeric" value={pezzi} onChange={e => setPezzi(e.target.value)} className="w-full rounded-input border-[1.5px] border-kidville-line bg-kidville-white px-2 py-1 font-maven text-sm text-kidville-ink outline-none transition-colors focus:border-kidville-green focus:ring-2 focus:ring-kidville-green/15" /></div>
                                 <div><label htmlFor={`${uid}-costo`} className="font-maven text-xs text-kidville-muted">{t('ticket_costo_label')}</label>
-                                    {/* Svuotato e lasciato: torna la proposta del listino. */}
-                                    <input id={`${uid}-costo`} type="number" min={0} step="0.01" inputMode="decimal" value={costo} onChange={e => setCostoScritto(e.target.value)}
-                                        onBlur={() => { if (costoScritto === '') setCostoScritto(null); }} className="w-full rounded-input border-[1.5px] border-kidville-line bg-kidville-white px-2 py-1 font-maven text-sm text-kidville-ink outline-none transition-colors focus:border-kidville-green focus:ring-2 focus:ring-kidville-green/15" /></div>
+                                    {/* Svuotato resta vuoto: premendo «Ricarica» il campo perde il fuoco prima del clic, e un
+                                        listino che tornasse da solo farebbe incassare una cifra che nessuno ha scelto. */}
+                                    <input id={`${uid}-costo`} type="number" min={0} step="0.01" inputMode="decimal" value={costo} onChange={e => setCostoScritto(e.target.value)} className="w-full rounded-input border-[1.5px] border-kidville-line bg-kidville-white px-2 py-1 font-maven text-sm text-kidville-ink outline-none transition-colors focus:border-kidville-green focus:ring-2 focus:ring-kidville-green/15" /></div>
                                 <div><label className="font-maven text-xs text-kidville-muted">{t('ticket_metodo_label')}</label>
                                     <select value={metodo} onChange={e => setMetodo(e.target.value)} className="w-full rounded-input border-[1.5px] border-kidville-line bg-kidville-white px-2 py-1 font-maven text-sm text-kidville-ink outline-none transition-colors cursor-pointer hover:border-kidville-green/50 focus:border-kidville-green focus:ring-2 focus:ring-kidville-green/15">
                                         <option value="contanti">{t('ticket_contanti')}</option><option value="bonifico">{t('ticket_bonifico')}</option><option value="pos">{t('ticket_pos')}</option>
                                     </select></div>
                             </div>
-                            <div className="mb-3 empty:hidden">
+                            <div className="mb-3">
                                 <NotaListino listino={pacchetti} quantita={Number(pezzi)}
-                                    importoScritto={costoScritto === null || costoScritto === '' ? null : Number(costoScritto)}
+                                    importoScritto={costoScritto}
                                     onUsaListino={() => setCostoScritto(null)} />
                             </div>
                             <CompetenzaServizio value={giornoCompetenza} onChange={setGiornoCompetenza} />

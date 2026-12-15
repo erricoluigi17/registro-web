@@ -39,8 +39,8 @@ export function VociListino({ listino, onScegli }: VociProps) {
 interface NotaProps {
     listino: VoceListino[];
     quantita: number;
-    /** L'importo scritto a mano, o `null` se chi vende sta seguendo il listino. */
-    importoScritto: number | null;
+    /** Ciò che è scritto nel campo, o `null` se chi vende sta seguendo il listino. `''` = svuotato. */
+    importoScritto: string | null;
     onUsaListino: () => void;
 }
 
@@ -48,23 +48,26 @@ interface NotaProps {
 export function NotaListino({ listino, quantita, importoScritto, onUsaListino }: NotaProps) {
     const t = useTranslations('adminContabilita');
     const proposta = proponiImporto(listino, quantita);
-    if (!proposta) return null;
-    const corretto = importoScritto !== null && importoScritto !== proposta.totale;
-    const dettaglio = [
+    // Svuotato vale come «non sto seguendo il listino»: il campo resta vuoto, e il pulsante lo riempie.
+    const corretto = !!proposta && importoScritto !== null
+        && (importoScritto.trim() === '' || Number(importoScritto) !== proposta.totale);
+    const conviene = quantitaConveniente(listino, quantita);
+    const dettaglio = proposta && [
         ...proposta.pacchetti.map((p) => `${p.volte} × ${p.label || `${p.pezzi}${t('ticket_pz')}`}`),
         ...(proposta.singoli > 0 ? [t('listinoSingoli', { n: proposta.singoli })] : []),
     ].join(' + ');
-    const conviene = quantitaConveniente(listino, quantita);
     return (
         <div className="space-y-2">
-            {/* Regione «cortese»: l'importo cambia mentre si scrive la quantità, e chi usa uno
-                screen reader deve sentirlo senza essere interrotto. */}
+            {/* Regione «cortese», e SEMPRE montata: l'importo cambia mentre si scrive la quantità,
+                e una regione che nasce insieme al suo testo spesso non viene annunciata. */}
             <div aria-live="polite" className="flex flex-wrap items-center gap-2 font-maven text-xs text-kidville-sub">
-                <span>
-                    {corretto
-                        ? t('listinoCorretto', { importo: formatEuro(proposta.totale) })
-                        : t('listinoDa', { importo: formatEuro(proposta.totale), dettaglio })}
-                </span>
+                {proposta && (
+                    <span>
+                        {corretto
+                            ? t('listinoCorretto', { importo: formatEuro(proposta.totale) })
+                            : t('listinoDa', { importo: formatEuro(proposta.totale), dettaglio: dettaglio ?? '' })}
+                    </span>
+                )}
                 {corretto && (
                     <button type="button" onClick={onUsaListino}
                         className="min-h-[44px] rounded-pill border-[1.5px] border-kidville-line bg-kidville-white px-3 py-1 font-bold text-kidville-green transition-colors hover:border-kidville-green">
@@ -72,7 +75,7 @@ export function NotaListino({ listino, quantita, importoScritto, onUsaListino }:
                     </button>
                 )}
             </div>
-            {conviene && (
+            {proposta && conviene && (
                 <p className="rounded-card bg-kidville-warn-soft px-3 py-2 font-maven text-xs text-kidville-warn-strong">
                     {t(conviene.totale < proposta.totale ? 'listinoConviene' : 'listinoUguale', {
                         quantita: conviene.quantita, totale: formatEuro(conviene.totale), attuali: quantita,

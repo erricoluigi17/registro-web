@@ -498,6 +498,14 @@ describe('ComposizioneBonifico — il pacchetto di ticket e la categoria Mensa',
             expect(costo()).toHaveValue(3)
         })
 
+        it('un costo che il browser non sa leggere non diventa il prezzo di listino', async () => {
+            const { costo } = await rigaTicket()
+            fireEvent.change(costo(), { target: { value: '' } })
+            Object.defineProperty(costo(), 'validity', { configurable: true, value: { badInput: true } })
+            fireEvent.blur(costo())
+            expect(costo()).toHaveValue(null)
+        })
+
         it('bambino di un’altra sede: vale il listino della SUA sede, se il costo non è scritto a mano', async () => {
             const { bambino, costo } = await rigaTicket({
                 pacchetti_ticket: { [SEDE_1]: LISTINO, [SEDE_B]: [{ label: 'Ticket singolo', pezzi: 1, costo: 5 }] },

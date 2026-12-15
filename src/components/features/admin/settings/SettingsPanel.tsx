@@ -18,8 +18,8 @@ import { CategorieManager } from './CategorieManager';
 import { annoAttivoDelCalendario } from '@/lib/anno-scolastico';
 import { useCalendarioDi } from '@/lib/context/calendario-context';
 import { formatEuro } from '@/lib/format/valuta';
-import { caricaListinoTicket } from '@/lib/pagamenti/carica-listino-ticket';
-import { ETICHETTA_SINGOLO, type VoceListino } from '@/lib/pagamenti/listino-ticket';
+import { caricaListinoTicket } from '@/components/features/admin/pagamenti/carica-listino-ticket';
+import { COSTO_MASSIMO, ETICHETTA_SINGOLO, PEZZI_MASSIMI, type VoceListino } from '@/lib/pagamenti/listino-ticket';
 import { hdr, card, h3, input, label, btnPrimary } from './ui';
 
 interface Props { userId: string; scuolaId: string }
@@ -481,7 +481,8 @@ interface RigaPacchetto { chiave: number; label: string; pezzi: string; costo: s
 
 /** Vuoto NON è zero: un prezzo che manca si rifiuta, uno a zero è una scelta. */
 const numeroScritto = (s: string) => (s.trim() === '' ? Number.NaN : Number(s));
-const importoValido = (n: number) => Number.isFinite(n) && n >= 0 && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+const pezziValidi = (n: number) => Number.isInteger(n) && n >= 2 && n <= PEZZI_MASSIMI;
+const importoValido = (n: number) => n >= 0 && n <= COSTO_MASSIMO && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
 
 /**
  * Il listino dei ticket mensa di QUESTA sede: il prezzo del ticket singolo e i pacchetti.
@@ -500,6 +501,7 @@ function TicketSettings({ userId, scuolaId }: Props) {
     const [tentativo, setTentativo] = useState(0);
     const [singolo, setSingolo] = useState('');
     const [pacchetti, setPacchetti] = useState<RigaPacchetto[]>([]);
+    const campoSingolo = useRef<HTMLInputElement | null>(null);
     const prossimaChiave = useRef(0);
     const [saving, setSaving] = useState(false);
     const [salvato, setSalvato] = useState(false);
@@ -528,7 +530,7 @@ function TicketSettings({ userId, scuolaId }: Props) {
     /** Il prezzo a ticket di un pacchetto, o '' finché pezzi e costo non ci sono. */
     const unitario = (p: RigaPacchetto) => {
         const pezzi = numeroScritto(p.pezzi), costo = numeroScritto(p.costo);
-        if (!Number.isInteger(pezzi) || pezzi < 2 || !importoValido(costo)) return '';
+        if (!pezziValidi(pezzi) || !importoValido(costo)) return '';
         const esatto = Math.round(costo * 100) % pezzi === 0;
         return t(esatto ? 'spListinoUnitario' : 'spListinoUnitarioCirca', { prezzo: formatEuro(costo / pezzi) });
     };
@@ -536,9 +538,12 @@ function TicketSettings({ userId, scuolaId }: Props) {
     const save = async () => {
         tocca();
         const prezzoSingolo = numeroScritto(singolo);
-        if (singolo.trim() !== '' && !importoValido(prezzoSingolo)) { setErrore(t('spListinoErrSingolo')); return; }
+        // Un testo che il browser non sa leggere come numero («4€») arriva qui come campo VUOTO:
+        // salvarlo vorrebbe dire togliere il prezzo del singolo a chi voleva scriverlo.
+        const illeggibile = campoSingolo.current?.validity.badInput === true;
+        if (illeggibile || (singolo.trim() !== '' && !importoValido(prezzoSingolo))) { setErrore(t('spListinoErrSingolo')); return; }
         const righe = pacchetti.map(p => ({ label: p.label.trim(), pezzi: numeroScritto(p.pezzi), costo: numeroScritto(p.costo) }));
-        if (righe.some(r => !Number.isInteger(r.pezzi) || r.pezzi < 2 || !importoValido(r.costo))) { setErrore(t('spListinoErrPacchetto')); return; }
+        if (righe.some(r => !pezziValidi(r.pezzi) || !importoValido(r.costo))) { setErrore(t('spListinoErrPacchetto', { massimo: String(PEZZI_MASSIMI) })); return; }
         const listino: VoceListino[] = [
             ...(singolo.trim() !== '' ? [{ label: ETICHETTA_SINGOLO, pezzi: 1, costo: prezzoSingolo }] : []),
             ...righe,
@@ -572,7 +577,7 @@ function TicketSettings({ userId, scuolaId }: Props) {
                     <p className="mb-3 font-maven text-sm text-kidville-sub">{t('spListinoSpiega')}</p>
                     <div className="mb-4 max-w-[220px]">
                         <label htmlFor={`${uid}-singolo`} className={label}>{t('spListinoSingolo')}</label>
-                        <input id={`${uid}-singolo`} type="number" min={0} step="0.01" inputMode="decimal" value={singolo}
+                        <input ref={campoSingolo} id={`${uid}-singolo`} type="number" min={0} step="0.01" inputMode="decimal" value={singolo}
                             onChange={e => { tocca(); setSingolo(e.target.value); }} className={`${input} w-full`} />
                     </div>
                     <div className="space-y-4 mb-3">

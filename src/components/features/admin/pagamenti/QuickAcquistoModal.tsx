@@ -15,7 +15,7 @@ import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
 import { oggiRoma } from '@/lib/storici/retroattivita';
 import { CompetenzaServizio } from '@/components/features/CompetenzaServizio';
 import { logClient, nomeErrore } from '@/lib/logging/client';
-import { caricaListinoTicket } from '@/lib/pagamenti/carica-listino-ticket';
+import { caricaListinoTicket } from './carica-listino-ticket';
 import { proponiImporto, type VoceListino } from '@/lib/pagamenti/listino-ticket';
 import { NotaListino, VociListino } from './PropostaListino';
 
@@ -361,15 +361,14 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
                                         </div>
                                         <div>
                                             <label htmlFor={idImporto} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickMensaImporto')}</label>
-                                            {/* Svuotato e lasciato: torna la proposta del listino. */}
+                                            {/* Svuotato resta vuoto, e non si registra: il listino torna solo a richiesta. */}
                                             <input id={idImporto} type="number" min={0} step="0.01" value={importoMensa}
                                                 onChange={(e) => { setImportoScritto(e.target.value); setConfermaDup(null); }}
-                                                onBlur={() => { if (importoScritto === '') setImportoScritto(null); }}
                                                 className={INPUT} />
                                         </div>
                                     </div>
                                     <NotaListino listino={listino} quantita={Number(ticket)}
-                                        importoScritto={importoScritto === null || importoScritto === '' ? null : Number(importoScritto)}
+                                        importoScritto={importoScritto}
                                         onUsaListino={() => { setImportoScritto(null); setConfermaDup(null); }} />
                                     {/* Stesso campo del pannello «Ticket mensa»: giorno di competenza,
                                         mai futuro; su un giorno passato il server non avvisa la famiglia. */}

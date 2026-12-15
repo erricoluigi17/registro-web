@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { COSTO_MASSIMO, PEZZI_MASSIMI } from '@/lib/pagamenti/listino-ticket'
 
 /**
  * Il listino dei ticket mensa di una sede (`admin_settings.ticket_pacchetti`), in SCRITTURA.
@@ -12,9 +13,9 @@ import { z } from 'zod'
  */
 const zVoceListino = z.object({
   label: z.string().trim().max(80),
-  pezzi: z.number().int().min(1).max(1000),
+  pezzi: z.number().int().min(1).max(PEZZI_MASSIMI),
   // Al massimo due decimali, con la tolleranza della virgola mobile (4,10 × 100 = 409,99…).
-  costo: z.number().min(0).max(100_000).refine((c) => Math.abs(c * 100 - Math.round(c * 100)) < 1e-6, 'Al massimo due decimali'),
+  costo: z.number().min(0).max(COSTO_MASSIMO).refine((c) => Math.abs(c * 100 - Math.round(c * 100)) < 1e-6, 'Al massimo due decimali'),
 })
 
 export const zListinoTicket = z

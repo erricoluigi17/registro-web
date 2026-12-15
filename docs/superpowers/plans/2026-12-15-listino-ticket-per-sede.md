@@ -56,7 +56,7 @@
 
 ### Compito 3: impostazioni della sede
 
-**Files:** Create `src/lib/pagamenti/carica-listino-ticket.ts` · Modify `src/components/features/admin/settings/SettingsPanel.tsx` (`TicketSettings`), `messages/{it,en}/adminSettings.json` · Test `__tests__/components/SettingsPanel-listino-ticket.test.tsx`
+**Files:** Create `src/components/features/admin/pagamenti/carica-listino-ticket.ts` · Modify `src/components/features/admin/settings/SettingsPanel.tsx` (`TicketSettings`), `messages/{it,en}/adminSettings.json` · Test `__tests__/components/SettingsPanel-listino-ticket.test.tsx`
 
 **Produces:** `caricaListinoTicket(o: { userId: string; sede: string; contesto: string }): Promise<{ ok: true; listino: VoceListino[] } | { ok: false }>` — non rigetta mai; registra `${contesto}-non-caricati`, `${contesto}-risposta-inattesa`, `${contesto}-sede-diversa` con gli stessi livelli di `TicketMensaPanel.loadPacchetti`.
 

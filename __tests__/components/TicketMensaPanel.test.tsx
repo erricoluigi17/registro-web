@@ -276,6 +276,22 @@ describe('il listino della sede propone l’importo', () => {
     expect(corpi(fn)).toEqual([]);
   });
 
+  it('importo SVUOTATO: uscire dal campo non rimette il listino, e la ricarica non parte', async () => {
+    // Premendo «Ricarica» il campo perde il fuoco prima del clic: se il listino tornasse da solo
+    // si incasserebbero 4 € che nessuno ha scelto (chi svuota pensa a un omaggio).
+    const fn = installFetch({ listino: GIUGLIANO });
+    render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
+    await scegli();
+    await waitFor(() => expect(campoImporto()).toHaveValue(4));
+    fireEvent.change(campoImporto(), { target: { value: '' } });
+    fireEvent.blur(campoImporto());
+    ricarica();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Per un omaggio scrivi 0');
+    expect(corpi(fn)).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Usa il prezzo di listino' }));
+    expect(campoImporto()).toHaveValue(4);
+  });
+
   it('0 scritto a mano è un omaggio, e parte', async () => {
     const fn = installFetch({ listino: GIUGLIANO });
     render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);

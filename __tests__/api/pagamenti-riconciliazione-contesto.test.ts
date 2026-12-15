@@ -727,6 +727,12 @@ describe('i pacchetti ticket precompilano il costo unitario (decisione n. 7)', (
     expect(b.data!.pacchetti_ticket['sc-1']).toEqual([])
   })
 
+  it('una voce senza costo non arriva come «costa 0»: non arriva', async () => {
+    h.settings = [{ scuola_id: 'sc-1', ticket_pacchetti: [{ label: 'Rotto', pezzi: 10, costo: null }, { label: 'Venti', pezzi: 20, costo: 60 }] }]
+    const b = await corpo(await get())
+    expect(b.data!.pacchetti_ticket['sc-1']).toEqual([{ label: 'Venti', pezzi: 20, costo: 60 }])
+  })
+
   it('DUE sedi, due costi diversi: ognuna riceve il SUO, non quello dell’altra', async () => {
     // ⚠️ IL TEST CHE MANCAVA, ed è quello che rende la decisione n. 7 una
     // decisione invece di una frase. Con UNA sola sede componibile — com'era
