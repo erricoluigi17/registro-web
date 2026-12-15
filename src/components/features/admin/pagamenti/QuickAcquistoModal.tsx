@@ -351,7 +351,7 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
                                         </div>
                                     )}
                                     <VociListino listino={listino}
-                                        onScegli={(n) => { setTicket(String(n)); setImportoScritto(null); setConfermaDup(null); }} />
+                                        onScegli={(n, importo) => { setTicket(String(n)); setImportoScritto(importo); setConfermaDup(null); }} />
                                     <div className="grid grid-cols-2 gap-3">
                                         <div>
                                             <label htmlFor={idTicket} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickMensaTicket')}</label>

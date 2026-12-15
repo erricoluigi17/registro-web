@@ -279,6 +279,16 @@ describe('QuickAcquistoModal — in categoria Mensa registra una ricarica di tic
       expect(importo()).toHaveValue(60);
     });
 
+    it('due pacchetti con gli stessi pezzi: vale il prezzo di quello toccato, non il più basso', async () => {
+      listino = [{ label: 'Intero', pezzi: 20, costo: 60 }, { label: 'Fratelli', pezzi: 20, costo: 50 }];
+      vi.stubGlobal('fetch', fetchMensa([]));
+      apri();
+      fireEvent.click(await screen.findByRole('button', { name: /Intero/ }));
+      expect(importo()).toHaveValue(60);
+      fireEvent.click(screen.getByRole('button', { name: /Fratelli/ }));
+      expect(importo()).toHaveValue(50);
+    });
+
     it('un importo corretto a mano resta anche se cambia la quantità, e si può tornare al listino', async () => {
       listino = GIUGLIANO;
       vi.stubGlobal('fetch', fetchMensa([ricaricaOk(20)]));

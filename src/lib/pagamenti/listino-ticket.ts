@@ -79,6 +79,15 @@ export function proponiImporto(listino: VoceListino[], quantita: number): Propos
 }
 
 /**
+ * Che importo scrivere quando si tocca QUELLA voce: `null` se è già ciò che il listino propone.
+ * Due voci possono avere gli stessi pezzi («20 pasti» a 60 €, «20 pasti fratelli» a 50 €): la
+ * proposta prende la meno cara, ma chi ha toccato la prima vuole il prezzo della prima.
+ */
+export function importoDellaVoce(listino: VoceListino[], voce: VoceListino): string | null {
+  return proponiImporto(listino, voce.pezzi)?.totale === voce.costo ? null : String(voce.costo)
+}
+
+/**
  * Una quantità MAGGIORE che costa uguale o meno, se c'è: con 4 € il singolo e 60 € il pacchetto
  * da 20, chi ne compra 18 pagherebbe 72 €. Si dice alla segreteria, l'importo non cambia da solo.
  */

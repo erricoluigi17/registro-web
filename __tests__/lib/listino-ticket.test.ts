@@ -4,8 +4,7 @@ import {
   proponiImporto,
   quantitaConveniente,
   costoUnitarioProposto,
-  type VoceListino,
-} from '@/lib/pagamenti/listino-ticket'
+  type VoceListino, importoDellaVoce } from '@/lib/pagamenti/listino-ticket'
 
 /**
  * Il listino dei ticket mensa di una sede (15/12/2026): da «quanti ticket» a «quanto si paga».
@@ -106,5 +105,18 @@ describe('leggiListino — il JSON salvato non si prende per buono', () => {
       { label: '', pezzi: 1, costo: 4 },
       { label: 'TICKET MENSA', pezzi: 20, costo: 60 },
     ])
+  })
+})
+
+describe('importoDellaVoce — la voce toccata vale il SUO prezzo', () => {
+  const intero = { label: '20 pasti', pezzi: 20, costo: 60 }
+  const fratelli = { label: '20 pasti fratelli', pezzi: 20, costo: 50 }
+
+  it('di norma coincide con la proposta: niente da scrivere a mano', () => {
+    expect(importoDellaVoce([intero], intero)).toBeNull()
+  })
+  it('due voci con gli stessi pezzi: la proposta prende la meno cara, la voce toccata no', () => {
+    expect(importoDellaVoce([intero, fratelli], fratelli)).toBeNull()
+    expect(importoDellaVoce([intero, fratelli], intero)).toBe('60')
   })
 })

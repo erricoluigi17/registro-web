@@ -371,7 +371,7 @@ export function TicketMensaPanel({ userId, scuolaId }: Props) {
                             )}
                             {pacchetti.length > 0 && (
                                 <div className="mb-3">
-                                    <VociListino listino={pacchetti} onScegli={n => { setPezzi(String(n)); setCostoScritto(null); }} />
+                                    <VociListino listino={pacchetti} onScegli={(n, importo) => { setPezzi(String(n)); setCostoScritto(importo); }} />
                                 </div>
                             )}
                             <div className="grid grid-cols-3 gap-2 mb-3">

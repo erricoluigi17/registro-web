@@ -245,6 +245,14 @@ describe('il listino della sede propone l’importo', () => {
     expect(corpi(fn)[0]).toMatchObject({ pezzi: 20, costo: 60 });
   });
 
+  it('due pacchetti con gli stessi pezzi: vale il prezzo di quello toccato, non il più basso', async () => {
+    installFetch({ listino: [{ label: 'Intero', pezzi: 20, costo: 60 }, { label: 'Fratelli', pezzi: 20, costo: 50 }] });
+    render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
+    await scegli();
+    fireEvent.click(await screen.findByRole('button', { name: /Intero/ }));
+    expect(campoImporto()).toHaveValue(60);
+  });
+
   it('un importo corretto a mano resta al cambio di quantità; «Usa il prezzo di listino» lo toglie', async () => {
     installFetch({ listino: GIUGLIANO });
     render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);

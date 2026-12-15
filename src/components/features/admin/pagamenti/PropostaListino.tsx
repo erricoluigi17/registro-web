@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { formatEuro } from '@/lib/format/valuta';
-import { proponiImporto, quantitaConveniente, type VoceListino } from '@/lib/pagamenti/listino-ticket';
+import { importoDellaVoce, proponiImporto, quantitaConveniente, type VoceListino } from '@/lib/pagamenti/listino-ticket';
 
 /**
  * Il listino dei ticket mensa davanti a chi vende: le voci da toccare (`VociListino`) e, sotto i
@@ -12,14 +12,20 @@ import { proponiImporto, quantitaConveniente, type VoceListino } from '@/lib/pag
  * titolare, 15/12/2026). Per questo una cifra diversa dal listino si DICE e non si blocca.
  */
 
+interface VociProps {
+    listino: VoceListino[];
+    /** `importo` è da scrivere solo se la voce toccata non è quella che il listino propone. */
+    onScegli: (pezzi: number, importo: string | null) => void;
+}
+
 /** I pulsanti del listino: il ticket singolo e i pacchetti, col prezzo dell'intera voce. */
-export function VociListino({ listino, onScegli }: { listino: VoceListino[]; onScegli: (pezzi: number) => void }) {
+export function VociListino({ listino, onScegli }: VociProps) {
     const t = useTranslations('adminContabilita');
     if (listino.length === 0) return null;
     return (
         <div className="flex flex-wrap gap-2">
             {listino.map((v, i) => (
-                <button key={`${v.pezzi}-${i}`} type="button" onClick={() => onScegli(v.pezzi)}
+                <button key={`${v.pezzi}-${i}`} type="button" onClick={() => onScegli(v.pezzi, importoDellaVoce(listino, v))}
                     className="min-h-[44px] rounded-pill border-[1.5px] border-kidville-line bg-kidville-white px-3 py-1 font-maven text-xs text-kidville-green transition-colors hover:border-kidville-green">
                     {v.pezzi === 1
                         ? `${t('listinoSingolo')} · ${formatEuro(v.costo)}`
