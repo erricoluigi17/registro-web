@@ -12,6 +12,9 @@ import { Modal } from '@/components/ui/Modal';
 import { MODAL_CARD, MODAL_SHADOW, INPUT, SELECT, BTN_PRIMARY, BTN_SECONDARY } from './ui';
 import { formatEuro } from '@/lib/format/valuta';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
+import { oggiRoma } from '@/lib/storici/retroattivita';
+import { CompetenzaServizio } from '@/components/features/CompetenzaServizio';
+import { logClient, nomeErrore } from '@/lib/logging/client';
 
 interface Alunno { id: string; nome?: string; cognome?: string; classe_sezione?: string | null }
 interface Categoria { id: string; nome: string; slug?: string }
@@ -38,6 +41,9 @@ const METODI = [
     { v: 'assegno', l: 'Assegno' },
     { v: 'altro', l: 'Altro' },
 ];
+
+/** La categoria di sistema i cui soldi sono TICKET: vedi «MENSA» qui sotto. */
+const SLUG_MENSA = 'mensa';
 
 // Acquisto una tantum: la segreteria seleziona un alunno e registra al volo
 // un acquisto della categoria scelta (Gita, Divisa, Materiale…). Può marcarlo
@@ -70,6 +76,16 @@ const METODI = [
 //   · gli errori erano `kidville-error` su bianco = 4,23:1 con `text-xs`, sotto
 //     i 4,5:1 di AA → `error-strong` = 5,62:1.
 //
+// MENSA = RICARICA DI TICKET (14/12/2026). Con il filtro «Mensa» questa finestra
+// creava una voce e il suo incasso, cioè SOLO la contabilità: il bambino restava
+// senza pasti sul saldo. A Giugliano erano 355 voci in tre mesi, quasi tutte da
+// 4,00 € in contanti — il ticket singolo. Ora, in categoria Mensa, la finestra
+// chiede quanti ticket e manda tutto a `POST /api/pagamenti/ticket`, la stessa
+// strada del pannello «Ticket mensa»: pagamento, incasso e saldo nascono nella
+// stessa transazione. Spariscono «obbligatorio», «acconti» e «già pagato»: un
+// ticket si paga quando si compra (le ricariche in omaggio restano nel pannello).
+// Il server rifiuta comunque una voce Mensa «a mano» (`VOCE_MENSA_SOLO_TICKET`).
+//
 // L'animazione framer-motion di entrata è stata tolta, come nella migrazione
 // gemella: la primitiva non ce l'ha, e quella scala/opacità era fra le
 // animazioni JS che ignorano `prefers-reduced-motion` (la regola CSS globale
@@ -86,6 +102,8 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
     const idImporto = `${uid}-importo`;
     const idData = `${uid}-data`;
     const idMetodo = `${uid}-metodo`;
+    const idTicket = `${uid}-ticket`;
+    const mensa = categoria.slug === SLUG_MENSA;
     const [descrizione, setDescrizione] = useState(categoria.nome);
     const [importo, setImporto] = useState<number>(0);
     const [obbligatorio, setObbligatorio] = useState(false);
@@ -93,7 +111,12 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
     const [rateizza, setRateizza] = useState(false);
     const [giaPagato, setGiaPagato] = useState(true);
     const [metodo, setMetodo] = useState('contanti');
-    const [data, setData] = useState(() => new Date().toISOString().slice(0, 10));
+    // In Mensa la data è il giorno di competenza della ricarica, e il server lo
+    // confronta col giorno civile di Roma: si parte da quello, non dalla data UTC.
+    const [data, setData] = useState(() => (mensa ? oggiRoma() : new Date().toISOString().slice(0, 10)));
+    // Stringa, non numero: «1.5» deve arrivare al controllo così com'è scritto.
+    const [ticket, setTicket] = useState('1');
+    const [saldoDopo, setSaldoDopo] = useState<number | null>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [creato, setCreato] = useState<{ id: string; fattura_stato?: string } | null>(null);
@@ -102,7 +125,50 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
     // una seconda conferma esplicita per procedere comunque.
     const [confermaDup, setConfermaDup] = useState<string | null>(null);
 
+    // MENSA: una chiamata sola. Il possibile doppione non si cerca qui: lo ferma il
+    // server (409 con la ricarica precedente) e la seconda conferma lo rimanda.
+    const submitRicarica = async () => {
+        const pezzi = Number(ticket);
+        if (ticket.trim() === '' || !Number.isInteger(pezzi) || pezzi < 1) { setError(t('quickMensaErrTicket')); return; }
+        if (!importo || importo <= 0) { setError(t('quickErrImporto')); return; }
+        setSaving(true);
+        setError(null);
+        try {
+            const res = await fetch('/api/pagamenti/ticket', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-user-id': userId },
+                body: JSON.stringify({
+                    alunno_id: alunno.id,
+                    pezzi,
+                    costo: importo,
+                    metodo,
+                    giorno_competenza: data,
+                    ...(confermaDup ? { conferma_duplicato: 'gia_ricaricato_oggi' } : {}),
+                }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (res.status === 409 && json?.precedente) {
+                const p = json.precedente as { pezzi?: number | null; importo?: number | null };
+                setConfermaDup(t('quickMensaDup', {
+                    pezzi: Number(p.pezzi ?? 0),
+                    importo: p.importo == null ? '—' : formatEuro(Number(p.importo)),
+                }));
+                return;
+            }
+            if (!res.ok) { setError(messaggioDaCorpo(json, t('ticket_err_ricarica'))); return; }
+            const saldo = Number(json?.data?.saldo_ticket);
+            setSaldoDopo(Number.isFinite(saldo) ? saldo : null);
+            setCreato({ id: String(json?.data?.pagamento_id ?? '') });
+        } catch (err) {
+            logClient({ livello: 'error', evento: 'fetch', messaggio: `quick-acquisto-ricarica-fallita: ${nomeErrore(err)}`, route: '/admin/pagamenti', stato: 0 });
+            setError(t('quickErrRete'));
+        } finally {
+            setSaving(false);
+        }
+    };
+
     const submit = async () => {
+        if (mensa) { await submitRicarica(); return; }
         if (!descrizione.trim()) { setError(t('quickErrDescrizione')); return; }
         if (!importo || importo <= 0) { setError(t('quickErrImporto')); return; }
         setSaving(true);
@@ -181,14 +247,14 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
             <Modal
                 open={!rateizza}
                 onClose={onClose}
-                title={t('quickNuovoAcquisto')}
+                title={mensa ? t('quickMensaTitolo') : t('quickNuovoAcquisto')}
                 labelledBy={idTitolo}
                 className={MODAL_CARD}
                 style={{ boxShadow: MODAL_SHADOW }}
             >
                 <div className="flex items-center justify-between mb-4">
                     <h3 id={idTitolo} className="font-barlow font-black text-lg text-kidville-green uppercase flex items-center gap-2">
-                        <ShoppingBag size={18} aria-hidden="true" /> {t('quickNuovoAcquisto')}
+                        <ShoppingBag size={18} aria-hidden="true" /> {mensa ? t('quickMensaTitolo') : t('quickNuovoAcquisto')}
                     </h3>
                     {/* Bersaglio 44×44 col glifo fermo a 20: si allarga l'area, non
                         il disegno. La compensazione è metà della crescita — (44−20)/2
@@ -227,10 +293,12 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
                         <div className="text-center py-4">
                             <span className="mx-auto mb-2 flex w-10 justify-center text-kidville-green"><SaveCheck size={40} /></span>
                             <p className="font-maven text-sm text-kidville-green font-bold mb-1">
-                                {t('quickAcquistoRegistrato')}{giaPagato ? ` ${t('quickESaldato')}` : ''}.
+                                {mensa && saldoDopo !== null
+                                    ? t('quickMensaRegistrata', { saldo: saldoDopo })
+                                    : `${t('quickAcquistoRegistrato')}${giaPagato ? ` ${t('quickESaldato')}` : ''}.`}
                             </p>
                             {error && <p className="font-maven text-xs text-kidville-error-strong mb-3">{error}</p>}
-                            {giaPagato && (
+                            {(mensa ? creato.id !== '' : giaPagato) && (
                                 <div className="flex justify-center my-3">
                                     <FatturaButton pagamentoId={creato.id} userId={userId} fatturaStato={creato.fattura_stato} />
                                 </div>
@@ -245,46 +313,71 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
                 {!creato && (
                     <>
                         <div className="space-y-3">
-                            <div>
-                                <label htmlFor={idDescrizione} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickDescrizione')}</label>
-                                <input id={idDescrizione} type="text" value={descrizione} onChange={(e) => setDescrizione(e.target.value)}
-                                    className={INPUT} />
-                            </div>
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label htmlFor={idImporto} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickImportoLabel')}</label>
-                                    <input id={idImporto} type="number" min={0} step="0.01" value={importo || ''}
-                                        onChange={(e) => { setImporto(e.target.value === '' ? 0 : Number(e.target.value)); setConfermaDup(null); }}
-                                        className={INPUT} />
-                                </div>
-                                <div>
-                                    <label htmlFor={idData} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickData')}</label>
-                                    <input id={idData} type="date" value={data} onChange={(e) => { setData(e.target.value); setConfermaDup(null); }}
-                                        className={INPUT} />
-                                </div>
-                            </div>
+                            {mensa ? (
+                                <>
+                                    <p className="font-maven text-xs text-kidville-sub">{t('quickMensaSpiega')}</p>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label htmlFor={idTicket} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickMensaTicket')}</label>
+                                            <input id={idTicket} type="number" min={1} step={1} inputMode="numeric" value={ticket}
+                                                onChange={(e) => { setTicket(e.target.value); setConfermaDup(null); }}
+                                                className={INPUT} />
+                                        </div>
+                                        <div>
+                                            <label htmlFor={idImporto} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickMensaImporto')}</label>
+                                            <input id={idImporto} type="number" min={0} step="0.01" value={importo || ''}
+                                                onChange={(e) => { setImporto(e.target.value === '' ? 0 : Number(e.target.value)); setConfermaDup(null); }}
+                                                className={INPUT} />
+                                        </div>
+                                    </div>
+                                    {/* Stesso campo del pannello «Ticket mensa»: giorno di competenza,
+                                        mai futuro; su un giorno passato il server non avvisa la famiglia. */}
+                                    <CompetenzaServizio value={data} onChange={(d) => { setData(d); setConfermaDup(null); }} />
+                                </>
+                            ) : (
+                                <>
+                                    <div>
+                                        <label htmlFor={idDescrizione} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickDescrizione')}</label>
+                                        <input id={idDescrizione} type="text" value={descrizione} onChange={(e) => setDescrizione(e.target.value)}
+                                            className={INPUT} />
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label htmlFor={idImporto} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickImportoLabel')}</label>
+                                            <input id={idImporto} type="number" min={0} step="0.01" value={importo || ''}
+                                                onChange={(e) => { setImporto(e.target.value === '' ? 0 : Number(e.target.value)); setConfermaDup(null); }}
+                                                className={INPUT} />
+                                        </div>
+                                        <div>
+                                            <label htmlFor={idData} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickData')}</label>
+                                            <input id={idData} type="date" value={data} onChange={(e) => { setData(e.target.value); setConfermaDup(null); }}
+                                                className={INPUT} />
+                                        </div>
+                                    </div>
 
-                            <label className="flex items-center gap-2 cursor-pointer">
-                                <input type="checkbox" checked={obbligatorio} onChange={(e) => setObbligatorio(e.target.checked)}
-                                    className="w-4 h-4 rounded border-kidville-muted text-kidville-green focus:ring-kidville-green" />
-                                <span className="font-maven text-xs text-kidville-green">{t('quickObbligatorio')}</span>
-                            </label>
+                                    <label className="flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" checked={obbligatorio} onChange={(e) => setObbligatorio(e.target.checked)}
+                                            className="w-4 h-4 rounded border-kidville-muted text-kidville-green focus:ring-kidville-green" />
+                                        <span className="font-maven text-xs text-kidville-green">{t('quickObbligatorio')}</span>
+                                    </label>
 
-                            <label className="flex items-center gap-2 cursor-pointer">
-                                <input type="checkbox" checked={acconti} onChange={(e) => { setAcconti(e.target.checked); if (e.target.checked) setGiaPagato(false); }}
-                                    className="w-4 h-4 rounded border-kidville-muted text-kidville-green focus:ring-kidville-green" />
-                                <span className="font-maven text-xs text-kidville-green">{t('quickDividiAcconti')}</span>
-                            </label>
+                                    <label className="flex items-center gap-2 cursor-pointer">
+                                        <input type="checkbox" checked={acconti} onChange={(e) => { setAcconti(e.target.checked); if (e.target.checked) setGiaPagato(false); }}
+                                            className="w-4 h-4 rounded border-kidville-muted text-kidville-green focus:ring-kidville-green" />
+                                        <span className="font-maven text-xs text-kidville-green">{t('quickDividiAcconti')}</span>
+                                    </label>
 
-                            {!acconti && (
-                                <label className="flex items-center gap-2 cursor-pointer">
-                                    <input type="checkbox" checked={giaPagato} onChange={(e) => setGiaPagato(e.target.checked)}
-                                        className="w-4 h-4 rounded border-kidville-muted text-kidville-green focus:ring-kidville-green" />
-                                    <span className="font-maven text-xs text-kidville-green">{t('quickGiaPagato')}</span>
-                                </label>
+                                    {!acconti && (
+                                        <label className="flex items-center gap-2 cursor-pointer">
+                                            <input type="checkbox" checked={giaPagato} onChange={(e) => setGiaPagato(e.target.checked)}
+                                                className="w-4 h-4 rounded border-kidville-muted text-kidville-green focus:ring-kidville-green" />
+                                            <span className="font-maven text-xs text-kidville-green">{t('quickGiaPagato')}</span>
+                                        </label>
+                                    )}
+                                </>
                             )}
 
-                            {!acconti && giaPagato && (
+                            {(mensa || (!acconti && giaPagato)) && (
                                 <div>
                                     <label htmlFor={idMetodo} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickMetodo')}</label>
                                     <select id={idMetodo} value={metodo} onChange={(e) => setMetodo(e.target.value)}
@@ -294,7 +387,7 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
                                 </div>
                             )}
 
-                            {!acconti && giaPagato && metodo === 'contanti' && (
+                            {(mensa || (!acconti && giaPagato)) && metodo === 'contanti' && (
                                 <div className="rounded-card bg-kidville-warn-soft px-3 py-2 font-maven text-[11px] leading-snug text-kidville-warn-strong">
                                     <p className="m-0">{t('quickWarnContanti')}</p>
                                     <details className="mt-1 text-xs">
@@ -320,7 +413,7 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
                             <button type="button" onClick={onClose} className={cx(BTN_SECONDARY, 'flex-1')}>
                                 {t('quickAnnulla')}
                             </button>
-                            {acconti ? (
+                            {acconti && !mensa ? (
                                 <button type="button" onClick={() => {
                                     if (!descrizione.trim()) { setError(t('quickErrDescrizione')); return; }
                                     if (!importo || importo <= 0) { setError(t('quickErrImporto')); return; }
@@ -331,7 +424,7 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
                                 </button>
                             ) : (
                                 <button type="button" onClick={submit} disabled={saving} className={cx(BTN_PRIMARY, 'flex-1')}>
-                                    {saving ? t('quickSalvataggio') : confermaDup ? t('quickConfermaComunque') : t('quickRegistraAcquisto')}
+                                    {saving ? t('quickSalvataggio') : confermaDup ? t('quickConfermaComunque') : mensa ? t('quickMensaRegistra') : t('quickRegistraAcquisto')}
                                 </button>
                             )}
                         </div>

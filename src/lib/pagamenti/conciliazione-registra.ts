@@ -3,6 +3,7 @@ import { rifiutoSede } from '@/lib/auth/rifiuto-sede'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { isScuolaE2E } from '@/lib/scuole/reali'
 import { pagantiAmmessiPerAlunni } from '@/lib/pagamenti/pagante-ammesso'
+import { leggiCategoriaSoloTicket, logVoceSoloTicketRifiutata } from '@/lib/pagamenti/categoria-solo-ticket'
 // Il predicato «questo documento è ancora vivo?» sta FUORI da qui, e non per
 // eleganza: sul riabbinamento di un movimento riaperto si affacciano DUE porte
 // (§9), e due definizioni di «viva» direbbero due cose diverse dello stesso
@@ -770,6 +771,33 @@ export async function registraConciliazione(
     return {
       status: 403,
       body: { error: 'Una o più voci riguardano un bambino che non è più fra gli iscritti', codice: 'CONCILIAZIONE_ALUNNO_NON_ATTIVO' },
+    }
+  }
+
+  // ── «MENSA = SOLO TICKET» ──────────────────────────────────────────────
+  // Una voce NUOVA in categoria Mensa nasce già saldata in contabilità ma non
+  // accredita pasti: i ticket passano da `voci_ticket`. Segnalazione del
+  // 2026-12-14: a Giugliano ~57 voci «ticket mensa» da bonifico erano così.
+  // Si rifiuta tutta la composizione, prima di qualunque scrittura; se la
+  // categoria non si riesce a leggere si risponde 500, mai «lascia passare».
+  if (body.voci_nuove.length > 0) {
+    const categorie = await leggiCategoriaSoloTicket(supabase, body.voci_nuove.map((v) => v.categoria_id))
+    if (categorie.esito === 'non_letta') {
+      logErrore({ operazione, stato: 500, evento: 'db:payment_categories' }, categorie.error)
+      return {
+        status: 500,
+        body: { error: 'Verifica delle categorie non riuscita', codice: 'CONCILIAZIONE_CONTESTO_NON_LETTO' },
+      }
+    }
+    if (categorie.esito === 'solo_ticket') {
+      logVoceSoloTicketRifiutata(operazione, { movimento_id: movimentoId, n: body.voci_nuove.length })
+      return {
+        status: 400,
+        body: {
+          error: 'Una voce Mensa non accredita pasti al bambino: registra una ricarica di ticket mensa.',
+          codice: 'VOCE_MENSA_SOLO_TICKET',
+        },
+      }
     }
   }
 

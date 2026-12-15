@@ -890,6 +890,7 @@
   "erroreRigaNonValida": "This operation is not allowed for this child as things stand. Reload the page and look at their row.",
   "erroreDocenteNonValido": "This person cannot be given the class: choose a teacher from this location.",
   "erroreAlunnoSenzaIscrizione": "This child has no enrolment in the current year, so they cannot be put back among the enrolled from here. If they left in the year changeover, use “Late confirmation” on the “Year changeover” page. If instead the changeover was cancelled and confirmed again and “Late confirmation” cannot find their row, a new enrolment is needed.",
+  "erroreVoceMensaSoloTicket": "A Canteen item does not credit meals to the child: record a canteen ticket top-up instead.",
   "erroreSezioneInChiusura": "This class belongs to the school year that is being closed: only the Management and the Office can correct it.",
   "galleriaQuandoTitolo": "When to publish",
   "galleriaQuandoSubito": "Now",

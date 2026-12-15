@@ -14,6 +14,7 @@ import { leggiVisibilita, type RigaVoceVisibile } from '@/lib/anno/visibilita-ge
 import { withRoute } from '@/lib/logging/with-route'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { rispostaGuastoDb } from '@/lib/pagamenti/guasto-db'
+import { rifiutaVoceSoloTicket } from '@/lib/pagamenti/categoria-solo-ticket'
 import { erroreAnno } from '@/lib/anno/errori'
 import { residuoEffettivo, statoEffettivo } from '@/lib/pagamenti/aging'
 import { getModuleConfig } from '@/lib/settings/module-config'
@@ -688,6 +689,11 @@ export const POST = withRoute('pagamenti:POST', async (request: Request) => {
     if (errAl) return rispostaGuastoDb('pagamenti:POST', 'db:alunni', errAl)
     if (!al) return NextResponse.json({ error: 'Alunno non trovato' }, { status: 404 })
     const scuolaId = al.scuola_id
+
+    // Mensa = solo ticket (14/12/2026): una voce normale di categoria Mensa registra i soldi
+    // e non accredita un pasto. Era la porta di «Nuovo acquisto»: 355 voci in produzione.
+    const soloTicket = await rifiutaVoceSoloTicket(supabase, [body.categoria_id], 'pagamenti:POST', { alunno_id })
+    if (soloTicket) return soloTicket
 
     const record: Record<string, unknown> = {
       alunno_id,

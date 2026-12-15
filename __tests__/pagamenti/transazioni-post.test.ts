@@ -23,6 +23,11 @@ const h = vi.hoisted(() => ({
   // Dal 2026-09-26 anche le ricariche mensa hanno una sede, ed è quella
   // dell'ALUNNO (`alunni.scuola_id`): prima finivano nella sede dichiarata.
   alunniRows: [] as { id: string; scuola_id: string }[],
+  // Dal 2026-12-14 la route legge anche `payment_categories` per le voci nuove:
+  // una voce nuova in categoria Mensa non accredita ticket, e si rifiuta.
+  categorieRows: [] as { id: string; slug: string | null }[],
+  categorieErrore: null as { code?: string; message?: string } | null,
+  logEvento: vi.fn(),
   inserts: [] as { table: string; row: unknown }[],
 }))
 
@@ -35,6 +40,10 @@ vi.mock('@/lib/auth/scope', async (orig) => ({
 }))
 vi.mock('@/lib/notifiche/triggers', () => ({ notificaEvento: (...a: unknown[]) => h.notifica(...a) }))
 vi.mock('@/lib/pagamenti/sospensione', () => ({ verificaRevocaSospensioneMorosita: (...a: unknown[]) => h.revoca(...a) }))
+vi.mock('@/lib/logging/logger', async (orig) => ({
+  ...(await orig<typeof import('@/lib/logging/logger')>()),
+  logEvento: (...a: unknown[]) => h.logEvento(...a),
+}))
 vi.mock('@/lib/supabase/server-client', () => ({
   createAdminClient: async () => ({
     rpc: async (fn: string, params: unknown) => {
@@ -45,9 +54,15 @@ vi.mock('@/lib/supabase/server-client', () => ({
       const b: Record<string, unknown> & { _op?: string } = {}
       b.select = () => b
       b.eq = () => b
-      b.in = async () => {
+      b.in = async (_col: string, ids: string[]) => {
         if (table === 'pagamenti') return { data: h.pagamentiRows, error: null }
         if (table === 'alunni') return { data: h.alunniRows, error: null }
+        if (table === 'payment_categories') {
+          // Filtra davvero per id: un finto che restituisse sempre tutte le
+          // categorie sarebbe verde anche se la route chiedesse quelle sbagliate.
+          if (h.categorieErrore) return { data: null, error: h.categorieErrore }
+          return { data: h.categorieRows.filter((c) => ids.includes(c.id)), error: null }
+        }
         return { data: [], error: null }
       }
       b.order = () => b
@@ -70,6 +85,8 @@ const P1 = '11111111-1111-4111-8111-111111111111'
 const P2 = '44444444-4444-4444-8444-444444444444'
 const AL1 = '55555555-5555-4555-8555-555555555555'
 const AL2 = '66666666-6666-4666-8666-666666666666'
+const CAT_MENSA = '77777777-7777-4777-8777-777777777777'
+const CAT_GITA = '88888888-8888-4888-8888-888888888888'
 
 const post = (body: unknown) =>
   new Request(URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-user-id': 'seg-1' }, body: JSON.stringify(body) })
@@ -91,6 +108,11 @@ beforeEach(() => {
     { id: AL2, scuola_id: SC },
   ]
   h.inserts = []
+  h.categorieRows = [
+    { id: CAT_MENSA, slug: 'mensa' },
+    { id: CAT_GITA, slug: 'gita' },
+  ]
+  h.categorieErrore = null
 })
 
 const bodyQuadra = {
@@ -196,5 +218,74 @@ describe('POST transazioni — quadratura, eccedenza, degradazione', () => {
     const res = await POST(post(bodyQuadra))
     expect(res.status).toBe(403)
     expect(h.rpcCalls).toHaveLength(0)
+  })
+})
+
+// «Mensa = solo ticket» (14/12/2026). Una voce nuova in categoria Mensa entrava
+// in contabilità già saldata ma non accreditava pasti al bambino: la transazione
+// va rifiutata per intero, e la via giusta (`voci_ticket`) deve restare aperta.
+describe('POST transazioni — una voce nuova in categoria Mensa è rifiutata', () => {
+  const voceNuova = (categoria_id: string, importo = 4) => ({
+    alunno_id: AL1,
+    categoria_id,
+    descrizione: 'Voce di prova',
+    importo,
+    scadenza: '2026-12-14',
+  })
+  const corpo = (voci_nuove: unknown[], importo_totale: number, extra: Record<string, unknown> = {}) => ({
+    pagante_parent_id: PARENT,
+    metodo: 'contanti',
+    importo_totale,
+    voci: [],
+    ricariche_mensa: [],
+    voci_nuove,
+    eccedenza_a_credito: 0,
+    ...extra,
+  })
+
+  it('voce nuova in categoria Mensa → 400 VOCE_MENSA_SOLO_TICKET, nessuna RPC', async () => {
+    const res = await POST(post(corpo([voceNuova(CAT_MENSA)], 4)))
+    expect(res.status).toBe(400)
+    const j = await res.json()
+    expect(j.codice).toBe('VOCE_MENSA_SOLO_TICKET')
+    expect(h.rpcCalls).toHaveLength(0)
+    expect(h.logEvento).toHaveBeenCalledWith(
+      'pagamento',
+      'warn',
+      expect.objectContaining({ esito: 'voce_mensa_senza_ticket_rifiutata' }),
+    )
+  })
+
+  it('una voce Mensa fra due di altre categorie ferma TUTTA la transazione', async () => {
+    const res = await POST(post(corpo([voceNuova(CAT_GITA, 10), voceNuova(CAT_MENSA, 4), voceNuova(CAT_GITA, 6)], 20)))
+    expect(res.status).toBe(400)
+    expect((await res.json()).codice).toBe('VOCE_MENSA_SOLO_TICKET')
+    expect(h.rpcCalls).toHaveLength(0)
+  })
+
+  it('voce nuova in un’altra categoria → 200 e la RPC riceve la voce', async () => {
+    const res = await POST(post(corpo([voceNuova(CAT_GITA, 25)], 25)))
+    expect(res.status).toBe(200)
+    expect(h.rpcCalls).toHaveLength(1)
+    const p = (h.rpcCalls[0].params as { p: { voci_nuove?: { categoria_id: string }[] } }).p
+    expect(p.voci_nuove).toHaveLength(1)
+    expect(p.voci_nuove![0].categoria_id).toBe(CAT_GITA)
+  })
+
+  it('la lettura delle categorie fallisce → 500, mai «lascia passare»', async () => {
+    h.categorieErrore = { code: '57014', message: 'canceling statement due to statement timeout' }
+    const res = await POST(post(corpo([voceNuova(CAT_GITA, 25)], 25)))
+    expect(res.status).toBe(500)
+    expect(h.rpcCalls).toHaveLength(0)
+  })
+
+  it('la via giusta resta aperta: un ticket mensa (voci_ticket) passa e arriva alla RPC', async () => {
+    const res = await POST(post(corpo([], 4, { voci_ticket: [{ alunno_id: AL1, quantita: 1, costo_unitario: 4 }] })))
+    expect(res.status).toBe(200)
+    expect(h.rpcCalls).toHaveLength(1)
+    const p = (h.rpcCalls[0].params as { p: { voci_ticket?: { quantita: number }[]; voci_nuove?: unknown[] } }).p
+    expect(p.voci_ticket).toHaveLength(1)
+    expect(p.voci_ticket![0].quantita).toBe(1)
+    expect(p.voci_nuove).toBeUndefined()
   })
 })

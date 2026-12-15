@@ -15,6 +15,7 @@ import { notificaEvento } from '@/lib/notifiche/triggers'
 import { withRoute } from '@/lib/logging/with-route'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { rispostaGuastoDb } from '@/lib/pagamenti/guasto-db'
+import { rifiutaVoceSoloTicket } from '@/lib/pagamenti/categoria-solo-ticket'
 import { normalizzaMetodiAmmessi, CODICI_COLONNA_ASSENTE } from '@/lib/pagamenti/metodi-ammessi'
 import { zMetodiAmmessi } from '@/lib/pagamenti/metodi-ammessi-zod'
 import { figlieTrattengono } from '@/lib/db/figlie-trattengono'
@@ -229,8 +230,8 @@ export const PATCH = withRoute('pagamenti/[id]:PATCH', async (request: Request, 
     // scoping di sede: non modificare pagamenti fuori dalle sedi attive.
     // Legge anche importo_pagato + sconto per la guardia importo (retry senza sconto
     // su DB non migrato → sconto = 0).
-    const selEsistente = 'scuola_id, stato, alunno_id, descrizione, importo_pagato, sconto, periodo_competenza, scadenza, creato_il'
-    const selEsistenteBase = 'scuola_id, stato, alunno_id, descrizione, importo_pagato, scadenza, creato_il'
+    const selEsistente = 'scuola_id, stato, alunno_id, descrizione, categoria_id, importo_pagato, sconto, periodo_competenza, scadenza, creato_il'
+    const selEsistenteBase = 'scuola_id, stato, alunno_id, descrizione, categoria_id, importo_pagato, scadenza, creato_il'
     let esistente: Record<string, unknown> | null = null
     const selE = await supabase.from('pagamenti').select(selEsistente).eq('id', id).maybeSingle()
     if (selE.error && (selE.error as { code?: string }).code === '42703') {
@@ -247,6 +248,14 @@ export const PATCH = withRoute('pagamenti/[id]:PATCH', async (request: Request, 
     const sedi = await resolveScuoleAttive(request as NextRequest, supabase, auth.user)
     if (!sedi.includes(String((esistente as { scuola_id: string }).scuola_id))) {
       return NextResponse.json({ error: 'Pagamento non trovato' }, { status: 404 })
+    }
+
+    // «Mensa = solo ticket»: una voce non si SPOSTA in Mensa (non accrediterebbe
+    // pasti). Una ricarica, che in Mensa c'è già, resta modificabile: si guarda
+    // solo il cambio di categoria.
+    if (typeof updates.categoria_id === 'string' && updates.categoria_id !== esistente.categoria_id) {
+      const soloTicket = await rifiutaVoceSoloTicket(supabase, [updates.categoria_id], 'pagamenti/[id]:PATCH', { pagamento_id: id })
+      if (soloTicket) return soloTicket
     }
 
     const politica = politicaRettificaServizio(auth.user,

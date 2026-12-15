@@ -57,6 +57,12 @@ const h = vi.hoisted(() => ({
    */
   fatture: [] as { numero: number; anno: number | null; sezionale: string | null; sdi_stato: number | null }[],
   fattureError: null as { code?: string; message?: string } | null,
+  /**
+   * `payment_categories` — letta dal 2026-12-14 per le voci NUOVE: una voce nuova
+   * in categoria Mensa non accredita ticket, e la composizione si rifiuta.
+   */
+  categorie: [] as { id: string; slug: string | null }[],
+  categorieError: null as { code?: string; message?: string } | null,
   letture: [] as { tabella: string; colonne: string }[],
 }))
 
@@ -78,7 +84,7 @@ vi.mock('@/lib/supabase/server-client', () => ({
       return h.rpcResult
     },
     from: (tabella: string) => {
-      const b: Record<string, unknown> & { _col?: string } = {}
+      const b: Record<string, unknown> & { _col?: string; _ids?: string[] } = {}
       const risolvi = () => {
         const col = b._col ?? ''
         if (tabella === 'riconciliazione_movimenti') {
@@ -102,11 +108,19 @@ vi.mock('@/lib/supabase/server-client', () => ({
         if (tabella === 'legame_genitori_alunni') return { data: h.legameRuntime, error: h.legameRuntimeError }
         if (tabella === 'parents') return { data: h.parentsRighe, error: h.parentsError }
         if (tabella === 'fatture_emesse') return { data: h.fatture, error: h.fattureError }
+        if (tabella === 'payment_categories') {
+          // Qui il filtro `.in('id', …)` VALE: un finto che restituisse sempre tutte
+          // le categorie darebbe «Mensa» a ogni composizione, e uno che non ne
+          // restituisse nessuna lascerebbe passare tutto.
+          if (h.categorieError) return { data: null, error: h.categorieError }
+          const ids = b._ids ?? []
+          return { data: h.categorie.filter((c) => ids.includes(c.id)), error: null }
+        }
         return { data: [], error: null }
       }
       b.select = (c: string) => { b._col = c; h.letture.push({ tabella, colonne: c }); return b }
       b.eq = () => b
-      b.in = () => b
+      b.in = (_c: string, ids: string[]) => { b._ids = ids; return b }
       b.limit = () => b
       b.order = () => b
       b.maybeSingle = async () => risolvi()
@@ -133,6 +147,8 @@ const P2 = '44444444-4444-4444-8444-444444444444'
 const AL1 = '55555555-5555-4555-8555-555555555555'
 const AL2 = '66666666-6666-4666-8666-666666666666'
 const CAT = '88888888-8888-4888-8888-888888888888'
+/** La categoria di sistema Mensa (`slug = 'mensa'`): le sue voci nascono SOLO da una ricarica di ticket. */
+const CAT_MENSA = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 /** Un `parents.id` VERO ma di un'altra famiglia: la FK lo accetta, il gate no. */
 const PARENT_ESTRANEO = '99999999-9999-4999-8999-999999999999'
 /** Un genitore che l'anagrafica non conosce e che esiste solo nel ponte runtime. */
@@ -215,6 +231,11 @@ beforeEach(() => {
   h.parentsError = null
   h.fatture = []
   h.fattureError = null
+  h.categorie = [
+    { id: CAT, slug: 'gita' },
+    { id: CAT_MENSA, slug: 'mensa' },
+  ]
+  h.categorieError = null
   h.letture = []
 })
 
@@ -952,6 +973,52 @@ describe('componi — ticket mensa', () => {
     const nuove = payloadRpc().voci_nuove as Record<string, unknown>[]
     expect(nuove).toHaveLength(1)
     expect(nuove[0]).not.toHaveProperty('scuola_id')
+  })
+})
+
+// ─── «MENSA = SOLO TICKET» ───────────────────────────────────────────────────
+// Segnalazione del 14/12/2026: dal bonifico si sceglieva «Aggiungi voce» con la
+// categoria Mensa (descrizione «ticket mensa»), e la voce nasceva già saldata in
+// contabilità senza accreditare un solo pasto al bambino. La via che accredita è
+// `voci_ticket`: la voce nuova in categoria Mensa si rifiuta, e non scrive niente.
+describe('componi — una voce NUOVA in categoria Mensa è rifiutata', () => {
+  const corpo = (categoria_id: string) => ({
+    scuola_id: SEDE_A, pagante_parent_id: PARENT, voci: [],
+    voci_nuove: [{ alunno_id: AL1, categoria_id, descrizione: 'Voce di prova', importo: 100, scadenza: '2026-09-30' }],
+  })
+
+  it('categoria Mensa → 400 VOCE_MENSA_SOLO_TICKET, la RPC non parte', async () => {
+    const res = await post(corpo(CAT_MENSA))
+    expect(res.status).toBe(400)
+    expect((await res.json()).codice).toBe('VOCE_MENSA_SOLO_TICKET')
+    expect(h.rpcCalls).toHaveLength(0)
+    expect(eventiRotta().some((c) => (c[2] as { esito?: string }).esito === 'voce_mensa_senza_ticket_rifiutata')).toBe(true)
+  })
+
+  it('un’altra categoria → 200 e la voce arriva alla RPC', async () => {
+    const res = await post(corpo(CAT))
+    expect(res.status).toBe(200)
+    const nuove = payloadRpc().voci_nuove as { categoria_id: string }[]
+    expect(nuove).toHaveLength(1)
+    expect(nuove[0].categoria_id).toBe(CAT)
+  })
+
+  it('la lettura delle categorie fallisce → 500 e la RPC non parte (mai «lascia passare»)', async () => {
+    h.categorieError = { code: '57014', message: 'canceling statement due to statement timeout' }
+    const res = await post(corpo(CAT))
+    expect(res.status).toBe(500)
+    expect(h.rpcCalls).toHaveLength(0)
+    expect(h.logErrore).toHaveBeenCalled()
+  })
+
+  it('la via giusta resta aperta: il ticket mensa (voci_ticket) passa, e senza voci nuove le categorie non si leggono', async () => {
+    const res = await post({
+      scuola_id: SEDE_A, pagante_parent_id: PARENT, voci: [],
+      voci_ticket: [{ alunno_id: AL1, quantita: 20, costo_unitario: 5 }],
+    })
+    expect(res.status).toBe(200)
+    expect((payloadRpc().voci_ticket as unknown[])).toHaveLength(1)
+    expect(h.letture.some((l) => l.tabella === 'payment_categories')).toBe(false)
   })
 })
 

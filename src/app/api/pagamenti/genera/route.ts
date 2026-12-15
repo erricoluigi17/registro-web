@@ -10,6 +10,7 @@ import { zUuid } from '@/lib/validation/common'
 import { withRoute } from '@/lib/logging/with-route'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { rispostaGuastoDb } from '@/lib/pagamenti/guasto-db'
+import { rifiutaVoceSoloTicket } from '@/lib/pagamenti/categoria-solo-ticket'
 import { erroreAnno } from '@/lib/anno/errori'
 import { codiceDaMessaggio } from '@/lib/anno/tipi'
 import {
@@ -222,6 +223,11 @@ export const POST = withRoute('pagamenti/genera:POST', async (request: NextReque
 
     const obbligatorio = body.obbligatorio ?? true
     const categoriaId = body.categoria_id ?? null
+
+    // Mensa = solo ticket (14/12/2026): generare voci Mensa per una classe registrerebbe
+    // soldi senza pasti. Sta PRIMA di ogni scrittura.
+    const soloTicket = await rifiutaVoceSoloTicket(supabase, [categoriaId], 'pagamenti/genera:POST')
+    if (soloTicket) return soloTicket
 
     // Metodi ammessi (2026-10-05). Si SCRIVONO solo quando non sono tutti e
     // due: il default lo mette il DB, e così sul DB E2E della CI (colonna
