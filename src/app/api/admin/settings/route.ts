@@ -6,6 +6,7 @@ import { requireStaff, type AppUser } from '@/lib/auth/require-staff'
 import { resolveScuolaScrittura, resolveScuoleAttive } from '@/lib/auth/scope'
 import { parseBody, parseQuery } from '@/lib/validation/http'
 import { zUuid } from '@/lib/validation/common'
+import { zListinoTicket } from '@/lib/validation/listino-ticket'
 import { withRoute } from '@/lib/logging/with-route'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { rifiutoSede } from '@/lib/auth/rifiuto-sede'
@@ -306,6 +307,8 @@ const patchBodySchema = z.object({
   ...Object.fromEntries(ALLOWED_FIELDS.map((f) => [f, z.unknown().optional()])),
   // Override della validazione permissiva: rette_config ha una shape nota.
   rette_config: zRetteConfig.optional(),
+  // Il listino dei ticket mensa propone l'importo a chi incassa: forma controllata (2026-12-15).
+  ticket_pacchetti: zListinoTicket.optional(),
   // Idem per `avvisi_config`, ma solo sulla chiave con effetto lato server.
   avvisi_config: zAvvisiConfig.optional(),
   // E per `diario_config`, dal giorno in cui le routine hanno effetto (2026-09-28).
@@ -574,6 +577,17 @@ export const PATCH = withRoute('admin/settings:PATCH', async (request: NextReque
           .single())
       }
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+      // Il cambio dei prezzi lascia una traccia anche quando riesce: da qui nasce l'importo
+      // proposto in tre schermate. Solo quante voci e di quale sede, mai le etichette.
+      if (Array.isArray(updates.ticket_pacchetti)) {
+        logEvento('config', 'info', {
+          operazione: 'admin/settings:PATCH',
+          esito: 'listino-ticket-salvato',
+          scuola_id: scuolaId,
+          n: updates.ticket_pacchetti.length,
+        })
+      }
 
       return NextResponse.json({ success: true, data })
     } catch (err) {
