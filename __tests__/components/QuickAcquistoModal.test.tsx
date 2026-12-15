@@ -89,6 +89,11 @@ describe('QuickAcquistoModal — in categoria Mensa registra una ricarica di tic
   type Chiamata = { url: string; method: string; body: Record<string, unknown> | null };
   type Risposta = { status: number; body: unknown };
   let chiamate: Chiamata[] = [];
+  /** Il listino della sede: vuoto salvo dove il test lo scrive. */
+  let listino: { label: string; pezzi: number; costo: number }[] = [];
+  let statoListino = 200;
+  /** Se c'è, la GET del listino aspetta che il test la sblocchi. */
+  let attesaListino: Promise<void> | null = null;
 
   /** Le risposte della ricarica si consumano in ordine: la prima alla prima POST, e così via. */
   function fetchMensa(risposteTicket: Risposta[]) {
@@ -101,6 +106,14 @@ describe('QuickAcquistoModal — in categoria Mensa registra una ricarica di tic
         const r = coda.shift() ?? { status: 500, body: { error: 'risposta non prevista dal test' } };
         return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.body };
       }
+      if (u.startsWith('/api/admin/settings?')) {
+        if (attesaListino) await attesaListino;
+        const sede = new URL(u, 'http://x').searchParams.get('scuola_id');
+        return {
+          ok: statoListino === 200, status: statoListino,
+          json: async () => ({ success: statoListino === 200, data: { scuola_id: sede, ticket_pacchetti: listino } }),
+        };
+      }
       return { ok: true, status: 200, json: async () => ({ success: true, data: [] }) };
     });
   }
@@ -111,7 +124,7 @@ describe('QuickAcquistoModal — in categoria Mensa registra una ricarica di tic
   const ricariche = () => chiamate.filter((c) => c.method === 'POST' && c.url === '/api/pagamenti/ticket');
   const oggiRoma = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
 
-  beforeEach(() => { chiamate = []; });
+  beforeEach(() => { chiamate = []; listino = []; statoListino = 200; attesaListino = null; });
   afterEach(() => vi.unstubAllGlobals());
 
   const apri = () =>
@@ -225,6 +238,111 @@ describe('QuickAcquistoModal — in categoria Mensa registra una ricarica di tic
     expect(screen.queryByText(/Ricarica registrata/)).toBeNull();
     expect(screen.queryByTestId('fattura-button')).toBeNull();
   });
+
+  // ─── IL LISTINO DELLA SEDE PROPONE L'IMPORTO (15/12/2026) ───────────────────
+  // Deciso dal titolare: 4 € il ticket singolo, 60 € il pacchetto da 20, prezzi che ogni sede
+  // scrive nelle sue impostazioni; l'importo è PROPOSTO e la segreteria può correggerlo.
+  describe('il listino della sede propone l’importo', () => {
+    const GIUGLIANO = [{ label: 'Ticket singolo', pezzi: 1, costo: 4 }, { label: 'TICKET MENSA', pezzi: 20, costo: 60 }];
+    const importo = () => screen.getByLabelText('Importo totale (€)');
+    const quanti = (n: string) => fireEvent.change(screen.getByLabelText('Numero di ticket'), { target: { value: n } });
+
+    it('si apre su 1 ticket al prezzo del singolo, e quello è ciò che si registra', async () => {
+      listino = GIUGLIANO;
+      vi.stubGlobal('fetch', fetchMensa([ricaricaOk(1)]));
+      apri();
+      await waitFor(() => expect(importo()).toHaveValue(4));
+      const letture = chiamate.filter((c) => c.url.startsWith('/api/admin/settings?'));
+      expect(letture.map((c) => new URL(c.url, 'http://x').searchParams.get('scuola_id'))).toEqual(['sede-a']);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Registra ricarica' }));
+      await waitFor(() => expect(ricariche()).toHaveLength(1));
+      expect(ricariche()[0].body).toMatchObject({ pezzi: 1, costo: 4 });
+    });
+
+    it('l’importo segue la quantità: 21 ticket = un pacchetto e un singolo, 64 €', async () => {
+      listino = GIUGLIANO;
+      vi.stubGlobal('fetch', fetchMensa([ricaricaOk(21)]));
+      apri();
+      await waitFor(() => expect(importo()).toHaveValue(4));
+      quanti('21');
+      expect(importo()).toHaveValue(64);
+      expect(screen.getByText(/Da listino: €.64,00 \(1 × TICKET MENSA \+ 1 singolo/)).toBeInTheDocument();
+    });
+
+    it('il pulsante del pacchetto scrive 20 ticket e 60 €', async () => {
+      listino = GIUGLIANO;
+      vi.stubGlobal('fetch', fetchMensa([]));
+      apri();
+      fireEvent.click(await screen.findByRole('button', { name: /TICKET MENSA/ }));
+      expect(screen.getByLabelText('Numero di ticket')).toHaveValue(20);
+      expect(importo()).toHaveValue(60);
+    });
+
+    it('un importo corretto a mano resta anche se cambia la quantità, e si può tornare al listino', async () => {
+      listino = GIUGLIANO;
+      vi.stubGlobal('fetch', fetchMensa([ricaricaOk(20)]));
+      apri();
+      await waitFor(() => expect(importo()).toHaveValue(4));
+      fireEvent.change(importo(), { target: { value: '3.5' } });
+      quanti('20');
+      expect(importo()).toHaveValue(3.5);
+      expect(screen.getByText(/corretto a mano.*60,00/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Usa il prezzo di listino' }));
+      expect(importo()).toHaveValue(60);
+      expect(screen.queryByRole('button', { name: 'Usa il prezzo di listino' })).toBeNull();
+    });
+
+    it('18 ticket costano più di 20: lo dice, e non cambia l’importo da solo', async () => {
+      listino = GIUGLIANO;
+      vi.stubGlobal('fetch', fetchMensa([]));
+      apri();
+      await waitFor(() => expect(importo()).toHaveValue(4));
+      quanti('18');
+      expect(screen.getByText(/20 ticket costano €.60,00: meno di 18/)).toBeInTheDocument();
+      expect(importo()).toHaveValue(72);
+      quanti('15');
+      expect(screen.getByText(/20 ticket costano €.60,00, come 15/)).toBeInTheDocument();
+    });
+
+    it('l’importo scritto PRIMA che il listino arrivi non viene sovrascritto', async () => {
+      listino = GIUGLIANO;
+      let sblocca: () => void = () => {};
+      attesaListino = new Promise<void>((r) => { sblocca = r; });
+      vi.stubGlobal('fetch', fetchMensa([]));
+      apri();
+      fireEvent.change(importo(), { target: { value: '5' } });
+      sblocca();
+      // Presenza prima: il listino è arrivato, e i suoi pulsanti si vedono.
+      expect(await screen.findByRole('button', { name: /TICKET MENSA/ })).toBeInTheDocument();
+      expect(importo()).toHaveValue(5);
+    });
+
+    it('listino non caricato: importo vuoto, avviso, e «Riprova» lo rilegge', async () => {
+      listino = GIUGLIANO;
+      statoListino = 403;
+      vi.stubGlobal('fetch', fetchMensa([]));
+      apri();
+      const avviso = await screen.findByRole('alert');
+      expect(avviso).toHaveTextContent(/Non è stato possibile caricare/);
+      expect(importo()).toHaveValue(null);
+      statoListino = 200;
+      fireEvent.click(screen.getByRole('button', { name: 'Riprova' }));
+      await waitFor(() => expect(importo()).toHaveValue(4));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('sede senza listino: nessuna proposta, e senza importo non si registra niente', async () => {
+      vi.stubGlobal('fetch', fetchMensa([ricaricaOk(1)]));
+      apri();
+      await waitFor(() => expect(chiamate.some((c) => c.url.startsWith('/api/admin/settings?'))).toBe(true));
+      expect(importo()).toHaveValue(null);
+      fireEvent.click(screen.getByRole('button', { name: 'Registra ricarica' }));
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(ricariche()).toHaveLength(0);
+    });
+  });
 });
 
 describe('QuickAcquistoModal — le altre categorie restano un acquisto', () => {
@@ -250,5 +368,7 @@ describe('QuickAcquistoModal — le altre categorie restano un acquisto', () => 
     fireEvent.click(screen.getByRole('button', { name: /Registra acquisto/ }));
     await waitFor(() => expect(posted).toHaveLength(2));
     expect((posted as { url: string }[]).map((p) => p.url)).toEqual(['/api/pagamenti', '/api/pagamenti/incassi']);
+    // Il listino dei ticket riguarda solo la Mensa: qui non si chiede nemmeno.
+    expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).startsWith('/api/admin/settings'))).toEqual([]);
   });
 });

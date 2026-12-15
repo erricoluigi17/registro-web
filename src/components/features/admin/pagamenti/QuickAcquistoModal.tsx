@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useDateFormat } from '@/lib/i18n/date';
 import { X, ShoppingBag } from 'lucide-react';
@@ -15,6 +15,9 @@ import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
 import { oggiRoma } from '@/lib/storici/retroattivita';
 import { CompetenzaServizio } from '@/components/features/CompetenzaServizio';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { caricaListinoTicket } from '@/lib/pagamenti/carica-listino-ticket';
+import { proponiImporto, type VoceListino } from '@/lib/pagamenti/listino-ticket';
+import { NotaListino, VociListino } from './PropostaListino';
 
 interface Alunno { id: string; nome?: string; cognome?: string; classe_sezione?: string | null }
 interface Categoria { id: string; nome: string; slug?: string }
@@ -85,6 +88,8 @@ const SLUG_MENSA = 'mensa';
 // stessa transazione. Spariscono «obbligatorio», «acconti» e «già pagato»: un
 // ticket si paga quando si compra (le ricariche in omaggio restano nel pannello).
 // Il server rifiuta comunque una voce Mensa «a mano» (`VOCE_MENSA_SOLO_TICKET`).
+// Dal 15/12/2026 l'importo lo PROPONE il listino della sede (impostazioni), secondo il
+// numero di ticket; resta correggibile. Non caricato o assente = si scrive a mano.
 //
 // L'animazione framer-motion di entrata è stata tolta, come nella migrazione
 // gemella: la primitiva non ce l'ha, e quella scala/opacità era fra le
@@ -116,6 +121,25 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
     const [data, setData] = useState(() => (mensa ? oggiRoma() : new Date().toISOString().slice(0, 10)));
     // Stringa, non numero: «1.5» deve arrivare al controllo così com'è scritto.
     const [ticket, setTicket] = useState('1');
+    // MENSA: l'importo a schermo è DERIVATO. `null` = segue il listino; una stringa = l'ha
+    // scritto chi vende, e né la quantità né un listino arrivato tardi lo toccano più.
+    const [importoScritto, setImportoScritto] = useState<string | null>(null);
+    const [listino, setListino] = useState<VoceListino[]>([]);
+    const [listinoErrato, setListinoErrato] = useState(false);
+    const [tentativoListino, setTentativoListino] = useState(0);
+    useEffect(() => {
+        if (!mensa || !scuolaId) return;
+        let vivo = true;
+        void caricaListinoTicket({ userId, sede: scuolaId, contesto: 'quick-acquisto-listino' }).then((esito) => {
+            if (!vivo) return;
+            if (esito.ok) setListino(esito.listino);
+            setListinoErrato(!esito.ok);
+        });
+        return () => { vivo = false; };
+    }, [mensa, scuolaId, userId, tentativoListino]);
+    const proposta = mensa ? proponiImporto(listino, Number(ticket)) : null;
+    const importoMensa = importoScritto ?? (proposta ? String(proposta.totale) : '');
+
     const [saldoDopo, setSaldoDopo] = useState<number | null>(null);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -130,7 +154,8 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
     const submitRicarica = async () => {
         const pezzi = Number(ticket);
         if (ticket.trim() === '' || !Number.isInteger(pezzi) || pezzi < 1) { setError(t('quickMensaErrTicket')); return; }
-        if (!importo || importo <= 0) { setError(t('quickErrImporto')); return; }
+        const costo = Number(importoMensa);
+        if (!costo || costo <= 0) { setError(t('quickErrImporto')); return; }
         setSaving(true);
         setError(null);
         try {
@@ -140,7 +165,7 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
                 body: JSON.stringify({
                     alunno_id: alunno.id,
                     pezzi,
-                    costo: importo,
+                    costo,
                     metodo,
                     giorno_competenza: data,
                     ...(confermaDup ? { conferma_duplicato: 'gia_ricaricato_oggi' } : {}),
@@ -316,6 +341,17 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
                             {mensa ? (
                                 <>
                                     <p className="font-maven text-xs text-kidville-sub">{t('quickMensaSpiega')}</p>
+                                    {listinoErrato && (
+                                        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-kidville-error-soft px-3 py-2 font-maven text-xs text-kidville-error-strong">
+                                            <span>{t('ticketPacchettiErrore')}</span>
+                                            <button type="button" onClick={() => { setListinoErrato(false); setTentativoListino((n) => n + 1); }}
+                                                className={cx(BTN_SECONDARY, 'min-h-[44px] px-3 py-1.5 text-xs')}>
+                                                {t('ticketPacchettiRiprova')}
+                                            </button>
+                                        </div>
+                                    )}
+                                    <VociListino listino={listino}
+                                        onScegli={(n) => { setTicket(String(n)); setImportoScritto(null); setConfermaDup(null); }} />
                                     <div className="grid grid-cols-2 gap-3">
                                         <div>
                                             <label htmlFor={idTicket} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickMensaTicket')}</label>
@@ -325,11 +361,16 @@ export function QuickAcquistoModal({ alunno, categoria, userId, scuolaId, sedeNo
                                         </div>
                                         <div>
                                             <label htmlFor={idImporto} className="font-maven text-xs text-kidville-sub mb-1 block">{t('quickMensaImporto')}</label>
-                                            <input id={idImporto} type="number" min={0} step="0.01" value={importo || ''}
-                                                onChange={(e) => { setImporto(e.target.value === '' ? 0 : Number(e.target.value)); setConfermaDup(null); }}
+                                            {/* Svuotato e lasciato: torna la proposta del listino. */}
+                                            <input id={idImporto} type="number" min={0} step="0.01" value={importoMensa}
+                                                onChange={(e) => { setImportoScritto(e.target.value); setConfermaDup(null); }}
+                                                onBlur={() => { if (importoScritto === '') setImportoScritto(null); }}
                                                 className={INPUT} />
                                         </div>
                                     </div>
+                                    <NotaListino listino={listino} quantita={Number(ticket)}
+                                        importoScritto={importoScritto === null || importoScritto === '' ? null : Number(importoScritto)}
+                                        onUsaListino={() => { setImportoScritto(null); setConfermaDup(null); }} />
                                     {/* Stesso campo del pannello «Ticket mensa»: giorno di competenza,
                                         mai futuro; su un giorno passato il server non avvisa la famiglia. */}
                                     <CompetenzaServizio value={data} onChange={(d) => { setData(d); setConfermaDup(null); }} />
