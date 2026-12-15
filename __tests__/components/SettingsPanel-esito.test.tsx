@@ -39,6 +39,8 @@ import { SettingsPanel } from '@/components/features/admin/settings/SettingsPane
 const SETTINGS = {
     success: true,
     data: {
+        // La riga di `admin_settings` porta sempre la sua sede: il listino dei ticket la confronta.
+        scuola_id: SEDE_A,
         retta_default_importo: 180,
         retta_giorno_scadenza: 5,
         retta_giorno_visibilita: 25,

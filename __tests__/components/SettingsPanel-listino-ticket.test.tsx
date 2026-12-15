@@ -6,8 +6,9 @@ import { SEDE_A, SEDE_B } from '../fixtures/sedi'
 /**
  * Impostazioni → «Listino ticket mensa» (15/12/2026).
  *
- * Il difetto di partenza: la sezione riceveva `scuolaId` e non lo mandava, né leggendo né salvando.
- * Con più sedi il server risponde 400: la sezione restava VUOTA senza dirlo, e il salvataggio falliva.
+ * Il difetto di partenza: la sezione riceveva `scuolaId` e non lo mandava, né leggendo né salvando, e il
+ * server ripiegava sul cookie delle sedi. Con due schede aperte (Giugliano nella prima, Aversa scelta
+ * dopo nella seconda) il salvataggio della prima finiva su Aversa, in silenzio.
  * Qui si misura che ogni sede legge e scrive il SUO listino, che il ticket singolo è la voce da un
  * pezzo, e che un listino non caricato non si può sovrascrivere con uno vuoto.
  */

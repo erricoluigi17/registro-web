@@ -16,6 +16,9 @@
 
 export interface VoceListino { label: string; pezzi: number; costo: number }
 
+/** Il nome con cui si SALVA la voce da un pezzo: è un dato della sede, non un testo da tradurre. */
+export const ETICHETTA_SINGOLO = 'Ticket singolo'
+
 export interface Proposta {
   /** Importo totale in euro. */
   totale: number
