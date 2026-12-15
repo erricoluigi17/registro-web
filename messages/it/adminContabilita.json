@@ -1081,6 +1081,7 @@
   "ticketDupAnnulla": "Annulla",
   "ticketDupConferma": "Registra comunque",
   "ticketErrRete": "Non è stato possibile registrare la ricarica: controlla la connessione e riprova.",
+  "ticketErrImporto": "Scrivi l’importo della ricarica. Per un omaggio scrivi 0.",
   "ticketSedeDi": "Sede: {nome}",
   "ticketSedeIgnota": "Sede non indicata",
   "ticketPacchettiCaricamento": "Caricamento dei pacchetti della sede…",

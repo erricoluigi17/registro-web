@@ -1081,6 +1081,7 @@
   "ticketDupAnnulla": "Cancel",
   "ticketDupConferma": "Record anyway",
   "ticketErrRete": "The top-up could not be recorded: check your connection and try again.",
+  "ticketErrImporto": "Enter the top-up amount. For a complimentary one, enter 0.",
   "ticketSedeDi": "Location: {nome}",
   "ticketSedeIgnota": "Location not specified",
   "ticketPacchettiCaricamento": "Loading this location’s packages…",

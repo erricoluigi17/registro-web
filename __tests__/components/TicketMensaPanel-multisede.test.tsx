@@ -212,8 +212,12 @@ describe('i pacchetti si chiedono con la sede dell’alunno scelto', () => {
     expect(screen.queryByRole('button', { name: /Mensile A/ })).toBeNull();
   });
 
-  it('passando a un alunno di un’altra sede, ticket e importo scelti col pacchetto di prima si azzerano', async () => {
-    installFetch();
+  it('passando a un alunno di un’altra sede si riparte da 1 ticket al listino della SUA sede', async () => {
+    installFetch({
+      impostazioni: (sede) => jsonRes({ success: true, data: { scuola_id: sede, ticket_pacchetti: [
+        { label: 'Ticket singolo', pezzi: 1, costo: sede === SEDE_A ? 5 : 4 }, ...PACCHETTI[sede!],
+      ] } }),
+    });
     render(<TicketMensaPanel userId="u1" scuolaId={null} />);
     fireEvent.click(await screen.findByRole('button', { name: /Primo Alfa/ }));
     fireEvent.click(await screen.findByRole('button', { name: /Mensile A/ }));
@@ -223,8 +227,20 @@ describe('i pacchetti si chiedono con la sede dell’alunno scelto', () => {
     fireEvent.click(screen.getByRole('button', { name: /Secondo Beta/ }));
     await screen.findByRole('button', { name: /Mensile B/ });
     // 90 € era il prezzo di A: sotto il bambino di B non deve restare proposto.
-    expect(importo()).toBe('50');
-    expect((screen.getAllByRole('spinbutton')[0] as HTMLInputElement).value).toBe('10');
+    expect(importo()).toBe('4');
+    expect((screen.getAllByRole('spinbutton')[0] as HTMLInputElement).value).toBe('1');
+  });
+
+  it('un importo corretto a mano per un bambino non segue quello dopo, nemmeno nella stessa sede', async () => {
+    installFetch({ alunni: [AL_A, { ...AL_A, id: 'al-a2', nome: 'Quarto' }] });
+    render(<TicketMensaPanel userId="u1" scuolaId={null} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Primo Alfa/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Mensile A/ }));
+    const importo = () => (screen.getAllByRole('spinbutton')[1] as HTMLInputElement).value;
+    fireEvent.change(screen.getAllByRole('spinbutton')[1], { target: { value: '12' } });
+    expect(importo()).toBe('12');
+    fireEvent.click(screen.getByRole('button', { name: /Quarto Alfa/ }));
+    expect(importo()).toBe('90');
   });
 
   it('un moroso senza sede, con più sedi selezionate: nessun pacchetto e la ragione a schermo', async () => {
