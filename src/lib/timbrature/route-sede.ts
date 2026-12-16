@@ -50,8 +50,6 @@ export const versoNonModificabile = () =>
   risposta(409, { error: 'Una correzione non cambia il verso', codice: 'VERSO_NON_MODIFICABILE' })
 export const intervalloNonValido = () =>
   risposta(400, { error: 'La fine viene prima dell’inizio', codice: 'INTERVALLO_NON_VALIDO' })
-export const assenzaAccorciataAMeta = () =>
-  risposta(500, { error: 'Assenza accorciata a metà', codice: 'ASSENZA_ACCORCIATA_A_META' })
 export const conflittoConcorrente = () =>
   risposta(409, { error: 'Modifica concorrente', codice: 'CONFLITTO_CONCORRENTE' })
 export const giornataNonInRitardo = () =>

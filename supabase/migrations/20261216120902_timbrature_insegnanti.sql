@@ -17,7 +17,10 @@
 --     `demo_i_guardia`). Nessun interruttore di sessione per scavalcarlo. Una correzione riguarda la stessa persona
 --     (chiave composta) e lo stesso giorno di Roma (trigger `CORREZIONE_ALTRO_GIORNO`) della riga che sostituisce; un
 --     annullo senza sostituzione (`solo_annulla`) prende l'ora dell'originale.
---   · SEZIONE 3: `timbratura_registra`, l'UNICO modo in cui nasce una timbratura da QR o da codice.
+--   · SEZIONE 3: `timbratura_registra`, l'UNICO modo in cui nasce una timbratura da QR o da codice (l'ora si prende con
+--     `clock_timestamp()` DOPO il blocco, mai con `now()`, fissato all'inizio della transazione), e `assenza_accorcia`, che
+--     accorcia un'assenza in una sola transazione: annulla la riga vecchia (con la firma) e ne scrive una nuova con lo stesso
+--     `dal`, dopo aver bloccato la vecchia con `FOR UPDATE` (due chiusure insieme, o una chiusura e un annullo, si mettono in fila).
 --   · SEZIONE 4: `timbrature_pulizia`, la conservazione a 12 mesi (la programmazione sta nel Task 7).
 --
 -- Le chiavi verso `utenti` NON hanno cascata: chi ha timbrature si archivia, non si elimina (la cancellazione
@@ -41,8 +44,11 @@
 --     SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema = 'public'
 --      AND grantee IN ('anon','authenticated') AND table_name IN ('timbrature_personale','ritardi_decisioni',
 --        'timbrature_schermi','timbrature_regole');
---   Le funzioni e i trigger (atteso: 2 funzioni, 7 trigger):
---     SELECT proname FROM pg_proc WHERE proname IN ('timbratura_registra','timbrature_pulizia');
+--   Le funzioni e i trigger (atteso: 3 funzioni, 7 trigger):
+--     SELECT proname FROM pg_proc WHERE proname IN ('timbratura_registra','assenza_accorcia','timbrature_pulizia');
+--   Nessuna delle due funzioni nuove è eseguibile da anon o authenticated (atteso: 0):
+--     SELECT count(*) FROM pg_proc p WHERE p.proname IN ('timbratura_registra','assenza_accorcia')
+--      AND (has_function_privilege('anon', p.oid, 'EXECUTE') OR has_function_privilege('authenticated', p.oid, 'EXECUTE'));
 --     SELECT tgname FROM pg_trigger WHERE tgname IN ('timbrature_personale_non_si_modifica',
 --       'timbrature_personale_cancella_solo_vecchie','timbrature_personale_non_si_svuota',
 --       'timbrature_personale_correzione_stesso_giorno','ritardi_decisioni_non_si_modifica',
@@ -52,7 +58,7 @@
 --   Nel repo: __tests__/db/timbrature.test.ts (PGlite).
 --
 -- ROLLBACK (solo dentro una PR di revert, come migrazione nuova)
---   Si tolgono le sei funzioni (`timbratura_registra`, `timbrature_pulizia`, `timbrature_non_si_modifica`,
+--   Si tolgono le sette funzioni (`timbratura_registra`, `assenza_accorcia`, `timbrature_pulizia`, `timbrature_non_si_modifica`,
 --   `timbrature_cancella_solo_vecchie`, `timbrature_non_si_svuota`, `timbrature_correzione_stesso_giorno`), i sette
 --   trigger e le nove tabelle (prima `timbrature_personale`: ha la chiave su sé
 --   stessa). Prima, conta le righe: sono presenze di persone, e togliere una tabella con dati è una scelta del titolare.
@@ -403,6 +409,10 @@ CREATE TRIGGER ritardi_decisioni_cancella_solo_vecchie
 --   · stesso verso entro 2 minuti dall'ultima → la riga esistente, `gia_registrata` vero (doppio tocco);
 --   · stesso verso più tardi → GIA_TIMBRATO;
 --   · altrimenti inserisce, con l'ora del server (mai quella del telefono).
+-- L'ora è `clock_timestamp()` letto SUBITO DOPO il blocco, in una variabile usata in tutta la funzione (filtri, confronto
+-- dei 2 minuti, inserimento): `now()` è fissato all'inizio della transazione, quindi una richiesta cominciata prima ma
+-- arrivata al blocco dopo avrebbe un'ora precedente alla riga della prima e il filtro `avvenuta_il <= now()` gliela
+-- nasconderebbe (doppia entrata). Anche `registrata_il` è quell'ora: non precede mai `avvenuta_il`.
 -- Solo QR e cifre: la timbratura manuale la scrive la segreteria con le sue regole.
 CREATE OR REPLACE FUNCTION public.timbratura_registra(
   p_utente uuid, p_scuola uuid, p_verso text, p_metodo text
@@ -415,6 +425,7 @@ AS $$
 DECLARE
   v_ultima public.timbrature_personale%ROWTYPE;
   v_nuova  public.timbrature_personale%ROWTYPE;
+  v_ora    timestamptz;
 BEGIN
   IF p_utente IS NULL OR p_scuola IS NULL OR p_verso IS NULL OR p_metodo IS NULL
      OR p_verso NOT IN ('entrata', 'uscita') OR p_metodo NOT IN ('qr', 'cifre') THEN
@@ -422,28 +433,30 @@ BEGIN
   END IF;
 
   PERFORM pg_advisory_xact_lock(hashtextextended('timbratura|' || p_utente::text, 0));
+  -- L'ora si prende DOPO il blocco: chi aspettava vede le righe di chi l'ha preceduto.
+  v_ora := clock_timestamp();
 
   SELECT t.* INTO v_ultima
     FROM public.timbrature_personale t
    WHERE t.utente_id = p_utente
-     AND t.avvenuta_il <= now()
-     AND t.avvenuta_il >= now() - interval '1 day'
-     AND (t.avvenuta_il AT TIME ZONE 'Europe/Rome')::date = (now() AT TIME ZONE 'Europe/Rome')::date
+     AND t.avvenuta_il <= v_ora
+     AND t.avvenuta_il >= v_ora - interval '1 day'
+     AND (t.avvenuta_il AT TIME ZONE 'Europe/Rome')::date = (v_ora AT TIME ZONE 'Europe/Rome')::date
      AND NOT t.solo_annulla
      AND NOT EXISTS (SELECT 1 FROM public.timbrature_personale s WHERE s.annulla_id = t.id)
    ORDER BY t.avvenuta_il DESC, t.registrata_il DESC, t.id DESC
    LIMIT 1;
 
   IF FOUND AND v_ultima.verso = p_verso THEN
-    IF v_ultima.avvenuta_il >= now() - interval '2 minutes' THEN
+    IF v_ultima.avvenuta_il >= v_ora - interval '2 minutes' THEN
       RETURN QUERY SELECT v_ultima.id, v_ultima.avvenuta_il, true;
       RETURN;
     END IF;
     RAISE EXCEPTION 'GIA_TIMBRATO' USING ERRCODE = 'P0001';
   END IF;
 
-  INSERT INTO public.timbrature_personale (utente_id, scuola_id, verso, avvenuta_il, metodo)
-  VALUES (p_utente, p_scuola, p_verso, now(), p_metodo)
+  INSERT INTO public.timbrature_personale (utente_id, scuola_id, verso, avvenuta_il, registrata_il, metodo)
+  VALUES (p_utente, p_scuola, p_verso, v_ora, v_ora, p_metodo)
   RETURNING * INTO v_nuova;
 
   RETURN QUERY SELECT v_nuova.id, v_nuova.avvenuta_il, false;
@@ -452,6 +465,61 @@ $$;
 
 REVOKE ALL ON FUNCTION public.timbratura_registra(uuid, uuid, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.timbratura_registra(uuid, uuid, text, text) TO service_role;
+
+-- Accorcia un'assenza ancora attiva (rientro anticipato): `p_al` è il nuovo ultimo giorno di assenza. Una sola transazione:
+-- la riga vecchia si legge con `FOR UPDATE` (una seconda chiusura, o un annullo, aspetta e poi la trova già annullata), si
+-- annulla con la firma e se ne scrive una nuova con lo stesso `dal`. Se un passo fallisce non resta niente a metà. Le regole
+-- «da ieri in poi» e il ruolo le controlla la route; qui stanno quelle che dipendono dalla riga letta sotto blocco.
+--   · VARIAZIONE_NON_TROVATA: nessuna assenza con quell'id in quella sede;
+--   · VARIAZIONE_GIA_ANNULLATA: annullata nel frattempo da un'altra richiesta;
+--   · INTERVALLO_NON_VALIDO: `p_al` prima di `dal`; DATA_NON_MODIFICABILE: `p_al` non accorcia (>= `al`).
+CREATE OR REPLACE FUNCTION public.assenza_accorcia(
+  p_scuola uuid, p_id uuid, p_al date, p_da uuid
+) RETURNS TABLE (id uuid, tipo text, dal date, al date)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+#variable_conflict use_column
+DECLARE
+  v_vecchia public.variazioni_personale%ROWTYPE;
+  v_nuova   public.variazioni_personale%ROWTYPE;
+BEGIN
+  IF p_scuola IS NULL OR p_id IS NULL OR p_al IS NULL OR p_da IS NULL THEN
+    RAISE EXCEPTION 'ASSENZA_NON_VALIDA: parametri mancanti' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT v.* INTO v_vecchia
+    FROM public.variazioni_personale v
+   WHERE v.id = p_id AND v.scuola_id = p_scuola AND v.tipo = 'assenza'
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'VARIAZIONE_NON_TROVATA' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_vecchia.annullata_il IS NOT NULL THEN
+    RAISE EXCEPTION 'VARIAZIONE_GIA_ANNULLATA' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_al < v_vecchia.dal THEN
+    RAISE EXCEPTION 'INTERVALLO_NON_VALIDO' USING ERRCODE = '22023';
+  END IF;
+  IF p_al >= v_vecchia.al THEN
+    RAISE EXCEPTION 'DATA_NON_MODIFICABILE' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.variazioni_personale
+     SET annullata_da = p_da, annullata_il = clock_timestamp()
+   WHERE id = v_vecchia.id;
+
+  INSERT INTO public.variazioni_personale (utente_id, scuola_id, tipo, dal, al, ora, registrata_da)
+  VALUES (v_vecchia.utente_id, v_vecchia.scuola_id, 'assenza', v_vecchia.dal, p_al, NULL, p_da)
+  RETURNING * INTO v_nuova;
+
+  RETURN QUERY SELECT v_nuova.id, v_nuova.tipo, v_nuova.dal, v_nuova.al;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.assenza_accorcia(uuid, uuid, date, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.assenza_accorcia(uuid, uuid, date, uuid) TO service_role;
 
 -- ═══ SEZIONE 4 · pulizia ═══
 

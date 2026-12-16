@@ -3488,9 +3488,9 @@ export const CODICI_ERRORE = {
      * o viceversa: si annulla e si registra l'altra) e 400 `INTERVALLO_NON_VALIDO` (la data di fine viene prima dell'inizio).
      */
     VERSO_NON_MODIFICABILE: 'timbratureVersoNonModificabile',
-    /** Correzioni 3 · 500 `ASSENZA_ACCORCIATA_A_META` — la nuova assenza è scritta ma la vecchia non è stata annullata: si riprova, non ne nasce una terza. */
-    ASSENZA_ACCORCIATA_A_META: 'timbratureAssenzaAccorciataAMeta',
     INTERVALLO_NON_VALIDO: 'timbratureIntervalloNonValido',
+    /** 500 `REGOLE_SALVATE_A_META` — l'orario o la chiusura sono scritti ma le regole no: si riprova lo stesso salvataggio, senza doppioni. */
+    REGOLE_SALVATE_A_META: 'timbratureRegoleSalvateAMeta',
     /**
      * Timbrature dell'insegnante, correzioni 1: 409 `VERSO_NON_ATTESO` (la scheda era rimasta aperta: ora tocca all'altro
      * verso) e 429 `TROPPI_CODICI_SBAGLIATI` (venti codici rifiutati in 24 ore: ci si fa segnare dalla segreteria).

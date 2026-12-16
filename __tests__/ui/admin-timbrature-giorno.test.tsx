@@ -477,14 +477,14 @@ describe('Scheda Giorno', () => {
     expect(document.activeElement).not.toBe(within(righe()[0]).queryByRole('button', { name: 'Altre azioni' }))
   })
 
-  it('se la chiusura dell’assenza resta a metà (500) si vede il testo, la riga si rilegge e «È rientrata» resta disponibile', async () => {
+  it('se la chiusura dell’assenza si incrocia con un’altra modifica (409) si vede il testo, la riga si rilegge e «È rientrata» resta disponibile', async () => {
     conAssenza(-3, 2)
     render(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
     const riga = (await screen.findAllByRole('listitem')).find((li) => li.hasAttribute('data-stato'))!
     fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
     fireEvent.click(within(riga).getByRole('button', { name: 'È rientrata' }))
     const letture = richieste.filter((r) => r.url.includes('/giorno')).length
-    rispostaScrittura = () => json({ error: 'x', codice: 'ASSENZA_ACCORCIATA_A_META' }, 500)
+    rispostaScrittura = () => json({ error: 'x', codice: 'CONFLITTO_CONCORRENTE' }, 409)
     fireEvent.click(within(riga).getByRole('button', { name: 'Sì, è rientrata' }))
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     await waitFor(() => expect(richieste.filter((r) => r.url.includes('/giorno')).length).toBe(letture + 1))

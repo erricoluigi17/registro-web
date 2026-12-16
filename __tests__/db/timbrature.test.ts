@@ -231,6 +231,44 @@ describe('timbratura_registra', () => {
     expect(lettura).toBeGreaterThan(blocco)
   })
 
+  it('l\'ora si prende con clock_timestamp() DOPO il blocco e si usa dappertutto: non resta un now() nel corpo', () => {
+    const corpo = senzaCommentiSql(funzione(migrazione(SUFFISSO), 'timbratura_registra'))
+    expect(corpo).not.toMatch(/\bnow\s*\(/i)
+    const blocco = corpo.indexOf('pg_advisory_xact_lock')
+    const ora = corpo.search(/clock_timestamp\s*\(/i)
+    expect(ora).toBeGreaterThan(blocco)
+    expect(corpo.indexOf('FROM public.timbrature_personale t')).toBeGreaterThan(ora)
+  })
+
+  it('in una transazione cominciata prima, la riga di chi è arrivato al blocco prima si vede: niente doppia entrata', async () => {
+    await db.transaction(async (tx) => {
+      await tx.query('SELECT now()') // l'orologio della transazione si ferma qui
+      await new Promise((r) => setTimeout(r, 40))
+      // La «prima richiesta» ha scritto la sua entrata DOPO l'inizio di questa transazione.
+      await tx.query(
+        `INSERT INTO public.timbrature_personale (utente_id, scuola_id, verso, avvenuta_il, registrata_il, metodo)
+         VALUES ($1, $2, 'entrata', clock_timestamp(), clock_timestamp(), 'qr')`, [MARIA, SEDE])
+      await new Promise((r) => setTimeout(r, 5))
+      const r = await tx.query<{ gia_registrata: boolean }>('SELECT * FROM public.timbratura_registra($1, $2, $3, $4)', [MARIA, SEDE, 'entrata', 'qr'])
+      expect(r.rows[0].gia_registrata).toBe(true)
+      const n = await tx.query('SELECT 1 FROM public.timbrature_personale WHERE utente_id = $1', [MARIA])
+      expect(n.rows).toHaveLength(1)
+    })
+  })
+
+  it('l\'ora della riga è quella dopo il blocco (non l\'inizio della transazione) e registrata_il non la precede', async () => {
+    await db.transaction(async (tx) => {
+      const inizio = (await tx.query<{ t: string }>(`SELECT now()::text AS t`)).rows[0].t
+      await new Promise((r) => setTimeout(r, 40))
+      const r = await tx.query<{ id: string }>('SELECT * FROM public.timbratura_registra($1, $2, $3, $4)', [MARIA, SEDE, 'entrata', 'qr'])
+      const riga = (await tx.query<{ dopo: boolean, uguali: boolean }>(
+        `SELECT avvenuta_il > $2::timestamptz AS dopo, registrata_il = avvenuta_il AS uguali FROM public.timbrature_personale WHERE id = $1`,
+        [r.rows[0].id, inizio])).rows[0]
+      expect(riga.dopo).toBe(true)
+      expect(riga.uguali).toBe(true)
+    })
+  })
+
   it('rifiuta verso e metodo non ammessi (anche «manuale»)', async () => {
     expect(await errore(registra(MARIA, 'pausa'))).toContain('TIMBRATURA_NON_VALIDA')
     expect(await errore(registra(MARIA, 'entrata', 'manuale'))).toContain('TIMBRATURA_NON_VALIDA')
@@ -417,7 +455,7 @@ describe('chiusura ai ruoli del client', () => {
   })
 
   it('le funzioni le esegue solo il server', async () => {
-    for (const f of ['timbratura_registra(uuid, uuid, text, text)', 'timbrature_pulizia()']) {
+    for (const f of ['timbratura_registra(uuid, uuid, text, text)', 'assenza_accorcia(uuid, uuid, date, uuid)', 'timbrature_pulizia()']) {
       for (const ruolo of ['anon', 'authenticated']) {
         const r = await righe<{ ok: boolean }>('SELECT has_function_privilege($1, $2::regprocedure, $3) AS ok', [ruolo, `public.${f}`, 'EXECUTE'])
         expect(r[0].ok, `${ruolo} su ${f}`).toBe(false)
@@ -483,5 +521,96 @@ describe('timbrature_pulizia', () => {
     await inserisci(MARIA, 'uscita', `${giorno13} + interval '5 minutes'`, { annulla: a })
     const esito = await righe<{ timbrature_pulizia: Record<string, number> }>('SELECT public.timbrature_pulizia()')
     expect(esito[0].timbrature_pulizia.timbrature).toBe(2)
+  })
+})
+
+describe('assenza_accorcia', () => {
+  const accorcia = (id: string, al: string, sede = SEDE, da = SEGRETERIA) =>
+    righe<{ id: string, tipo: string, dal: string, al: string }>('SELECT * FROM public.assenza_accorcia($1, $2, $3, $4)', [sede, id, al, da])
+  const assenza = async (extra: { sede?: string, tipo?: string, annullata?: boolean } = {}) => {
+    const tipo = extra.tipo ?? 'assenza'
+    const r = await righe<{ id: string }>(
+      `INSERT INTO public.variazioni_personale (utente_id, scuola_id, tipo, dal, al, ora, registrata_da, annullata_da, annullata_il)
+       VALUES ($1, $2, $3, '2026-11-09', '2026-11-13', $4, $5, $6, $7) RETURNING id`,
+      [MARIA, extra.sede ?? SEDE, tipo, tipo === 'assenza' ? null : '09:00', SEGRETERIA, extra.annullata ? SEGRETERIA : null, extra.annullata ? new Date().toISOString() : null])
+    return r[0].id
+  }
+  const tutte = () => righe<{ id: string, dal: string, al: string, annullata_il: string | null, annullata_da: string | null, registrata_da: string }>(
+    `SELECT id, dal::text AS dal, al::text AS al, annullata_il, annullata_da, registrata_da FROM public.variazioni_personale ORDER BY registrata_il, al`)
+
+  it('annulla la vecchia (firmata) e ne scrive una nuova con lo stesso dal e il nuovo al, nella stessa chiamata', async () => {
+    const id = await assenza()
+    const r = await accorcia(id, '2026-11-10')
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ tipo: 'assenza' })
+    const righeTutte = await tutte()
+    expect(righeTutte).toHaveLength(2)
+    const vecchia = righeTutte.find((x) => x.id === id)!
+    expect(vecchia.annullata_il).not.toBeNull()
+    expect(vecchia.annullata_da).toBe(SEGRETERIA)
+    expect(vecchia.al).toBe('2026-11-13') // la riga vecchia resta leggibile
+    const nuova = righeTutte.find((x) => x.id === r[0].id)!
+    expect(nuova).toMatchObject({ dal: '2026-11-09', al: '2026-11-10', annullata_il: null, registrata_da: SEGRETERIA })
+  })
+
+  it('una seconda chiamata sulla stessa riga trova la vecchia già annullata: VARIAZIONE_GIA_ANNULLATA, nessuna riga in più', async () => {
+    const id = await assenza()
+    await accorcia(id, '2026-11-10')
+    expect(await errore(accorcia(id, '2026-11-10'))).toContain('VARIAZIONE_GIA_ANNULLATA')
+    expect(await errore(accorcia(id, '2026-11-09'))).toContain('VARIAZIONE_GIA_ANNULLATA')
+    expect(await tutte()).toHaveLength(2)
+  })
+
+  it('una riga annullata in partenza, di un\'altra sede, o che non è un\'assenza: niente cambia', async () => {
+    const annullata = await assenza({ annullata: true })
+    const altra = await assenza({ sede: SEDE_PROVA })
+    const concordata = await assenza({ tipo: 'entrata_concordata' })
+    expect(await errore(accorcia(annullata, '2026-11-10'))).toContain('VARIAZIONE_GIA_ANNULLATA')
+    expect(await errore(accorcia(altra, '2026-11-10'))).toContain('VARIAZIONE_NON_TROVATA') // la sede dichiarata è un\'altra
+    expect(await errore(accorcia(concordata, '2026-11-10'))).toContain('VARIAZIONE_NON_TROVATA')
+    expect(await errore(accorcia('99999999-9999-4999-8999-999999999999', '2026-11-10'))).toContain('VARIAZIONE_NON_TROVATA')
+    expect(await tutte()).toHaveLength(3)
+  })
+
+  it('rifiuta un al prima del dal (INTERVALLO_NON_VALIDO) e un al che non accorcia (DATA_NON_MODIFICABILE)', async () => {
+    const id = await assenza()
+    expect(await errore(accorcia(id, '2026-11-08'))).toContain('INTERVALLO_NON_VALIDO')
+    expect(await errore(accorcia(id, '2026-11-13'))).toContain('DATA_NON_MODIFICABILE')
+    expect(await errore(accorcia(id, '2026-11-20'))).toContain('DATA_NON_MODIFICABILE')
+    expect(await tutte()).toHaveLength(1)
+    expect((await tutte())[0].annullata_il).toBeNull()
+    // Il giorno stesso del dal è ammesso: l'assenza dura un giorno.
+    expect((await accorcia(id, '2026-11-09'))[0]).toMatchObject({ tipo: 'assenza' })
+  })
+
+  it('parametri mancanti: errore, niente scritto', async () => {
+    const id = await assenza()
+    expect(await errore(righe('SELECT * FROM public.assenza_accorcia($1, $2, NULL, $3)', [SEDE, id, SEGRETERIA]))).toContain('ASSENZA_NON_VALIDA')
+    expect(await tutte()).toHaveLength(1)
+  })
+
+  it('un errore nell\'inserimento della nuova lascia intatta la vecchia (tutto o niente)', async () => {
+    const id = await assenza()
+    await db.exec(`
+      CREATE FUNCTION public.prova_rifiuta_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'PROVA_INSERT_RIFIUTATO'; END $$;
+      CREATE TRIGGER prova_rifiuta_insert BEFORE INSERT ON public.variazioni_personale FOR EACH ROW EXECUTE FUNCTION public.prova_rifiuta_insert();
+    `)
+    try {
+      expect(await errore(accorcia(id, '2026-11-10'))).toContain('PROVA_INSERT_RIFIUTATO')
+    } finally {
+      await db.exec('DROP TRIGGER prova_rifiuta_insert ON public.variazioni_personale; DROP FUNCTION public.prova_rifiuta_insert()')
+    }
+    const t = await tutte()
+    expect(t).toHaveLength(1)
+    expect(t[0].annullata_il).toBeNull()
+    expect(t[0].annullata_da).toBeNull()
+  })
+
+  it('legge la vecchia con FOR UPDATE, prima di annullarla (due chiusure insieme si mettono in fila)', () => {
+    const corpo = senzaCommentiSql(funzione(migrazione(SUFFISSO), 'assenza_accorcia'))
+    const blocco = corpo.search(/FOR UPDATE/i)
+    expect(blocco).toBeGreaterThan(0)
+    expect(corpo.search(/UPDATE public\.variazioni_personale/i)).toBeGreaterThan(blocco)
+    expect(corpo).not.toMatch(/ON CONFLICT/i)
   })
 })

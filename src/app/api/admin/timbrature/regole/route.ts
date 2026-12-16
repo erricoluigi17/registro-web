@@ -1,7 +1,8 @@
-import type { NextRequest } from 'next/server'
+import type { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dataCivile } from '@/i18n/config'
 import { RUOLI_DIREZIONE } from '@/lib/auth/predicati-ruolo'
+import { logErrore } from '@/lib/logging/logger'
 import { withRoute } from '@/lib/logging/with-route'
 import { parseBody, parseQuery } from '@/lib/validation/http'
 import { direzioneDellaSede, leggiTutte } from '@/lib/timbrature/lettura-admin'
@@ -13,6 +14,7 @@ import {
   guasto,
   guastoDb,
   logRiga,
+  regoleSalvateAMeta,
   rifiuta,
   responsabileNonDellaDirezione,
   responsabileNonNominato,
@@ -53,6 +55,21 @@ const OP_PUT = 'admin/timbrature/regole:PUT'
 
 const hhmm = (v: unknown): string => String(v).slice(0, 5)
 const conSecondi = (ora: string) => `${ora}:00`
+
+/**
+ * Orario e regole si scrivono in passi separati (PostgREST non ha transazioni). Se un passo DOPO la prima scrittura
+ * fallisce, il guasto non è un semplice 500: l'orario o la chiusura sono già scritti e la pagina deve dirlo. Riprovare
+ * è senza danni: l'orario con la stessa data si riscrive, la chiusura già presente non si duplica. Un guasto di
+ * «tabella assente» resta «funzione spenta», come ovunque.
+ */
+function dopoScrittura(scuolaId: string, error: unknown, scritto: boolean): NextResponse {
+  const codice = (error as { code?: unknown } | null)?.code
+  const assente = typeof codice === 'string' && ['PGRST205', 'PGRST202', '42P01', '42883', '42703', 'PGRST204'].includes(codice)
+  if (!scritto || assente || codice === '23505') return guastoDb(OP_PUT, error, scuolaId)
+  logErrore({ operazione: OP_PUT, stato: 500 }, error)
+  logRiga(OP_PUT, 'salvata-a-meta', scuolaId)
+  return regoleSalvateAMeta()
+}
 
 export const GET = withRoute('admin/timbrature/regole:GET', async (request: NextRequest) => {
   const g = await gate(request)
@@ -163,6 +180,7 @@ export const PUT = withRoute('admin/timbrature/regole:PUT', async (request: Next
   const esistenti = await db.from('timbrature_orari_sede').select('id, dal').eq('scuola_id', scuolaId)
   if (esistenti.error) return guastoDb(OP_PUT, esistenti.error, scuolaId)
   const orari = (esistenti.data ?? []) as Array<{ id: string; dal: string }>
+  let scritto = false // vero dopo la prima scrittura: da lì un guasto lascia il lavoro a metà
   const daScrivere: NonNullable<typeof v.orario>[] = []
   if (accensione && orari.length === 0 && v.orario?.dal !== oggi) {
     daScrivere.push({ dal: oggi, inizio: '08:00', fine: '16:00', giorni: [1, 2, 3, 4, 5], tolleranza_min: 10 })
@@ -184,7 +202,8 @@ export const PUT = withRoute('admin/timbrature/regole:PUT', async (request: Next
           .eq('id', presente.id)
           .eq('scuola_id', scuolaId)
       : await db.from('timbrature_orari_sede').insert({ ...campi, scuola_id: scuolaId, dal: o.dal, creato_da: user.id })
-    if (r.error) return guastoDb(OP_PUT, r.error, scuolaId)
+    if (r.error) return dopoScrittura(scuolaId, r.error, scritto)
+    scritto = true
   }
 
   // ── riaccensione dopo una pausa: i giorni interi in cui era spenta non sono «non timbrato» ──
@@ -203,10 +222,11 @@ export const PUT = withRoute('admin/timbrature/regole:PUT', async (request: Next
         .is('annullata_il', null)
         .lte('dal', primo)
         .gte('al', ultimo)
-      if (gia.error) return guastoDb(OP_PUT, gia.error, scuolaId)
+      if (gia.error) return dopoScrittura(scuolaId, gia.error, scritto)
       if (((gia.data ?? []) as unknown[]).length === 0) {
         const ch = await db.from('timbrature_chiusure').insert({ scuola_id: scuolaId, dal: primo, al: ultimo, creata_da: user.id })
-        if (ch.error) return guastoDb(OP_PUT, ch.error, scuolaId)
+        if (ch.error) return dopoScrittura(scuolaId, ch.error, scritto)
+        scritto = true
         chiusureAutomatiche = 1
       }
     }
@@ -220,12 +240,12 @@ export const PUT = withRoute('admin/timbrature/regole:PUT', async (request: Next
   if (v.cifre_secondi !== undefined) campi.cifre_secondi = v.cifre_secondi
   if (v.responsabile_id !== undefined) campi.responsabile_id = v.responsabile_id
   const riga = await db.from('timbrature_regole').select('scuola_id').eq('scuola_id', scuolaId)
-  if (riga.error) return guastoDb(OP_PUT, riga.error, scuolaId)
+  if (riga.error) return dopoScrittura(scuolaId, riga.error, scritto)
   const scrittura =
     ((riga.data ?? []) as unknown[]).length > 0
       ? await db.from('timbrature_regole').update(campi).eq('scuola_id', scuolaId)
       : await db.from('timbrature_regole').insert({ ...campi, scuola_id: scuolaId })
-  if (scrittura.error) return guastoDb(OP_PUT, scrittura.error, scuolaId)
+  if (scrittura.error) return dopoScrittura(scuolaId, scrittura.error, scritto)
 
   const esito = accensione
     ? regole.attivaDal === null ? 'sede-accesa' : 'sede-riaccesa'

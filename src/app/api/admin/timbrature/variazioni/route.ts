@@ -1,14 +1,12 @@
 import type { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dataCivile } from '@/i18n/config'
-import { logErrore } from '@/lib/logging/logger'
 import { withRoute } from '@/lib/logging/with-route'
 import { parseBody, parseQuery } from '@/lib/validation/http'
 import { leggiGiornate } from '@/lib/timbrature/dati'
 import {
   contestoSede,
   dataNonModificabile,
-  assenzaAccorciataAMeta,
   conflittoConcorrente,
   dataTroppoIndietro,
   intervalloNonValido,
@@ -171,10 +169,9 @@ export const DELETE = withRoute('admin/timbrature/variazioni:DELETE', async (req
 /**
  * `PATCH { scuola_id, id, al }` — accorcia un'assenza ancora attiva: `al` è il nuovo ultimo giorno di assenza (da ieri in
  * poi, non prima di `dal`, prima dell'`al` attuale). I giorni passati non cambiano, quindi nessun limite di 60 giorni su `dal`:
- * un'assenza lunga (maternità) si può chiudere. La riga vecchia resta leggibile: prima si scrive la nuova (stesso `dal`, nuovo
- * `al`, firmata), poi si annulla la vecchia. Se il secondo passo fallisce restano due assenze sovrapposte (500
- * `ASSENZA_ACCORCIATA_A_META`): riprovare riusa la nuova già scritta, non ne crea una terza.
- * Risposta 200 `{ variazione: { id, tipo, dal, al, ora } }`.
+ * un'assenza lunga (maternità) si può chiudere. La riga vecchia resta leggibile: la funzione `assenza_accorcia` la annulla
+ * e ne scrive una nuova (stesso `dal`, nuovo `al`, firmata) in UNA transazione. Annullata nel frattempo da un'altra
+ * richiesta → 409 `CONFLITTO_CONCORRENTE`. Risposta 200 `{ variazione: { id, tipo, dal, al, ora } }`.
  */
 export const PATCH = withRoute('admin/timbrature/variazioni:PATCH', async (request: NextRequest) => {
   const g = await gate(request)
@@ -205,91 +202,29 @@ export const PATCH = withRoute('admin/timbrature/variazioni:PATCH', async (reque
     return rifiuta(OP_PATCH, 'data-passata', scuolaId, dataNonModificabile(), { id: vecchia.id, utente_id: vecchia.utente_id })
   }
 
-  // Un tentativo precedente può aver lasciato una riga nuova senza annullare la vecchia, anche con un'altra data (si
-  // riprova il giorno dopo e «ieri» è cambiato): tutte le assenze attive della persona con lo stesso `dal` che finiscono
-  // prima della vecchia sono residui. Se una ha già l'`al` richiesto la si riusa; le altre si annullano. Alla fine ne resta
-  // attiva una sola, con l'`al` chiesto.
-  const gia = await db
-    .from('variazioni_personale')
-    .select('id, al')
-    .eq('scuola_id', scuolaId)
-    .eq('utente_id', vecchia.utente_id)
-    .eq('tipo', 'assenza')
-    .eq('dal', vecchia.dal)
-    .is('annullata_il', null)
-  if (gia.error) return guastoDb(OP_PATCH, gia.error, scuolaId)
-  const residui = ((gia.data ?? []) as Array<{ id: string; al: string }>).filter((r) => r.id !== vecchia.id && r.al < vecchia.al)
-  const riuso = residui.find((r) => r.al === b.data.al) ?? null
-  let nuovaId: string | null = riuso?.id ?? null
-  let scrittaOra = false
-  if (nuovaId === null) {
-    const ins = await db
-      .from('variazioni_personale')
-      .insert({
-        utente_id: vecchia.utente_id,
-        scuola_id: scuolaId,
-        tipo: 'assenza',
-        dal: vecchia.dal,
-        al: b.data.al,
-        ora: null,
-        registrata_da: user.id,
-      })
-      .select('id')
-      .single()
-    if (ins.error) return guastoDb(OP_PATCH, ins.error, scuolaId)
-    nuovaId = (ins.data as { id: string } | null)?.id ?? null
-    scrittaOra = true
+  // Un'unica chiamata alla funzione del database: annulla la vecchia e scrive la nuova nella stessa transazione, con la
+  // vecchia bloccata (`FOR UPDATE`). Niente a metà, niente righe riusate.
+  const r = await db.rpc('assenza_accorcia', { p_scuola: scuolaId, p_id: vecchia.id, p_al: b.data.al, p_da: user.id })
+  if (r.error) {
+    const messaggio = typeof r.error.message === 'string' ? r.error.message : ''
+    const esito = (motivo: string, risposta: NextResponse) =>
+      rifiuta(OP_PATCH, motivo, scuolaId, risposta, { id: vecchia.id, utente_id: vecchia.utente_id })
+    // Annullata da un'altra richiesta fra la nostra lettura e il blocco: due chiusure insieme, o una chiusura e un annullo.
+    if (messaggio.includes('VARIAZIONE_GIA_ANNULLATA')) return esito('conflitto-concorrente', conflittoConcorrente())
+    if (messaggio.includes('VARIAZIONE_NON_TROVATA')) return esito('non-trovata', nonTrovato())
+    if (messaggio.includes('INTERVALLO_NON_VALIDO')) return esito('intervallo', intervalloNonValido())
+    if (messaggio.includes('DATA_NON_MODIFICABILE')) return esito('data-passata', dataNonModificabile())
+    return guastoDb(OP_PATCH, r.error, scuolaId)
   }
-
-  const firma = { annullata_il: adesso.toISOString(), annullata_da: user.id }
-  const aMeta = (errore: unknown): NextResponse => {
-    logErrore({ operazione: OP_PATCH, stato: 500 }, errore)
-    logRiga(OP_PATCH, 'accorciata-a-meta', scuolaId, undefined, { id: nuovaId, utente_id: vecchia.utente_id })
-    return assenzaAccorciataAMeta()
-  }
-
-  const daTogliere = residui.filter((r) => r.id !== nuovaId).map((r) => r.id)
-  if (daTogliere.length > 0) {
-    const t = await db
-      .from('variazioni_personale')
-      .update(firma)
-      .in('id', daTogliere)
-      .eq('scuola_id', scuolaId)
-      .is('annullata_il', null)
-      .select('id')
-    if (t.error) return aMeta(t.error)
-  }
-
-  const annulla = await db
-    .from('variazioni_personale')
-    .update(firma)
-    .eq('id', vecchia.id)
-    .eq('scuola_id', scuolaId)
-    .is('annullata_il', null)
-    .select('id')
-  if (annulla.error) return aMeta(annulla.error)
-  if (((annulla.data ?? []) as unknown[]).length === 0) {
-    // Un'altra richiesta (un'altra chiusura, o un annullo) ha preso la vecchia prima di noi: la riga appena scritta non deve
-    // sopravvivere. Una riga riusata non è nostra (potrebbe essere il risultato dell'altra chiusura): non si tocca.
-    if (scrittaOra && nuovaId !== null) {
-      const rimedio = await db
-        .from('variazioni_personale')
-        .update(firma)
-        .eq('id', nuovaId)
-        .eq('scuola_id', scuolaId)
-        .is('annullata_il', null)
-        .select('id')
-      if (rimedio.error || ((rimedio.data ?? []) as unknown[]).length === 0) {
-        logErrore({ operazione: OP_PATCH, stato: 409 }, rimedio.error ?? new Error('riga appena scritta non annullata'))
-      }
-    }
-    return rifiuta(OP_PATCH, 'conflitto-concorrente', scuolaId, conflittoConcorrente(), { id: vecchia.id, utente_id: vecchia.utente_id })
+  const nuova = ((r.data ?? []) as Array<{ id: string; tipo: string; dal: string; al: string }>)[0]
+  if (!nuova) {
+    return guastoDb(OP_PATCH, new Error('assenza_accorcia non ha restituito la riga'), scuolaId)
   }
   logRiga(OP_PATCH, 'assenza-accorciata', scuolaId, 1, {
-    id: nuovaId,
+    id: nuova.id,
     utente_id: vecchia.utente_id,
-    dal: String(vecchia.dal),
-    al: b.data.al,
+    dal: String(nuova.dal),
+    al: String(nuova.al),
   })
-  return rispostaOk({ variazione: { id: nuovaId, tipo: 'assenza', dal: String(vecchia.dal), al: b.data.al, ora: null } })
+  return rispostaOk({ variazione: { id: nuova.id, tipo: 'assenza', dal: String(nuova.dal), al: String(nuova.al), ora: null } })
 })

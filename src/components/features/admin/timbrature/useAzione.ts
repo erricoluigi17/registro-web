@@ -31,8 +31,8 @@ export function useAzione(dopo: () => void | Promise<void>, rileggi?: () => void
       if (!r.ok) {
         setErrore(r.testo)
         setCodice(r.codice ?? null)
-        // 409 = lo stato del server era cambiato; ASSENZA_ACCORCIATA_A_META (500) = la chiusura è rimasta a metà: si rilegge e si può riprovare.
-        if ((r.stato === 409 || r.codice === 'ASSENZA_ACCORCIATA_A_META') && rileggi) {
+        // 409 = lo stato del server era cambiato (anche una chiusura incrociata con un'altra modifica): si rilegge e si può riprovare.
+        if ((r.stato === 409 || r.codice === 'REGOLE_SALVATE_A_META') && rileggi) {
           setFase('rilettura')
           await rileggi()
         }

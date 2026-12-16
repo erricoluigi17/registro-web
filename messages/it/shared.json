@@ -786,7 +786,7 @@
   "timbratureConflittoConcorrente": "Un’altra modifica uguale è arrivata nello stesso momento: ricarica la pagina e riprova.",
   "timbratureVersoNonModificabile": "Una correzione non può trasformare un’entrata in un’uscita (o il contrario): annulla la timbratura e registra l’altra.",
   "timbratureIntervalloNonValido": "La data di fine viene prima di quella di inizio.",
-  "timbratureAssenzaAccorciataAMeta": "L’assenza è stata accorciata solo a metà: per ora risultano due assenze sovrapposte. Riprova lo stesso accorciamento: non se ne crea un’altra.",
+  "timbratureRegoleSalvateAMeta": "Il salvataggio è rimasto a metà: l’orario o la chiusura sono stati scritti, le regole no. Riprova lo stesso salvataggio: non si crea nulla due volte.",
   "timbratureTurnoGiaIniziato": "Questa eccezione d’orario è già iniziata: non si toglie, si chiude. Da domani tornerà l’orario di sede.",
   "timbratureNonTrovato": "Elemento non trovato per questa sede.",
   "erroreInterno": "Si è verificato un errore imprevisto. Riprova fra poco.",
