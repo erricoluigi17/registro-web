@@ -786,6 +786,7 @@
   "timbratureConflittoConcorrente": "Another identical change arrived at the same moment: reload the page and try again.",
   "timbratureVersoNonModificabile": "A correction cannot turn a clock-in into a clock-out (or the other way round): cancel the entry and record the other one.",
   "timbratureIntervalloNonValido": "The end date is before the start date.",
+  "timbratureAssenzaAccorciataAMeta": "The absence was only half shortened: for now two overlapping absences exist. Repeat the same change: no further one will be created.",
   "timbratureTurnoGiaIniziato": "This schedule exception has already started: it cannot be removed, only closed. From tomorrow the location’s standard schedule applies again.",
   "timbratureNonTrovato": "Item not found for this location.",
   "erroreInterno": "An unexpected error occurred. Please try again shortly.",

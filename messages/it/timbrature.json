@@ -238,7 +238,7 @@
   "adminCambiaInNonComunicato": "Segna come non comunicato",
   "adminAnnullaAssenza": "Annulla assenza",
   "adminAnnullaEntrataConcordata": "Annulla entrata concordata",
-  "adminAnnullaAssenzaAvviso": "L’assenza ({dal} – {al}) viene tolta: quei giorni tornano da contare come giorni di lavoro.",
+  "adminAnnullaAssenzaAvviso": "L’assenza ({dal} – {al}) viene tolta per tutti i suoi giorni, anche quelli già passati: tornano da contare come giorni di lavoro.",
   "adminAnnullaConcordataAvviso": "L’entrata concordata viene tolta: per quel giorno vale di nuovo l’orario normale.",
   "adminAssentePassatoAvviso": "Il giorno ({data}) è già passato: segnare l’assenza cambia i totali del mese.",
   "adminSegnaAssente": "Sì, segna assente",
@@ -283,5 +283,9 @@
   "adminSalvato": "Salvato.",
   "adminSedeLinkErrore": "Non riesco a caricare l’elenco delle sedi: la sede del link non è stata aperta.",
   "adminSedeLinkNonTua": "La sede del link non è fra le tue: ti mostro la sede che avevi scelto.",
-  "adminGiorniFinoSpegnimento": "Le timbrature di questa sede sono spente: stai guardando un giorno registrato fino al momento dello spegnimento."
+  "adminGiorniFinoSpegnimento": "Le timbrature di questa sede sono spente: stai guardando un giorno registrato fino al momento dello spegnimento.",
+  "adminRientrata": "È rientrata",
+  "adminRientrataAvviso": "L’assenza finisce ieri: da oggi è attesa al suo orario. I giorni già passati restano assenti.",
+  "adminRientrataConferma": "Sì, è rientrata",
+  "adminInserisciPrimaEntrata": "Per questa persona non c’è nessuna timbratura: inserisci prima l’entrata."
 }

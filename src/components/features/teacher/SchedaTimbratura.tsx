@@ -115,6 +115,16 @@ export function SchedaTimbratura() {
     [locale],
   )
 
+  // Il testo di «la giornata è già com'è» sta in un ref aggiornato a ogni render: `applica` resta una funzione stabile (se cambiasse
+  // a ogni render, l'effetto di lettura ripartirebbe senza fine).
+  const testoChiusura = useRef<(verso: Verso, gia: Timbrata | undefined) => string>(() => '')
+  useEffect(() => {
+    testoChiusura.current = (verso, gia) =>
+      gia
+        ? t(verso === 'entrata' ? 'insegnanteEntrataGiaRegistrata' : 'insegnanteUscitaGiaRegistrata', { ora: ora(gia.avvenutaIl), luogo: suffissoSede(gia.sedeNome) })
+        : t('insegnanteGuardaElenco')
+  })
+
   /** Mette in scheda l'esito di una lettura. Un errore NON cancella quello che c'è già: lo si segnala solo se non c'è niente. */
   const applica = useCallback((r: Lettura) => {
     if (r.tipo === 'ok') {
@@ -130,12 +140,7 @@ export function SchedaTimbratura() {
         setFase('chiuso')
         setLettoreAttivo(false)
         setCifre('')
-        setEsito({
-          tipo: 'errore',
-          testo: gia
-            ? t(fisso === 'entrata' ? 'insegnanteEntrataGiaRegistrata' : 'insegnanteUscitaGiaRegistrata', { ora: ora(gia.avvenutaIl), luogo: suffissoSede(gia.sedeNome) })
-            : t('insegnanteGuardaElenco'),
-        })
+        setEsito({ tipo: 'errore', testo: testoChiusura.current(fisso, gia) })
       }
       setOggi(r.dati)
       setErroreCarico(false)
@@ -145,7 +150,7 @@ export function SchedaTimbratura() {
     } else {
       setErroreCarico(true)
     }
-  }, [t, ora])
+  }, [])
 
   // Si ricarica la scheda alzando il contatore: la lettura sta dentro l'effetto, e setState arriva solo dopo l'attesa.
   const [giro, setGiro] = useState(0)

@@ -93,7 +93,8 @@ const monta = async () => {
   await screen.findByRole('button', { name: 'Giorno prima' })
 }
 const vaiA = async (nome: string) => {
-  fireEvent.click(screen.getByRole('button', { name: nome }))
+  // La scheda «Quadro mensile» compare solo dopo la risposta delle regole: si aspetta, non si cerca e basta.
+  fireEvent.click(await screen.findByRole('button', { name: nome }))
 }
 
 describe('Pagina Timbrature', () => {

@@ -238,7 +238,7 @@
   "adminCambiaInNonComunicato": "Mark as not notified",
   "adminAnnullaAssenza": "Cancel absence",
   "adminAnnullaEntrataConcordata": "Cancel agreed arrival",
-  "adminAnnullaAssenzaAvviso": "The absence ({dal} – {al}) is removed: those days count as working days again.",
+  "adminAnnullaAssenzaAvviso": "The absence ({dal} – {al}) is removed for all its days, including those already past: they count as working days again.",
   "adminAnnullaConcordataAvviso": "The agreed arrival is removed: the normal schedule applies again for that day.",
   "adminAssentePassatoAvviso": "The day ({data}) has already passed: marking the absence changes the month’s totals.",
   "adminSegnaAssente": "Yes, mark absent",
@@ -283,5 +283,9 @@
   "adminSalvato": "Saved.",
   "adminSedeLinkErrore": "The list of locations could not be loaded: the location in the link was not opened.",
   "adminSedeLinkNonTua": "The location in the link is not one of yours: showing the location you had chosen.",
-  "adminGiorniFinoSpegnimento": "Clock-in is switched off for this location: you are looking at a day recorded before it was switched off."
+  "adminGiorniFinoSpegnimento": "Clock-in is switched off for this location: you are looking at a day recorded before it was switched off.",
+  "adminRientrata": "Back at work",
+  "adminRientrataAvviso": "The absence ends yesterday: from today she is expected at her usual schedule. Days already past stay absent.",
+  "adminRientrataConferma": "Yes, back at work",
+  "adminInserisciPrimaEntrata": "This person has no clock-in yet: enter the arrival first."
 }

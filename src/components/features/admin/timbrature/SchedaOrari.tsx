@@ -78,7 +78,7 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
 
   return (
     <div className="grid gap-6">
-      <section className="grid gap-2" aria-labelledby="t-orario">
+      <section className="grid gap-2" aria-labelledby="t-orario" onChange={orario.azzeraErrore}>
         <Titolo id="t-orario">{t('adminOrarioSede')}</Titolo>
         {regole.esito && !regole.esito.ok && <Errore testo={regole.esito.testo} />}
         <ul className="grid gap-1 font-maven text-[14px]">
@@ -116,7 +116,7 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
         )}
       </section>
 
-      <section className="grid gap-2" aria-labelledby="t-ecc">
+      <section className="grid gap-2" aria-labelledby="t-ecc" onChange={eccezione.azzeraErrore}>
         <Titolo id="t-ecc">{t('adminEccezioni')}</Titolo>
         {turni.esito && !turni.esito.ok && <Errore testo={turni.esito.testo} />}
         <ul className="grid gap-2">
@@ -169,7 +169,7 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
         <Riuscito vero={eccezione.riuscita} testo={t('adminSalvato')} />
       </section>
 
-      <section className="grid gap-2" aria-labelledby="t-chiusure">
+      <section className="grid gap-2" aria-labelledby="t-chiusure" onChange={chiusura.azzeraErrore}>
         <Titolo id="t-chiusure">{t('adminChiusure')}</Titolo>
         {chiusure.esito && !chiusure.esito.ok && <Errore testo={chiusure.esito.testo} />}
         <ul className="grid gap-2">

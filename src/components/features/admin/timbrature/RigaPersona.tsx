@@ -12,7 +12,7 @@ import type { PersonaGiorno } from './tipi'
 
 const MOTIVI = ['dimenticata', 'telefono_non_disponibile', 'senza_rete', 'schermo_spento', 'errore_di_timbratura'] as const
 type Motivo = (typeof MOTIVI)[number]
-type Pannello = 'menu' | 'manuale' | 'concordata' | 'annulla' | 'correggi' | 'assente' | 'togli' | null
+type Pannello = 'menu' | 'manuale' | 'concordata' | 'annulla' | 'correggi' | 'assente' | 'togli' | 'rientrata' | null
 
 /** Chi richiede un'azione sta in alto: ritardo da decidere, poi non timbrato; chi è puntuale sta in fondo. */
 export function pesoStato(s: PersonaGiorno['stato']): number {
@@ -59,6 +59,7 @@ export function RigaPersona({
   const rigaRef = useRef<HTMLLIElement>(null)
   // Il fuoco va restituito dopo un'azione: finché la riga si rilegge i pulsanti non ci sono, quindi si aspetta il riposo.
   const eraAperto = useRef(false)
+  const [restituisci, setRestituisci] = useState(0)
   const { esegui, fase, inVolo, errore, codice, azzeraErrore } = useAzione(
     async () => {
       setPannello(null)
@@ -68,15 +69,18 @@ export function RigaPersona({
   )
 
   // Il fuoco entra nel pannello che si apre e, alla chiusura, torna al pulsante «Altre azioni».
+  // Il fuoco entra nel pannello SOLO quando si apre (o cambia): un errore o il tocco su «Salva» non lo sposta.
   useEffect(() => {
-    if (pannello) {
-      eraAperto.current = true
-      pannelloRef.current?.querySelector<HTMLElement>('input, select, button')?.focus()
-    } else if (eraAperto.current && fase === 'riposo') {
-      eraAperto.current = false
-      ;(altreRef.current?.querySelector('button') ?? rigaRef.current)?.focus()
-    }
-  }, [pannello, fase])
+    if (!pannello) return
+    eraAperto.current = true
+    pannelloRef.current?.querySelector<HTMLElement>('input, select, button')?.focus()
+  }, [pannello])
+  // Torna al pulsante solo dopo una chiusura del pannello o un'azione RIUSCITA; un rifiuto lascia il fuoco dov'era.
+  useEffect(() => {
+    if (pannello || !eraAperto.current || fase !== 'riposo') return
+    eraAperto.current = false
+    ;(altreRef.current?.querySelector('button') ?? rigaRef.current)?.focus()
+  }, [pannello, fase, restituisci])
 
   const opz = { fallback: t('adminErroreScrittura'), senzaRete: t('adminSenzaRete') }
   const passato = giorno < oggi
@@ -87,13 +91,19 @@ export function RigaPersona({
   const oraEntrata = entrata ? oraCivile(entrata.avvenutaIl) : ''
   const compatta = p.stato === 'puntuale'
   const assenzaSegnata = p.variazione?.tipo === 'assenza'
+  // L'uscita a mano si offre solo se c'è un'entrata: senza, la route la rifiuta come fuori sequenza.
+  const haEntrata = p.timbrature.some((x) => x.verso === 'entrata')
+  const versoValido = haEntrata ? verso : 'entrata'
   const concordataSegnata = p.variazione?.tipo === 'entrata_concordata'
 
   const scrivi = (chiave: string, nomeRoute: string, corpo: Record<string, unknown>, annunciato?: string) => {
     setCosa(chiave)
-    eraAperto.current = true
     return esegui(() => chiama(api(nomeRoute), { ...opz, metodo: 'POST', corpo: { scuola_id: scuolaId, ...corpo } })).then((ok) => {
-      if (ok) setAnnuncio(annunciato ?? t('adminFatto'))
+      if (ok) {
+        setAnnuncio(annunciato ?? t('adminFatto'))
+        eraAperto.current = true
+        setRestituisci((n) => n + 1)
+      }
       return ok
     })
   }
@@ -101,7 +111,7 @@ export function RigaPersona({
     scrivi(esito, 'decisione', { utente_id: p.utenteId, giorno, esito }, t('adminDecisoAnnuncio', { esito: t(esito === 'comunicato' ? 'adminComunicato' : 'adminNonComunicato') }))
   const assente = () => scrivi('assente', 'variazioni', { utente_id: p.utenteId, tipo: 'assenza', dal: giorno, al: giorno })
   const concordata = () => scrivi('concordata', 'variazioni', { utente_id: p.utenteId, tipo: 'entrata_concordata', dal: giorno, al: giorno, ora })
-  const manuale = () => scrivi('manuale', 'manuale', { utente_id: p.utenteId, giorno, ora, verso, motivo })
+  const manuale = () => scrivi('manuale', 'manuale', { utente_id: p.utenteId, giorno, ora, verso: versoValido, motivo })
   const originale = p.timbrature.find((x) => x.id === scelta) ?? p.timbrature[0]
   const correggi = () => scrivi('correggi', 'manuale', { utente_id: p.utenteId, giorno, ora, verso: originale?.verso ?? verso, motivo, sostituisce_id: originale?.id })
   const annulla = () => scrivi('annulla', 'manuale', { sostituisce_id: originale?.id, solo_annulla: true, motivo })
@@ -109,7 +119,24 @@ export function RigaPersona({
     if (!p.variazione) return Promise.resolve(false)
     setCosa('togli')
     return esegui(() => chiama(url('variazioni', scuolaId, { id: p.variazione!.id }), { ...opz, metodo: 'DELETE' })).then((ok) => {
-      if (ok) setAnnuncio(t('adminFatto'))
+      if (ok) {
+        setAnnuncio(t('adminFatto'))
+        eraAperto.current = true
+        setRestituisci((n) => n + 1)
+      }
+      return ok
+    })
+  }
+  // Rientro anticipato: l'assenza finisce IERI, da oggi vale l'orario; i giorni passati restano assenti.
+  const rientrata = () => {
+    if (!p.variazione) return Promise.resolve(false)
+    setCosa('rientrata')
+    return esegui(() => chiama(api('variazioni'), { ...opz, metodo: 'PATCH', corpo: { scuola_id: scuolaId, id: p.variazione!.id, al: sommaGiorniCivili(oggi, -1) } })).then((ok) => {
+      if (ok) {
+        setAnnuncio(t('adminFatto'))
+        eraAperto.current = true
+        setRestituisci((n) => n + 1)
+      }
       return ok
     })
   }
@@ -144,12 +171,15 @@ export function RigaPersona({
 
   // Cosa propone «Altre azioni»: solo ciò che la route accetta in quel giorno e in quello stato.
   const puoConcordata = !passato && !entrata && !p.variazione && p.stato !== 'riposo' && p.stato !== 'assente'
-  const puoAssente = !p.variazione && p.timbrature.length === 0 && p.stato !== 'riposo' && p.stato !== 'assente'
+  const puoAssente = dentro60 && !p.variazione && p.timbrature.length === 0 && p.stato !== 'riposo' && p.stato !== 'assente'
   const puoMano = !futuro && dentro60
   const puoCorreggere = p.timbrature.length > 0 && dentro60
   const decisa = p.stato === 'ritardo_comunicato' || p.stato === 'ritardo_non_comunicato'
   const altroEsito = p.stato === 'ritardo_comunicato' ? 'non_comunicato' : 'comunicato'
-  const haAzioni = puoConcordata || puoAssente || puoMano || puoCorreggere || !!p.variazione || decisa
+  // «Annulla assenza» e «Annulla entrata concordata» solo dove la route li accetta (inizio entro 60 giorni); «È rientrata» per un'assenza in corso.
+  const puoTogliere = !!p.variazione && p.variazione.dal >= sommaGiorniCivili(oggi, -60)
+  const puoRientro = assenzaSegnata && !!p.variazione && p.variazione.dal < oggi && p.variazione.al >= oggi
+  const haAzioni = puoConcordata || puoAssente || puoMano || puoCorreggere || puoTogliere || puoRientro || decisa
 
   const inRilettura = fase === 'rilettura'
   const etichetta = (chiave: string, normale: string) => (fase === 'invio' && cosa === chiave ? t('adminInvio') : normale)
@@ -245,8 +275,9 @@ export function RigaPersona({
                 {puoMano && <Bottone size="sm" variant="secondary" onClick={() => apri('manuale')}>{t('adminInserisciAMano')}</Bottone>}
                 {puoCorreggere && <Bottone size="sm" variant="secondary" onClick={() => { setMotivo('errore_di_timbratura'); apri('correggi') }}>{t('adminCorreggiOra')}</Bottone>}
                 {decisa && <Bottone size="sm" variant="secondary" onClick={() => void decidi(altroEsito)}>{t(altroEsito === 'comunicato' ? 'adminCambiaInComunicato' : 'adminCambiaInNonComunicato')}</Bottone>}
-                {assenzaSegnata && <Bottone size="sm" variant="secondary" onClick={() => apri('togli')}>{t('adminAnnullaAssenza')}</Bottone>}
-                {concordataSegnata && <Bottone size="sm" variant="secondary" onClick={() => apri('togli')}>{t('adminAnnullaEntrataConcordata')}</Bottone>}
+                {puoRientro && <Bottone size="sm" variant="secondary" onClick={() => apri('rientrata')}>{t('adminRientrata')}</Bottone>}
+                {assenzaSegnata && puoTogliere && <Bottone size="sm" variant="secondary" onClick={() => apri('togli')}>{t('adminAnnullaAssenza')}</Bottone>}
+                {concordataSegnata && puoTogliere && <Bottone size="sm" variant="secondary" onClick={() => apri('togli')}>{t('adminAnnullaEntrataConcordata')}</Bottone>}
               </div>
               {puoCorreggere && (
                 <div className="border-t border-kidville-line pt-3">
@@ -269,9 +300,9 @@ export function RigaPersona({
           {pannello === 'manuale' && (
             <>
               <label className="font-maven text-[14px]">{t('adminVerso')}
-                <select className={CAMPO} value={verso} onChange={(e) => setVerso(e.target.value as 'entrata' | 'uscita')}>
+                <select className={CAMPO} value={versoValido} onChange={(e) => setVerso(e.target.value as 'entrata' | 'uscita')}>
                   <option value="entrata">{t('adminVersoEntrata')}</option>
-                  <option value="uscita">{t('adminVersoUscita')}</option>
+                  {haEntrata && <option value="uscita">{t('adminVersoUscita')}</option>}
                 </select>
               </label>
               <label className="font-maven text-[14px]">{t('adminOra')}
@@ -279,6 +310,9 @@ export function RigaPersona({
               </label>
               {selettoreMotivo}
               <Bottone aria-disabled={inVolo || !ora} onClick={() => { if (ora) void manuale() }}>{etichetta('manuale', t('adminSalva'))}</Bottone>
+              {codice === 'TIMBRATURA_FUORI_SEQUENZA' && p.timbrature.length === 0 && (
+                <p className="font-maven text-[13px] font-bold text-kidville-ink">{t('adminInserisciPrimaEntrata')}</p>
+              )}
               {codice === 'TIMBRATURA_FUORI_SEQUENZA' && p.timbrature.length > 0 && (
                 <Bottone size="sm" variant="secondary" onClick={() => { setScelta((p.timbrature.find((x) => x.verso === verso) ?? p.timbrature[0]).id); apri('correggi') }}>
                   {t('adminCorreggiEsistente')}
@@ -308,6 +342,10 @@ export function RigaPersona({
 
           {pannello === 'assente' && (
             <Conferma testo={t('adminAssentePassatoAvviso', { data: dataLunga(giorno, locale) })} si={etichetta('assente', t('adminSegnaAssente'))} no={t('adminIndietro')} inVolo={inVolo} onNo={() => setPannello(null)} onSi={() => void assente()} />
+          )}
+
+          {pannello === 'rientrata' && (
+            <Conferma testo={t('adminRientrataAvviso')} si={etichetta('rientrata', t('adminRientrataConferma'))} no={t('adminIndietro')} inVolo={inVolo} onNo={() => setPannello(null)} onSi={() => void rientrata()} />
           )}
 
           {pannello === 'togli' && p.variazione && (

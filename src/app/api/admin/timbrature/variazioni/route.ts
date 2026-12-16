@@ -1,13 +1,16 @@
 import type { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { dataCivile } from '@/i18n/config'
+import { logErrore } from '@/lib/logging/logger'
 import { withRoute } from '@/lib/logging/with-route'
 import { parseBody, parseQuery } from '@/lib/validation/http'
 import { leggiGiornate } from '@/lib/timbrature/dati'
 import {
   contestoSede,
   dataNonModificabile,
+  assenzaAccorciataAMeta,
   dataTroppoIndietro,
+  intervalloNonValido,
   entrataGiaRegistrata,
   oraConcordataFuoriTurno,
   rifiuta,
@@ -45,10 +48,12 @@ const corpo = z
       ctx.addIssue({ code: 'custom', path: ['ora'], message: 'L’assenza non ha un’ora' })
     }
   })
+const patchSchema = z.object({ scuola_id: sedeZ, id: uuidZ, al: dataZ })
 const queryElimina = z.object({ id: uuidZ, scuola_id: sedeZ })
 
 const OP_POST = 'admin/timbrature/variazioni:POST'
 const OP_DELETE = 'admin/timbrature/variazioni:DELETE'
+const OP_PATCH = 'admin/timbrature/variazioni:PATCH'
 /** Come le timbrature a mano: il registro non si riscrive oltre due mesi indietro. */
 const GIORNI_INDIETRO = 60
 
@@ -160,4 +165,92 @@ export const DELETE = withRoute('admin/timbrature/variazioni:DELETE', async (req
   if (((data ?? []) as unknown[]).length === 0) return rifiuta(OP_DELETE, 'non-trovata', scuolaId, nonTrovato(), { id: q.data.id })
   logRiga(OP_DELETE, 'variazione-annullata', scuolaId, 1)
   return rispostaOk({ success: true })
+})
+
+/**
+ * `PATCH { scuola_id, id, al }` — accorcia un'assenza ancora attiva: `al` è il nuovo ultimo giorno di assenza (da ieri in
+ * poi, non prima di `dal`, prima dell'`al` attuale). I giorni passati non cambiano, quindi nessun limite di 60 giorni su `dal`:
+ * un'assenza lunga (maternità) si può chiudere. La riga vecchia resta leggibile: prima si scrive la nuova (stesso `dal`, nuovo
+ * `al`, firmata), poi si annulla la vecchia. Se il secondo passo fallisce restano due assenze sovrapposte (500
+ * `ASSENZA_ACCORCIATA_A_META`): riprovare riusa la nuova già scritta, non ne crea una terza.
+ * Risposta 200 `{ variazione: { id, tipo, dal, al, ora } }`.
+ */
+export const PATCH = withRoute('admin/timbrature/variazioni:PATCH', async (request: NextRequest) => {
+  const g = await gate(request)
+  if ('response' in g) return g.response
+  const b = await parseBody(request, patchSchema)
+  if ('response' in b) return b.response
+  const c = await contestoSede(request, g.user, b.data.scuola_id, OP_PATCH)
+  if ('response' in c) return c.response
+  const { db, scuolaId, adesso, user } = c.ctx
+
+  const letta = await db
+    .from('variazioni_personale')
+    .select('id, utente_id, dal, al')
+    .eq('id', b.data.id)
+    .eq('scuola_id', scuolaId)
+    .eq('tipo', 'assenza')
+    .is('annullata_il', null)
+  if (letta.error) return guastoDb(OP_PATCH, letta.error, scuolaId)
+  const vecchia = ((letta.data ?? []) as Array<{ id: string; utente_id: string; dal: string; al: string }>)[0]
+  if (!vecchia) return rifiuta(OP_PATCH, 'non-trovata', scuolaId, nonTrovato(), { id: b.data.id })
+
+  const ieri = sommaGiorni(dataCivile(adesso), -1)
+  if (b.data.al < vecchia.dal) {
+    return rifiuta(OP_PATCH, 'intervallo', scuolaId, intervalloNonValido(), { id: vecchia.id, utente_id: vecchia.utente_id })
+  }
+  // Solo accorciare, e non oltre ieri: i giorni già passati restano com'erano.
+  if (b.data.al < ieri || b.data.al >= vecchia.al) {
+    return rifiuta(OP_PATCH, 'data-passata', scuolaId, dataNonModificabile(), { id: vecchia.id, utente_id: vecchia.utente_id })
+  }
+
+  // Un tentativo precedente può aver scritto la nuova senza annullare la vecchia: la si riusa.
+  const gia = await db
+    .from('variazioni_personale')
+    .select('id')
+    .eq('scuola_id', scuolaId)
+    .eq('utente_id', vecchia.utente_id)
+    .eq('tipo', 'assenza')
+    .eq('dal', vecchia.dal)
+    .eq('al', b.data.al)
+    .is('annullata_il', null)
+  if (gia.error) return guastoDb(OP_PATCH, gia.error, scuolaId)
+  let nuovaId = ((gia.data ?? []) as Array<{ id: string }>).find((r) => r.id !== vecchia.id)?.id ?? null
+  if (nuovaId === null) {
+    const ins = await db
+      .from('variazioni_personale')
+      .insert({
+        utente_id: vecchia.utente_id,
+        scuola_id: scuolaId,
+        tipo: 'assenza',
+        dal: vecchia.dal,
+        al: b.data.al,
+        ora: null,
+        registrata_da: user.id,
+      })
+      .select('id')
+      .single()
+    if (ins.error) return guastoDb(OP_PATCH, ins.error, scuolaId)
+    nuovaId = (ins.data as { id: string } | null)?.id ?? null
+  }
+
+  const annulla = await db
+    .from('variazioni_personale')
+    .update({ annullata_il: adesso.toISOString(), annullata_da: user.id })
+    .eq('id', vecchia.id)
+    .eq('scuola_id', scuolaId)
+    .is('annullata_il', null)
+    .select('id')
+  if (annulla.error) {
+    logErrore({ operazione: OP_PATCH, stato: 500 }, annulla.error)
+    logRiga(OP_PATCH, 'accorciata-a-meta', scuolaId, undefined, { id: nuovaId, utente_id: vecchia.utente_id })
+    return assenzaAccorciataAMeta()
+  }
+  logRiga(OP_PATCH, 'assenza-accorciata', scuolaId, 1, {
+    id: nuovaId,
+    utente_id: vecchia.utente_id,
+    dal: String(vecchia.dal),
+    al: b.data.al,
+  })
+  return rispostaOk({ variazione: { id: nuovaId, tipo: 'assenza', dal: String(vecchia.dal), al: b.data.al, ora: null } })
 })

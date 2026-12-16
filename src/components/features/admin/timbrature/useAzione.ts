@@ -55,6 +55,7 @@ export function useAzione(dopo: () => void | Promise<void>, rileggi?: () => void
     /** L'ultimo invio è riuscito (si azzera al successivo): serve al messaggio «Salvato». */
     riuscita,
     azzeraErrore: () => {
+      setRiuscita(false)
       setErrore(null)
       setCodice(null)
     },

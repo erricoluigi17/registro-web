@@ -160,14 +160,14 @@ export function SchedaSchermo({ scuolaId, onCambio }: { scuolaId: string; onCamb
               <p className="font-maven text-[14px]">{t('adminProvaFinita', { data: dataLunga(r.regole.provaFinoAl ?? oggi, locale) })}</p>
             ) : (
               <label className="font-maven text-[14px]">{t('adminProvaFinoAl')}
-                <input type="date" className={CAMPO} value={prova ?? r.regole.provaFinoAl ?? ''} min={oggi} onChange={(e) => setProva(e.target.value)} />
+                <input type="date" className={CAMPO} value={prova ?? r.regole.provaFinoAl ?? ''} min={oggi} onChange={(e) => { impostazioni.azzeraErrore(); setProva(e.target.value) }} />
               </label>
             )}
             <label className="font-maven text-[14px]">{t('adminQrSecondi')}
-              <input type="number" min={5} max={60} className={CAMPO} value={qr ?? r.regole.qrSecondi} onChange={(e) => setQr(Number(e.target.value))} />
+              <input type="number" min={5} max={60} className={CAMPO} value={qr ?? r.regole.qrSecondi} onChange={(e) => { impostazioni.azzeraErrore(); setQr(Number(e.target.value)) }} />
             </label>
             <label className="font-maven text-[14px]">{t('adminCifreSecondi')}
-              <input type="number" min={5} max={60} className={CAMPO} value={cifre ?? r.regole.cifreSecondi} onChange={(e) => setCifre(Number(e.target.value))} />
+              <input type="number" min={5} max={60} className={CAMPO} value={cifre ?? r.regole.cifreSecondi} onChange={(e) => { impostazioni.azzeraErrore(); setCifre(Number(e.target.value)) }} />
             </label>
             <Bottone aria-disabled={impostazioni.inVolo} onClick={() => void impostazioni.esegui(() => chiama(api('regole'), {
               ...opz, metodo: 'PUT',
