@@ -50,7 +50,7 @@ const ok = <T>(data: T): Esito<T> => ({ ok: true, data })
  * Un errore su una tabella che ESISTE GIÀ (`utenti`, `anagrafica_personale`) non è «funzione spenta»: è un
  * guasto (colonna rinominata, migrazione sbagliata) e va visto. Si logga a livello `error` e si risponde `errore`.
  */
-function guasto(operazione: string, error: unknown): { ok: false; motivo: 'errore'; error: unknown } {
+export function guasto(operazione: string, error: unknown): { ok: false; motivo: 'errore'; error: unknown } {
   logErrore({ operazione, stato: 500 }, error)
   return { ok: false, motivo: 'errore', error }
 }

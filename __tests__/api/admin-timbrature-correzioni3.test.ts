@@ -177,6 +177,19 @@ describe('PATCH variazioni · rientro anticipato (una sola chiamata alla funzion
     expect(h.log.filter((l) => l.campi.esito === 'rifiutato-conflitto-concorrente' && l.campi.scuola_id === SEDE_A)).toHaveLength(2)
   })
 
+  it('DELETE: gara vera (attiva alla lettura, annullata prima dell’aggiornamento) = 409 CONFLITTO_CONCORRENTE con riga di log, non 404', async () => {
+    const r = riga(7)
+    // La prima lettura di `annullata_il` (la selezione) la vede attiva; dalla seconda (il filtro dell'update) è già annullata.
+    let letture = 0
+    Object.defineProperty(r, 'annullata_il', { enumerable: true, configurable: true, get: () => (letture++ === 0 ? null : '2026-11-10T08:00:00.000Z') })
+    h.db.variazioni_personale.push(r)
+    const res = await VARIAZIONI_DEL(invia(`variazioni?id=${uuid(7)}&scuola_id=${SEDE_A}`, 'DELETE'))
+    expect(letture).toBeGreaterThan(1)
+    expect(res.status).toBe(409)
+    expect(await codice(res)).toBe('CONFLITTO_CONCORRENTE')
+    expect(h.log.some((l) => l.campi.esito === 'rifiutato-conflitto-concorrente' && l.campi.scuola_id === SEDE_A)).toBe(true)
+  })
+
   it('DELETE: un id ignoto o di un’altra sede resta 404', async () => {
     h.db.variazioni_personale.push(riga(4, { scuola_id: SEDE_B }))
     for (const id of [uuid(4), uuid(98)]) {

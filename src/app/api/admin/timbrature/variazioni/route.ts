@@ -163,7 +163,11 @@ export const DELETE = withRoute('admin/timbrature/variazioni:DELETE', async (req
     .is('annullata_il', null)
     .select('id')
   if (error) return guastoDb(OP_DELETE, error, scuolaId)
-  if (((data ?? []) as unknown[]).length === 0) return rifiuta(OP_DELETE, 'non-trovata', scuolaId, nonTrovato(), { id: q.data.id })
+  // La riga era attiva alla lettura e non lo è più all'aggiornamento: un'altra richiesta l'ha annullata nel mezzo. È una
+  // gara, non un id sbagliato: 409, così la pagina rilegge l'elenco.
+  if (((data ?? []) as unknown[]).length === 0) {
+    return rifiuta(OP_DELETE, 'conflitto-concorrente', scuolaId, conflittoConcorrente(), { id: esistente.id })
+  }
   logRiga(OP_DELETE, 'variazione-annullata', scuolaId, 1)
   return rispostaOk({ success: true })
 })

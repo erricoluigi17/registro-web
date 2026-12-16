@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { EMAILS, IDS, STORAGE, login } from './fixtures';
+import { attesaMezzanotteMs } from './helpers/mezzanotte';
 
 // TIMBRATURE DELLE INSEGNANTI — dal pulsante dell'insegnante alla decisione della segreteria, senza risposte finte.
 //
@@ -25,16 +26,23 @@ import { EMAILS, IDS, STORAGE, login } from './fixtures';
 // (`/api/schermo/codice`, con il cookie di quel contesto). Cambiano ogni 20 secondi: si leggono subito prima di
 // scriverle; se il server risponde «codice scaduto» si rileggono una volta.
 //
-// DATABASE DELLA CI. Le tabelle esistono solo se `supabase/ci/timbrature_solo_ci.sql` è stato applicato: senza, la prova
-// completa si salta (e lo dice) e una seconda prova controlla che la funzione resti spenta senza errori 500.
+// DATABASE DELLA CI. Le tabelle esistono solo se sono stati applicati, con «DB migrate (CI)» e in quest'ordine,
+// `supabase/ci/utenti_archiviato_il_solo_ci.sql` e `supabase/migrations/20261216120902_timbrature_insegnanti.sql`.
+// Senza, la prova FALLISCE dicendolo: un verde per «saltata» nasconderebbe che la funzione non è mai stata provata.
+// (Che a tabelle assenti la funzione resti spenta, senza 500, lo provano i test delle route, non questo.)
 //
-// LASCIA LA SEDE SPENTA. Alla fine annulla la timbratura di oggi, spegne la sede e scollega lo schermo, anche se il test
-// è rosso: così le altre prove non vedono la scheda dell'insegnante e un secondo lancio sullo stesso database riparte da zero.
+// LASCIA LA SEDE SPENTA. Alla fine (`afterEach`, anche se il test è andato in timeout) annulla la timbratura di oggi,
+// scollega lo schermo e spegne la sede, con un contesto nuovo: ogni passo è controllato e uno che fallisce non impedisce
+// gli altri. Così le altre prove non vedono la scheda dell'insegnante e un secondo lancio riparte da zero.
 test.describe.configure({ retries: 0 });
 test.use({ storageState: STORAGE.admin, serviceWorkers: 'block' });
 
+/** Il giorno (Roma) su cui il test ha scritto: lo legge la pulizia di `afterEach`. */
+let giornoDiProva: string | null = null;
+
 const FUSO = 'Europe/Rome';
 const RENDER = 60_000;
+const TEMPO_PROVA = 240_000;
 const MESI_BREVI = new Intl.DateTimeFormat('en-US', { timeZone: FUSO, weekday: 'short' });
 const PARTI = new Intl.DateTimeFormat('en-CA', {
   timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -59,16 +67,16 @@ const sommaGiorni = (giorno: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-/** Se mancano meno di 7 minuti alla mezzanotte di Roma o ne sono passati meno di 2, aspetta le 00:02. Ritorna i ms attesi. */
+/** Aspetta (se serve) le 00:02 di Roma, con il calcolo puro di `helpers/mezzanotte.ts`. Il timeout si alza PRIMA di attendere. */
 async function evitaLaMezzanotte(): Promise<number> {
   const { minuti, secondi } = adessoRoma();
-  if (minuti >= 23 * 60 + 53 || minuti < 2) {
-    const alle = minuti < 2 ? 2 * 60 : 24 * 60 + 2 * 60;
-    const attesaMs = ((alle - minuti) * 60 - secondi + 10) * 1000;
+  const attesaMs = attesaMezzanotteMs(minuti, secondi);
+  if (attesaMs > 0) {
+    test.setTimeout(TEMPO_PROVA + attesaMs);
+    test.info().annotations.push({ type: 'attesa-mezzanotte', description: `Attesi ${Math.round(attesaMs / 1000)} s per non attraversare la mezzanotte di Roma.` });
     await new Promise(resolve => setTimeout(resolve, attesaMs));
-    return attesaMs;
   }
-  return 0;
+  return attesaMs;
 }
 
 const URL_REGOLE = `/api/admin/timbrature/regole?scuola_id=${IDS.SCUOLA}`;
@@ -79,12 +87,18 @@ type Regole = {
   responsabile: { id: string } | null;
 };
 
-/** Lettura delle regole della sede di prova; `spente` = le tabelle non ci sono (409 TIMBRATURE_SPENTE). */
-async function leggiRegole(richieste: APIRequestContext): Promise<{ spente: true } | { spente: false; dati: Regole }> {
+/** Lettura delle regole della sede di prova. A tabelle assenti (409 TIMBRATURE_SPENTE) la prova FALLISCE, con la frase chiara. */
+async function leggiRegole(richieste: APIRequestContext): Promise<Regole> {
   const res = await richieste.get(URL_REGOLE);
-  if (res.status() === 409 && (await res.json()).codice === 'TIMBRATURE_SPENTE') return { spente: true };
+  if (res.status() === 409 && (await res.json()).codice === 'TIMBRATURE_SPENTE') {
+    throw new Error(
+      'Il database della CI non ha le tabelle delle timbrature — non è un difetto del codice. Vanno applicati con il workflow ' +
+        '«DB migrate (CI)» (`migrate-ci.yml`, a mano), in quest\'ordine: `supabase/ci/utenti_archiviato_il_solo_ci.sql`, poi ' +
+        '`supabase/migrations/20261216120902_timbrature_insegnanti.sql`.',
+    );
+  }
   expect(res.status(), 'GET regole').toBe(200);
-  return { spente: false, dati: (await res.json()) as Regole };
+  return (await res.json()) as Regole;
 }
 
 async function scrivi(richieste: APIRequestContext, corpo: Record<string, unknown>) {
@@ -102,7 +116,7 @@ async function annullaLeTimbratureDiOggi(richieste: APIRequestContext, giorno: s
     const r = await richieste.post('/api/admin/timbrature/manuale', {
       data: { scuola_id: IDS.SCUOLA, sostituisce_id: t.id, solo_annulla: true, motivo: 'errore_di_timbratura' },
     });
-    expect(r.status(), `annullo timbratura: ${await r.text()}`).toBe(200);
+    expect(r.status(), `annullo timbratura: ${await r.text()}`).toBe(201);
   }
 }
 
@@ -128,24 +142,13 @@ async function apriContesto(browser: Browser, storageState?: string) {
 }
 
 test('timbratura dell’insegnante: dall’entrata con le cifre alla decisione della segreteria', async ({ page, browser }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(TEMPO_PROVA);
   expect(process.env.CI, 'Questo collaudo scrive solo nel database E2E della CI').toBeTruthy();
 
-  const stato = await leggiRegole(page.request);
-  if (stato.spente) {
-    test.info().annotations.push({
-      type: 'saltata',
-      description: 'Il database non ha le tabelle delle timbrature (supabase/ci/timbrature_solo_ci.sql non applicato): la funzione è spenta.',
-    });
-    test.skip(true, 'tabelle delle timbrature assenti nel database della CI');
-    return;
-  }
-  const attesaMezzanotte = await evitaLaMezzanotte();
-  if (attesaMezzanotte > 0) {
-    test.info().annotations.push({ type: 'attesa-mezzanotte', description: `Atteso ${Math.round(attesaMezzanotte / 1000)} s per non attraversare la mezzanotte di Roma.` });
-    test.setTimeout(240_000 + attesaMezzanotte);
-  }
+  await leggiRegole(page.request);
+  await evitaLaMezzanotte();
   const oggi = adessoRoma();
+  giornoDiProva = oggi.giorno;
   const domani = sommaGiorni(oggi.giorno, 1);
   const lavorativo = oggi.settimana <= 6;
 
@@ -155,7 +158,7 @@ test('timbratura dell’insegnante: dall’entrata con le cifre alla decisione d
 
   try {
     // ── 0. Si riparte da zero: sede spenta, nessuna timbratura di oggi, nessuna prova in corso ──
-    let regole = (await leggiRegole(page.request) as { spente: false; dati: Regole }).dati;
+    let regole = await leggiRegole(page.request);
     if (regole.regole.attiva) await scrivi(page.request, { attiva: false });
     await annullaLeTimbratureDiOggi(page.request, oggi.giorno);
     if (regole.regole.provaFinoAl && regole.regole.provaFinoAl >= oggi.giorno) await scrivi(page.request, { prova_fino_al: null });
@@ -171,9 +174,9 @@ test('timbratura dell’insegnante: dall’entrata con le cifre alla decisione d
     }
 
     // ── 2. L'orario che rende il ritardo indipendente dall'ora (dalla route della pagina) ──
-    regole = (await leggiRegole(page.request) as { spente: false; dati: Regole }).dati;
+    regole = await leggiRegole(page.request);
     const inVigore = regole.orari.filter(o => o.dal <= oggi.giorno).sort((a, b) => b.dal.localeCompare(a.dal))[0];
-    const nostro = !!inVigore && inVigore.inizio === '00:00' && inVigore.tolleranzaMin === 1 && inVigore.giorni.length === 6;
+    const nostro = !!inVigore && inVigore.inizio === '00:00' && inVigore.fine === '23:59' && inVigore.tolleranzaMin === 1 && [...inVigore.giorni].sort().join(',') === '1,2,3,4,5,6';
     if (!nostro) {
       const mai = regole.regole.attivaDal === null;
       await scrivi(page.request, { orario: { dal: mai ? oggi.giorno : domani, inizio: '00:00', fine: '23:59', giorni: [1, 2, 3, 4, 5, 6], tolleranza_min: 1 } });
@@ -189,9 +192,13 @@ test('timbratura dell’insegnante: dall’entrata con le cifre alla decisione d
     await schermo.pagina.goto('/admin/timbrature');
     await schermo.pagina.getByRole('button', { name: 'Schermo e regole', exact: true }).click();
     await schermo.pagina.getByRole('button', { name: 'Usa questo computer come schermo', exact: true }).click();
+    // Un altro computer può essere già abbinato: allora arriva la conferma della sostituzione. Si aspetta la conferma
+    // oppure l'apertura di /schermo, e solo poi si decide (un `isVisible()` subito dopo il click può rispondere troppo presto).
     const sostituisce = schermo.pagina.getByRole('button', { name: 'Sì, usa questo computer', exact: true });
-    if (await sostituisce.isVisible().catch(() => false)) await sostituisce.click();
-    await schermo.pagina.waitForURL('**/schermo', { timeout: RENDER });
+    const apertoSchermo = schermo.pagina.waitForURL('**/schermo', { timeout: RENDER }).then(() => 'schermo' as const);
+    const chiestaConferma = sostituisce.waitFor({ state: 'visible', timeout: RENDER }).then(() => 'conferma' as const);
+    if ((await Promise.race([apertoSchermo, chiestaConferma])) === 'conferma') await sostituisce.click();
+    await apertoSchermo;
     await expect(schermo.pagina.getByTestId('schermo-timbrature')).toBeVisible({ timeout: RENDER });
 
     // ── 5. L'insegnante legge l'informativa, preme «Timbra l'entrata» e scrive le cifre ──
@@ -250,57 +257,33 @@ test('timbratura dell’insegnante: dall’entrata con le cifre alla decisione d
     await p.waitForURL('**/teacher/timbrature', { timeout: RENDER });
     await expect(p.getByText(/In ritardo di \d+ minut[oi] · non comunicato/)).toBeVisible({ timeout: RENDER });
   } finally {
-    // Sempre, anche a test rosso: sede spenta, schermo scollegato, nessuna timbratura di oggi.
-    const fine: string[] = [];
-    try { await annullaLeTimbratureDiOggi(page.request, oggi.giorno); } catch (e) { fine.push(`annullo: ${String(e).slice(0, 200)}`); }
-    try { await page.request.delete('/api/admin/timbrature/schermo', { data: { scuola_id: IDS.SCUOLA } }); } catch (e) { fine.push(`schermo: ${String(e).slice(0, 200)}`); }
-    try { await scrivi(page.request, { attiva: false }); } catch (e) { fine.push(`spegnimento: ${String(e).slice(0, 200)}`); }
     await schermo.contesto.close();
     await segreteria.contesto.close();
     await docente.contesto.close();
-    expect(fine, 'La pulizia finale deve riuscire: sede spenta e nessuna timbratura di oggi').toEqual([]);
   }
 });
 
-test('database senza le tabelle: la funzione resta spenta, senza errori 500', async ({ page, browser }) => {
-  test.setTimeout(120_000);
-  const stato = await leggiRegole(page.request);
-  if (!stato.spente) {
-    test.info().annotations.push({ type: 'saltata', description: 'Le tabelle delle timbrature ci sono: vale la prova completa.' });
-    test.skip(true, 'le tabelle delle timbrature ci sono: questa prova serve al database che non le ha');
-    return;
-  }
-
-  const docente = await apriContesto(browser, STORAGE.docente);
+// PULIZIA CHE SOPRAVVIVE AL TIMEOUT. Contesto nuovo (quello del test può essere già chiuso), un passo alla volta, ogni
+// risposta controllata: un passo che fallisce non impedisce gli altri, e alla fine il test diventa rosso dicendo quali.
+test.afterEach(async ({ playwright }, info) => {
+  if (!giornoDiProva) return;
+  const giorno = giornoDiProva;
+  giornoDiProva = null;
+  const baseURL = info.project.use.baseURL;
+  const ctx = await playwright.request.newContext({ baseURL, storageState: STORAGE.admin });
+  const falliti: string[] = [];
+  const passo = async (nome: string, fn: () => Promise<void>) => {
+    try { await fn(); } catch (e) { falliti.push(`${nome}: ${String(e).slice(0, 300)}`); }
+  };
   try {
-    // L'insegnante: la home non mostra la scheda (e la lettura risponde senza 500).
-    const lettura = docente.pagina.waitForResponse(r => new URL(r.url()).pathname === '/api/teacher/timbrature/oggi', { timeout: RENDER });
-    await docente.pagina.goto('/teacher');
-    expect((await lettura).status()).toBeLessThan(500);
-    await expect(docente.pagina.getByRole('link', { name: /Il mio mese/ })).toHaveCount(0);
-    await expect(docente.pagina.getByRole('region', { name: /^(Timbratura|Prima di timbrare)$/ })).toHaveCount(0);
-
-    // La segreteria/direzione: la pagina si apre e lo dice, con parole chiare.
-    await page.goto('/admin/timbrature');
-    await expect(page.getByRole('alert').filter({ hasText: 'Le timbrature non sono attive per questa sede.' })).toBeVisible({ timeout: RENDER });
-
-    // Nessuna route risponde 500.
-    const mese = adessoRoma().giorno.slice(0, 7);
-    const giorno = adessoRoma().giorno;
-    const admin = [
-      `/api/admin/timbrature/regole?scuola_id=${IDS.SCUOLA}`,
-      `/api/admin/timbrature/giorno?scuola_id=${IDS.SCUOLA}&giorno=${giorno}`,
-      `/api/admin/timbrature/mese?scuola_id=${IDS.SCUOLA}&mese=${mese}`,
-      `/api/admin/timbrature/turni?scuola_id=${IDS.SCUOLA}`,
-      `/api/admin/timbrature/chiusure?scuola_id=${IDS.SCUOLA}`,
-    ];
-    for (const url of admin) expect((await page.request.get(url)).status(), url).toBeLessThan(500);
-    const teacher = [`/api/teacher/timbrature/oggi`, `/api/teacher/timbrature?mese=${mese}`];
-    for (const url of teacher) expect((await docente.pagina.request.get(url)).status(), url).toBeLessThan(500);
-    const timbra = await docente.pagina.request.post('/api/teacher/timbrature', { data: { verso: 'entrata', canale: 'cifre', codice: '123456' } });
-    expect(timbra.status(), 'POST timbratura').toBeLessThan(500);
-    expect((await docente.pagina.request.get('/api/schermo/codice')).status(), 'schermo senza cookie').toBeLessThan(500);
+    await passo('annullo le timbrature di oggi', () => annullaLeTimbratureDiOggi(ctx, giorno));
+    await passo('scollego lo schermo', async () => {
+      const r = await ctx.delete('/api/admin/timbrature/schermo', { data: { scuola_id: IDS.SCUOLA } });
+      if (r.status() !== 200) throw new Error(`risposta ${r.status()} ${await r.text()}`);
+    });
+    await passo('spengo la sede', () => scrivi(ctx, { attiva: false }));
   } finally {
-    await docente.contesto.close();
+    await ctx.dispose();
   }
+  expect(falliti, 'La pulizia finale deve riuscire: sede spenta, schermo scollegato, nessuna timbratura di oggi').toEqual([]);
 });

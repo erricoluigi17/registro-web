@@ -3,13 +3,13 @@
 **Stato.** 🟡 Sul ramo, non ancora in `main`. **Tre migrazioni** (`20261216120902_timbrature_insegnanti`, `20261216123200_timbrature_cron`, `20261216130645_demo_ripristina_timbrature`): le applica l'integrazione al merge, dopo il sì scritto del titolare. Funzione **spenta in ogni sede** finché la direzione non la accende dalla pagina. Progetto: `docs/superpowers/specs/2026-12-16-timbrature-insegnanti-design.md`; piano: `docs/superpowers/plans/2026-12-16-timbrature-insegnanti.md`; privacy: `docs/privacy/timbrature-informativa-personale.md` e `docs/privacy/timbrature-valutazione-impatto.md`.
 
 **Cosa fa.**
-- **L'insegnante timbra** entrata e uscita dal telefono (app o sito): inquadra il QR dello schermo all'ingresso o scrive le 6 cifre. Il QR e le cifre cambiano di continuo (10 e 20 secondi, la sede può cambiarli) e vale anche il codice appena scaduto. L'ora è quella del server. Alla prima timbratura legge l'informativa («Ho letto»). Senza rete non si registra niente e lo dice; un doppio tocco registra una volta sola. Se entra 60 minuti o più dopo l'ora attesa la scheda chiede «Stai entrando adesso?». «Il mio mese» è in sola lettura. Venti codici sbagliati in un giorno bloccano il telefono fino a mezzanotte di Roma: la segreteria la segna a mano.
+- **L'insegnante timbra** entrata e uscita dal telefono (app o sito): inquadra il QR dello schermo all'ingresso o scrive le 6 cifre. Il QR e le cifre cambiano di continuo (10 e 20 secondi, la sede può cambiarli) e vale anche il codice appena scaduto. L'ora è quella del server. Alla prima timbratura legge l'informativa («Ho letto»). Senza rete non si registra niente e lo dice; un doppio tocco registra una volta sola. Se entra 60 minuti o più dopo l'ora attesa la scheda chiede «Stai entrando adesso?». «Il mio mese» è in sola lettura. Venti codici sbagliati in un giorno bloccano la persona, da qualunque dispositivo, fino a mezzanotte di Roma: la segreteria la segna a mano.
 - **La segreteria** (pagina `/admin/timbrature`) apre ogni giorno: chi non ha timbrato, i ritardi da decidere, e per ognuno «Comunicato» o «Non comunicato» (firmato con nome e ora; vale l'ultima). Inserisce o corregge a mano (entro 60 giorni, resta il segno di chi e quando), annulla, segna assenze ed entrate concordate, gestisce orari, eccezioni per persona e giorni di chiusura.
 - **La direzione** nomina il responsabile, accende e spegne la sede, sceglie la durata dei codici, la data fino a cui la prova non conta e abbina il computer che fa da schermo.
 - **Il responsabile** vede il quadro del mese e scarica l'Excel. Riceve, con la segreteria, l'avviso del mattino per chi manca all'ora attesa più la tolleranza; l'insegnante riceve il promemoria.
 - **Rientro anticipato.** «È rientrata» chiude l'assenza **da oggi** e lascia i giorni passati com'erano; aprendo un giorno futuro della stessa assenza la voce diventa «Rientra in questo giorno» e l'assenza finisce il giorno prima di quello.
 
-**Cosa non fa.** Nessuna trattenuta in busta paga, nessuna posizione né foto né dati del telefono, nessun motivo di salute o testo libero. Non c'è coda offline. La domenica nessuno ha il turno (i giorni di lavoro sono da lunedì a sabato).
+**Cosa non fa.** Nessuna trattenuta in busta paga, nessuna posizione né foto né dati del telefono, nessun motivo di salute o testo libero. Non c'è coda offline. La domenica nessuno ha il turno (i giorni di turno si scelgono fra lunedì e sabato, di solito lunedì–venerdì, mai la domenica).
 
 **Regole dei ritardi.**
 1. Il turno atteso è quello della sede (o l'eccezione della persona) con la tolleranza (predefinita 10 minuti, almeno 1: con 0 vale 1). Si arriva in tempo fino al minuto intero della soglia (08:00:59 è puntuale con tolleranza 0).
@@ -28,7 +28,7 @@
 - Far leggere l'informativa alle insegnanti e dire loro che usare il telefono è una scelta: altrimenti la segreteria le segna a mano.
 - Decidere: se la segreteria può aprire solo gli ultimi 60 giorni; come conservare e cancellare i file Excel scaricati; chi cambia sede a metà mese compare per tutto il mese nella sede nuova.
 - Provare la fotocamera su un iPhone vero, sulla Demo, dopo il merge (richiede la pagina servita da `app.kidville.it`); finché non è fatto su iPhone si usano le cifre. App Android 1.3 da firmare sull'altro Mac.
-- Applicare al database della CI `supabase/ci/timbrature_solo_ci.sql` (workflow «DB migrate (CI)») se si vuole che la prova E2E completa giri; senza, si salta e dice perché.
+- Applicare al database della CI, con il workflow «DB migrate (CI)» e in quest'ordine, `supabase/ci/utenti_archiviato_il_solo_ci.sql` e poi `supabase/migrations/20261216120902_timbrature_insegnanti.sql`: senza, la prova E2E completa FALLISCE dicendolo (non si salta).
 
 ---
 

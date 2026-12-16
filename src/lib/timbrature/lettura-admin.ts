@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { RUOLI_DIREZIONE } from '@/lib/auth/predicati-ruolo'
 import { leggiABlocchi, type QueryABlocchi } from '@/lib/db/leggi-a-blocchi'
-import { fallimento, type Esito, type RegoleSede } from './dati'
+import { fallimento, guasto, type Esito, type RegoleSede } from './dati'
 
 /**
  * Letture di contorno delle route della segreteria e del responsabile: nomi, schermo, persone della sede.
@@ -52,7 +52,7 @@ export async function nomiUtenti(db: SupabaseClient, ids: string[]): Promise<Esi
   const mappa = new Map<string, NomePersona>()
   for (const gruppo of aGruppi([...new Set(ids)])) {
     const { data, error } = await db.from('utenti').select('id, nome, cognome').in('id', gruppo)
-    if (error) return fallimento(error)
+    if (error) return guasto('timbrature/nomiUtenti:utenti', error)
     for (const r of (data ?? []) as Array<{ id: string; nome: string; cognome: string }>) {
       mappa.set(r.id, { nome: r.nome, cognome: r.cognome })
     }
@@ -64,7 +64,7 @@ export async function nomiSedi(db: SupabaseClient, ids: string[]): Promise<Esito
   const mappa = new Map<string, string>()
   for (const gruppo of aGruppi([...new Set(ids)])) {
     const { data, error } = await db.from('schools').select('id, nome').in('id', gruppo)
-    if (error) return fallimento(error)
+    if (error) return guasto('timbrature/nomiSedi:schools', error)
     for (const r of (data ?? []) as Array<{ id: string; nome: string }>) mappa.set(r.id, r.nome)
   }
   return ok(mappa)
@@ -105,7 +105,7 @@ async function utentiDellaSedeMadre(
     .is('archiviato_il', null)
   if (utenteId) q = q.eq('id', utenteId)
   const { data, error } = await q
-  if (error) return fallimento(error)
+  if (error) return guasto('timbrature/utentiDellaSedeMadre:utenti', error)
   return ok((data ?? []) as PersonaDirezione[])
 }
 
@@ -129,7 +129,7 @@ export async function direzioneDellaSede(
   // Le sedi aggiuntive (`utenti_scuole`) contano solo per l'admin, come in `scuoleDiUtente`: un coordinator vede la sua
   // sede madre e basta, e non può essere nominato responsabile di un'altra.
   const extra = await db.from('utenti_scuole').select('utente_id').eq('scuola_id', scuolaId)
-  if (extra.error) return fallimento(extra.error)
+  if (extra.error) return guasto('timbrature/direzioneDellaSede:utenti_scuole', extra.error)
   const ids = ((extra.data ?? []) as Array<{ utente_id: string }>).map((r) => r.utente_id).filter((id) => !persone.has(id))
   for (const gruppo of aGruppi(ids)) {
     const { data, error } = await db
@@ -138,7 +138,7 @@ export async function direzioneDellaSede(
       .in('id', gruppo)
       .eq('ruolo', RUOLO_ADMIN)
       .is('archiviato_il', null)
-    if (error) return fallimento(error)
+    if (error) return guasto('timbrature/direzioneDellaSede:utenti', error)
     for (const r of (data ?? []) as Array<{ id: string; nome: string; cognome: string }>) persone.set(r.id, r)
   }
   return ok([...persone.values()].sort((a, b) => a.cognome.localeCompare(b.cognome, 'it') || a.nome.localeCompare(b.nome, 'it')))
