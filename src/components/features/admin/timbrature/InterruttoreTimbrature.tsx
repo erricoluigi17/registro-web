@@ -10,7 +10,9 @@ import { useAzione } from './useAzione'
 import type { RispostaGiorno, RispostaRegole } from './tipi'
 
 const CAMPO = 'min-h-[44px] w-full rounded-xl border border-kidville-line bg-kidville-white px-3 font-maven text-[15px] text-kidville-ink'
-const Errore = ({ testo }: { testo: string | null }) => (testo ? <p role="alert" className="font-maven text-[14px] font-bold text-kidville-error">{testo}</p> : null)
+// Pulsante senza responsabile: aria-disabled non cambia l'aspetto da solo, lo si dipinge (stesse classi di AlunniArchiviatiView).
+const SPENTO = 'aria-disabled:border aria-disabled:border-kidville-neutral aria-disabled:bg-kidville-neutral-soft aria-disabled:text-kidville-sub'
+const Errore = ({ testo }: { testo: string | null }) => (testo ? <p role="alert" className="font-maven text-[14px] font-bold text-kidville-error-strong">{testo}</p> : null)
 
 /**
  * Responsabile e accensione delle timbrature di una sede. Sta in un componente solo perché lo usano due pagine
@@ -76,10 +78,10 @@ export function InterruttoreTimbrature({ scuolaId, regole: r, schermo, rinfresca
                   onNo={() => setChiedeSpegnimento(false)} onSi={() => void accensione.esegui(() => chiama(api('regole'), { ...opz, metodo: 'PUT', corpo: { scuola_id: scuolaId, attiva: false } }))} />
               )
             ) : !chiedeAccensione ? (
-              <Bottone aria-disabled={senzaResponsabile} onClick={() => { if (!senzaResponsabile) setChiedeAccensione(true) }}>{t('adminAccendi')}</Bottone>
+              <Bottone className={senzaResponsabile ? SPENTO : undefined} aria-disabled={senzaResponsabile} onClick={() => { if (!senzaResponsabile) setChiedeAccensione(true) }}>{t('adminAccendi')}</Bottone>
             ) : (
               <Conferma
-                testo={[t('adminAccendiAvviso'), testoOrario, t(schermo?.abbinato ? 'adminAccendiSchermoSi' : 'adminAccendiSchermoNo'), t('adminAccendiDomani')].join(' ')}
+                testo={[t('adminAccendiAvviso'), testoOrario, ...(schermo ? [t(schermo.abbinato ? 'adminAccendiSchermoSi' : 'adminAccendiSchermoNo')] : []), t('adminAccendiDomani')].join(' ')}
                 si={accensione.fase === 'invio' ? t('adminInvio') : t('adminAccendiConferma')} no={t('adminIndietro')} inVolo={accensione.inVolo}
                 onNo={() => setChiedeAccensione(false)} onSi={() => void accensione.esegui(() => chiama(api('regole'), { ...opz, metodo: 'PUT', corpo: { scuola_id: scuolaId, attiva: true } }))} />
             )}

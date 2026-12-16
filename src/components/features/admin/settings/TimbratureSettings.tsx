@@ -20,7 +20,7 @@ export function TimbratureSettings({ scuolaId }: { scuolaId: string }) {
   if (!regole.esito.ok) {
     return (
       <div className="grid gap-2">
-        <p role="alert" className="font-maven text-[14px] font-bold text-kidville-error">{regole.esito.testo}</p>
+        <p role="alert" className="font-maven text-[14px] font-bold text-kidville-error-strong">{regole.esito.testo}</p>
         <Bottone size="sm" onClick={() => void regole.ricarica()}>{t('adminRiprova')}</Bottone>
       </div>
     )
@@ -30,7 +30,7 @@ export function TimbratureSettings({ scuolaId }: { scuolaId: string }) {
   return (
     <div className="grid gap-4">
       <p className="font-maven text-[14px]">{t('impostazioniSpiega')}</p>
-      <InterruttoreTimbrature scuolaId={scuolaId} regole={regole.esito.dati} schermo={schermo} rinfresca={rinfresca} />
+      <InterruttoreTimbrature key={scuolaId} scuolaId={scuolaId} regole={regole.esito.dati} schermo={schermo} rinfresca={rinfresca} />
       <Link href="/admin/timbrature" className="inline-flex min-h-[44px] items-center font-maven text-[14px] font-bold underline">{t('impostazioniVaiAllaPagina')}</Link>
     </div>
   )

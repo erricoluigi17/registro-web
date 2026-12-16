@@ -10,6 +10,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 vi.mock('@/lib/logging/client', () => ({ logClient: vi.fn(), nomeErrore: () => 'ignoto' }))
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn() }) }))
 
+import { SchedaSchermo } from '@/components/features/admin/timbrature/SchedaSchermo'
 import { TimbratureSettings } from '@/components/features/admin/settings/TimbratureSettings'
 
 const json = (corpo: unknown, status = 200) =>
@@ -54,7 +55,7 @@ describe('Impostazioni · Timbrature insegnanti', () => {
   it('una sede mai accesa dice «Timbrature spente» e rimanda alla pagina Timbrature', async () => {
     await monta()
     expect(screen.getByRole('heading', { name: 'Timbrature spente' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Vai a orari, schermo e quadro' })).toHaveAttribute('href', expect.stringContaining('/admin/timbrature'))
+    expect(screen.getByRole('link', { name: 'Vai alla pagina Timbrature' })).toHaveAttribute('href', expect.stringContaining('/admin/timbrature'))
   })
 
   it('accendere chiede conferma; il sì manda UNA PUT e poi lo stato diventa «Timbrature accese»', async () => {
@@ -101,7 +102,7 @@ describe('Impostazioni · Timbrature insegnanti', () => {
     await monta()
     fireEvent.click(screen.getByRole('button', { name: 'Accendi le timbrature' }))
     fireEvent.click(screen.getByRole('button', { name: 'Sì, accendi' }))
-    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(await screen.findByText('Non è stato salvato niente. Riprova.')).toBeInTheDocument()
     await waitFor(() => expect(put()).toHaveLength(1))
     expect(screen.getByRole('heading', { name: 'Timbrature spente' })).toBeInTheDocument()
   })
@@ -110,5 +111,56 @@ describe('Impostazioni · Timbrature insegnanti', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'giù' }, 500)))
     render(<TimbratureSettings scuolaId="sede-uno" />)
     expect(await screen.findByRole('button', { name: 'Riprova' })).toBeInTheDocument()
+  })
+
+  it('senza responsabile il pulsante di accensione è dipinto da spento', async () => {
+    corpoRegole = regole({ responsabile: null }, { responsabileId: null })
+    await monta()
+    const b = screen.getByRole('button', { name: 'Accendi le timbrature' })
+    expect(b).toHaveAttribute('aria-disabled', 'true')
+    expect(b.className).toContain('aria-disabled:bg-kidville-neutral-soft')
+    expect(b.className).toContain('aria-disabled:text-kidville-sub')
+  })
+
+  it('con il responsabile il pulsante non è dipinto da spento', async () => {
+    await monta()
+    expect(screen.getByRole('button', { name: 'Accendi le timbrature' }).className).not.toContain('aria-disabled:bg-kidville-neutral-soft')
+  })
+
+  it('lettura del giorno in errore: la conferma non dice niente sullo schermo', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      richieste.push({ url, metodo: init?.method ?? 'GET', corpo: null })
+      if (url.includes('/giorno')) return json({ error: 'giù' }, 500)
+      return json(corpoRegole)
+    }))
+    await monta()
+    fireEvent.click(screen.getByRole('button', { name: 'Accendi le timbrature' }))
+    expect(await screen.findByRole('button', { name: 'Sì, accendi' })).toBeInTheDocument()
+    expect(screen.queryByText(/schermo è|schermo non è/i)).not.toBeInTheDocument()
+  })
+
+  it('con lo schermo non collegato la conferma lo dice', async () => {
+    await monta()
+    fireEvent.click(screen.getByRole('button', { name: 'Accendi le timbrature' }))
+    expect(await screen.findByText(/Lo schermo non è ancora collegato/)).toBeInTheDocument()
+  })
+
+  it('cambiando sede con la conferma aperta la conferma si chiude e nessuna PUT parte', async () => {
+    const { rerender } = render(<TimbratureSettings scuolaId="sede-uno" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Accendi le timbrature' }))
+    expect(screen.getByRole('button', { name: 'Sì, accendi' })).toBeInTheDocument()
+    rerender(<TimbratureSettings scuolaId="sede-due" />)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sì, accendi' })).not.toBeInTheDocument())
+    expect(put()).toHaveLength(0)
+  })
+
+  it('SchedaSchermo: dopo l’accensione parte onCambio', async () => {
+    const onCambio = vi.fn()
+    render(<SchedaSchermo scuolaId="sede-uno" onCambio={onCambio} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Accendi le timbrature' }))
+    expect(onCambio).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Sì, accendi' }))
+    await waitFor(() => expect(onCambio).toHaveBeenCalledTimes(1))
+    expect(put()).toHaveLength(1)
   })
 })

@@ -289,6 +289,6 @@
   "adminRientrataConferma": "Sì, è rientrata",
   "adminInserisciPrimaEntrata": "Per questa persona non c’è nessuna timbratura: inserisci prima l’entrata.",
   "adminRientraInQuestoGiorno": "Rientra in questo giorno",
-  "impostazioniSpiega": "Qui accendi o spegni le timbrature delle insegnanti, solo per la sede scelta. Le altre sedi non cambiano. Una sede nuova parte con le timbrature spente.",
-  "impostazioniVaiAllaPagina": "Vai a orari, schermo e quadro"
+  "impostazioniSpiega": "Le insegnanti segnano entrata e uscita con il telefono, leggendo il codice sullo schermo all’ingresso. Qui accendi o spegni le timbrature solo per la sede scelta: le altre non cambiano. Ogni sede parte spenta.",
+  "impostazioniVaiAllaPagina": "Vai alla pagina Timbrature"
 }
