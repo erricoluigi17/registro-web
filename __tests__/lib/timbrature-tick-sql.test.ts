@@ -137,6 +137,7 @@ describe('timbrature_controllo_tick: il giorno e l’ora di Roma', () => {
     expect(await prova('2026-12-14T05:29:00Z')).toBe(0)
     expect(await prova('2026-12-14T05:30:00Z')).toBe(1)
     expect(await prova('2026-12-14T18:30:00Z')).toBe(1)
+    expect(await prova('2026-12-14T18:30:59.999Z')).toBe(1) // il giro delle 19:30 non salta per via dei secondi e dei millisecondi
     expect(await prova('2026-12-14T18:31:00Z')).toBe(0)
   })
 

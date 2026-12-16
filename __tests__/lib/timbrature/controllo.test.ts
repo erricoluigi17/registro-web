@@ -6,6 +6,9 @@ vi.mock('@/lib/logging/logger', () => ({ ...log, EVENTI_PERSISTITI: new Set(['cr
 const notifiche = vi.hoisted(() => ({ notificaEvento: vi.fn<(...a: unknown[]) => Promise<void>>() }))
 vi.mock('@/lib/notifiche/triggers', () => notifiche)
 
+const config = vi.hoisted(() => ({ isNotificaAbilitata: vi.fn<(...a: unknown[]) => Promise<boolean>>() }))
+vi.mock('@/lib/notifiche/config', () => config)
+
 const staff = vi.hoisted(() => ({ staffScuola: vi.fn<(...a: unknown[]) => Promise<string[]>>() }))
 vi.mock('@/lib/notifiche/destinatari', () => staff)
 
@@ -186,7 +189,7 @@ describe('decidiMessaggi · correzioni 1', () => {
     const sera = { vistoIl: '2026-12-13T16:00:00.000Z' }
     const momenti = ['07:45', '08:10', '09:10', '10:30', '15:00'].map((h) => decidi(gruppo(3), h, sera)[0].momento)
     expect(new Set(momenti).size).toBe(1)
-    expect(momenti[0]).toBe('s2026-12-13T16:00:00.000Z')
+    expect(momenti[0]).toBe('s2026-12-13T16')
   })
 
   it('si riaccende alle 9 e si rispegne alle 11: un SECONDO avviso, con un’altra chiave', () => {
@@ -194,6 +197,18 @@ describe('decidiMessaggi · correzioni 1', () => {
     const secondo = decidi(gruppo(3), '11:10', { vistoIl: istante('10:58') })[0]
     expect(secondo.tipo).toBe('timbrature_schermo_spento')
     expect(secondo.momento).not.toBe(primo.momento)
+  })
+
+  it('rete che cade e torna: 4 cadute nella stessa ora = UN avviso (la chiave porta data e ora, senza minuti)', () => {
+    const momenti = ['08:05', '08:20', '08:35', '08:50'].map((visto) => decidi(gruppo(3), '09:50', { vistoIl: istante(visto) })).map((m) => m[0]?.momento)
+    expect(momenti.every((m) => m === momenti[0])).toBe(true)
+    expect(momenti[0]).toBe('s2026-12-14T07')
+  })
+
+  it('una caduta alle 9 e una alle 11 sono due avvisi', () => {
+    const alle9 = decidi(gruppo(3), '09:30', { vistoIl: istante('09:05') })[0]
+    const alle11 = decidi(gruppo(3), '11:30', { vistoIl: istante('11:05') })[0]
+    expect(alle9.momento).not.toBe(alle11.momento)
   })
 
   it('schermo mai abbinato: chiave fissa per il giorno', () => {
@@ -294,6 +309,8 @@ interface Fondale {
   /** Le chiavi di deduplica che esistono già in `notifiche`. */
   esistenti?: string[]
   notificheErrore?: unknown
+  /** La lunghezza di ogni blocco di chiavi cercato. */
+  blocchi?: number[]
   aggiornata?: { data?: unknown; error?: unknown }
 }
 
@@ -309,11 +326,13 @@ function dbFinto(o: Fondale = {}) {
       if (t === 'notifiche') {
         return {
           select: () => ({
-            in: (_c: string, chiavi: string[]) =>
-              Promise.resolve({
+            in: (_c: string, chiavi: string[]) => {
+              o.blocchi?.push(chiavi.length)
+              return Promise.resolve({
                 data: o.notificheErrore ? null : (o.esistenti ?? []).filter((k) => chiavi.includes(k)).map((k) => ({ chiave_dedup: k })),
                 error: o.notificheErrore ?? null,
-              }),
+              })
+            },
           }),
         }
       }
@@ -329,8 +348,9 @@ const chiaviDi = () =>
   })
 
 beforeEach(() => {
-  for (const m of [log.logEvento, log.logErrore, notifiche.notificaEvento, staff.staffScuola, dati.leggiRegole, dati.leggiGiornate]) m.mockReset()
+  for (const m of [log.logEvento, log.logErrore, config.isNotificaAbilitata, notifiche.notificaEvento, staff.staffScuola, dati.leggiRegole, dati.leggiGiornate]) m.mockReset()
   notifiche.notificaEvento.mockResolvedValue(undefined)
+  config.isNotificaAbilitata.mockResolvedValue(true)
   staff.staffScuola.mockResolvedValue([SEGR, RESP])
   dati.leggiRegole.mockResolvedValue({ ok: true, data: [regole] })
   dati.leggiGiornate.mockResolvedValue({ ok: true, data: [persona(1), persona(2), persona(3, { stato: 'puntuale', entrata: istante('07:58') }), persona(4)] })
@@ -392,6 +412,30 @@ describe('eseguiControlloTimbrature', () => {
     const esito = await eseguiControlloTimbrature(dbFinto({ notificheErrore: { code: '42703' } }), ora('08:10'))
     expect(esito.nuovi).toBe(4)
     expect(log.logEvento.mock.calls.filter((c) => c[1] === 'warn' && (c[2] as { esito?: string }).esito === 'chiavi-non-lette')).toHaveLength(0)
+  })
+
+  it('un tipo spento dalla sede non conta e non fa partire la push: la sua chiave non nascerebbe mai', async () => {
+    config.isNotificaAbilitata.mockImplementation(async (_db, tipo) => tipo !== 'timbrature_promemoria')
+    const esito = await eseguiControlloTimbrature(dbFinto(), ora('08:10'))
+    expect(esito).toEqual({ ok: true, sedi: 1, avvisi: 1, promemoria: 0, nuovi: 1 })
+    expect(notifiche.notificaEvento.mock.calls.map((c) => (c[1] as { tipo: string }).tipo)).toEqual(['timbrature_non_timbrate'])
+    expect(config.isNotificaAbilitata).toHaveBeenCalledWith(expect.anything(), 'timbrature_promemoria', SEDE)
+  })
+
+  it('tutti i tipi spenti: nessuna notifica, nuovi 0 (la route non spedisce a vuoto a ogni giro)', async () => {
+    config.isNotificaAbilitata.mockResolvedValue(false)
+    expect(await eseguiControlloTimbrature(dbFinto(), ora('08:10'))).toEqual({ ok: true, sedi: 1, avvisi: 0, promemoria: 0, nuovi: 0 })
+    expect(notifiche.notificaEvento).not.toHaveBeenCalled()
+  })
+
+  it('le chiavi si cercano a blocchi di al massimo 20', async () => {
+    const blocchi: number[] = []
+    const molte = [persona(100, { stato: 'puntuale', entrata: istante('07:58') }), ...Array.from({ length: 30 }, (_, i) => persona(i + 1))]
+    dati.leggiGiornate.mockResolvedValue({ ok: true, data: molte })
+    await eseguiControlloTimbrature(dbFinto({ blocchi }), ora('08:05'))
+    expect(blocchi.length).toBeGreaterThan(1)
+    expect(Math.max(...blocchi)).toBeLessThanOrEqual(20)
+    expect(blocchi.reduce((a, b) => a + b, 0)).toBe(30)
   })
 
   it('un giro senza niente da dire non chiama la notifica e resta ok', async () => {

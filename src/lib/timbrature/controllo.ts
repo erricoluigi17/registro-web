@@ -3,6 +3,7 @@ import { dataCivile } from '@/i18n/config'
 import { aBlocchi } from '@/lib/db/blocchi'
 import { istanteCivile } from '@/lib/format/confini-giorno'
 import { logErrore, logEvento } from '@/lib/logging/logger'
+import { isNotificaAbilitata } from '@/lib/notifiche/config'
 import { staffScuola } from '@/lib/notifiche/destinatari'
 import { notificaEvento } from '@/lib/notifiche/triggers'
 import { fallimento, leggiGiornate, leggiRegole, type GiornataPersona, type RegoleSede } from './dati'
@@ -124,9 +125,10 @@ export function decidiMessaggi(p: {
     const visto = schermo?.vistoIl ? Date.parse(schermo.vistoIl) : Number.NaN
     const spento = schermo === null || Number.isNaN(visto) || t - visto > SCHERMO_NON_VISTO_MS
     if (spento) {
-      // UN avviso per ogni spegnimento: la chiave porta l'ultimo istante in cui lo schermo è stato visto, che finché resta spento
-      // non cambia. Spento dalla sera prima = un avviso in tutta la giornata; si riaccende e si rispegne = un secondo avviso.
-      const momento = `s${schermo?.vistoIl ?? 'mai'}`
+      // La chiave porta DATA E ORA (senza minuti) dell'ultima volta che lo schermo è stato visto, che finché resta spento non cambia:
+      // spento dalla sera prima = un avviso in tutta la giornata; con la rete che cade e torna, al massimo uno all'ora (quattro
+      // cadute nella stessa ora sono un avviso solo); cadute in ore diverse = avvisi diversi.
+      const momento = `s${Number.isNaN(visto) ? 'mai' : new Date(visto).toISOString().slice(0, 13)}`
       // Con lo schermo spento nessuno può timbrare: dire chi non l'ha fatto sarebbe dare la colpa alle persone.
       return [
         {
@@ -247,7 +249,7 @@ interface RigaSede {
 }
 
 /** Chiavi lette per volta: sono lunghe (~110 caratteri) e PostgREST le mette in query string. */
-const CHIAVI_PER_QUERY = 40
+const CHIAVI_PER_QUERY = 20
 
 /**
  * Quali chiavi di deduplica esistono già. Un errore si registra e vale «nessuna esiste»: il database tiene comunque una riga sola
@@ -344,9 +346,17 @@ export async function eseguiControlloTimbrature(db: SupabaseClient, adesso: Date
         .map((m) => ({ m, utenteIds: m.destinatari === 'staff' ? staff : m.utenteId ? [m.utenteId] : [] }))
         .filter((x) => x.utenteIds.length > 0)
 
+      // Un tipo spento dalla sede non produce mai la sua chiave: contarlo per «nuovo» a ogni giro lancerebbe la spedizione a
+      // vuoto ogni 5 minuti e farebbe un battito falso. `notificaEvento` rifà lo stesso controllo (con la cache), ma qui serve prima.
+      const abilitati = new Map<string, boolean>()
+      for (const tipo of new Set(conDestinatari.map((x) => x.m.tipo))) {
+        abilitati.set(tipo, await isNotificaAbilitata(db, tipo, r.scuolaId))
+      }
+      const daMandare = conDestinatari.filter((x) => abilitati.get(x.m.tipo) !== false)
+
       // Nuovo = almeno un destinatario senza la sua chiave. Un messaggio già in coda non si conta e non fa partire la push.
-      const esistenti = await chiaviEsistenti(db, conDestinatari.flatMap((x) => x.utenteIds.map((u) => chiave(x.m, u))))
-      for (const { m, utenteIds } of conDestinatari) {
+      const esistenti = await chiaviEsistenti(db, daMandare.flatMap((x) => x.utenteIds.map((u) => chiave(x.m, u))))
+      for (const { m, utenteIds } of daMandare) {
         if (utenteIds.every((u) => esistenti.has(chiave(m, u)))) continue
         await notificaEvento(db, {
           tipo: m.tipo,

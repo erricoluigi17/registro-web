@@ -52,12 +52,12 @@ SET search_path TO 'public', 'pg_temp'
 AS $$
 declare base text; segreto text; origine text; v_roma timestamp; v_oggi date;
 begin
-  -- 1. Il server solo se c'è lavoro: giorno e ora di Roma, poi una sede accesa e non chiusa oggi. Vedi la testata.
+  -- 1. Il server solo se c'è lavoro: giorno e ora di Roma (il confine delle 19:30 si confronta sul MINUTO: il giro delle 19:30:00,3 non salta), poi una sede accesa e non chiusa oggi. Vedi la testata.
   v_roma := p_adesso at time zone 'Europe/Rome';
   v_oggi := v_roma::date;
   if extract(isodow from v_roma) not between 1 and 6
      or v_roma::time < time '06:30'
-     or v_roma::time > time '19:30' then
+     or date_trunc('minute', v_roma)::time > time '19:30' then
     return;
   end if;
   if not exists (
