@@ -98,6 +98,9 @@ export const EVENTI_NOTI = new Set([
     // ancora cliente. Non è `iscrizione` (la domanda vera, con i dati del bambino) né `crm` (le operazioni della
     // segreteria e dell'assistente sulle schede): «quante richieste arrivano dalla pagina?» deve essere UNA query.
     'visita',
+    // `timbrature` (16/12/2026): le entrate e uscite delle insegnanti (schermo all'ingresso, timbratura, avviso del mattino).
+    // Solo uuid, numeri e motivi da elenco: mai il codice, mai il segreto, mai un nome.
+    'timbrature',
     // Infrastruttura. `db`/`rpc`/`storage`/`auth`/`altro` sono le aree di `supabase-fetch`,
     // `esterno` il default di `externalFetch`, `email`/`push` i suoi due chiamanti nominati,
     // `route` la riga di esito di `withRoute`, `app_log` il sink che si segnala da solo,

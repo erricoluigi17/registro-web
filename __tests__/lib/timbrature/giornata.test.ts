@@ -190,7 +190,7 @@ describe('turnoDelGiorno', () => {
 
   it('eccezione 9-13 dal 15 (lunedì): il 8 vale 8-16, il 15 vale 9-13, tolleranza di sede', () => {
     const base: OrarioSede[] = [{ dal: '2027-01-01', inizio: '08:00', fine: '16:00', giorni: [1, 2, 3, 4, 5], tolleranzaMin: 10 }]
-    const ecc: TurnoPersonale[] = [{ giornoSettimana: 1, inizio: '09:00:00', fine: '13:00:00', dal: '2027-03-15', al: null }]
+    const ecc: TurnoPersonale[] = [{ giornoSettimana: 1, inizio: '09:00:00', fine: '13:00:00', dal: '2027-03-15', al: null, creatoIl: '2027-01-01T00:00:00Z' }]
     expect(turnoDelGiorno(base, ecc, '2027-03-08')).toEqual({ inizio: '08:00', fine: '16:00', tolleranzaMin: 10 })
     expect(turnoDelGiorno(base, ecc, '2027-03-15')).toEqual({ inizio: '09:00', fine: '13:00', tolleranzaMin: 10 })
     expect(turnoDelGiorno(base, ecc, '2027-03-16')).toEqual({ inizio: '08:00', fine: '16:00', tolleranzaMin: 10 }) // martedì
@@ -198,17 +198,93 @@ describe('turnoDelGiorno', () => {
 
   it('eccezione con inizio nullo = non lavora; scaduta (al) non vale; vince la più recente', () => {
     const base: OrarioSede[] = [{ dal: '2027-01-01', inizio: '08:00', fine: '16:00', giorni: [1, 2, 3, 4, 5], tolleranzaMin: 10 }]
-    const riposo: TurnoPersonale = { giornoSettimana: 1, inizio: null, fine: null, dal: '2027-03-01', al: '2027-03-14' }
+    const riposo: TurnoPersonale = { giornoSettimana: 1, inizio: null, fine: null, dal: '2027-03-01', al: '2027-03-14', creatoIl: '2027-01-01T00:00:00Z' }
     expect(turnoDelGiorno(base, [riposo], '2027-03-08')).toBeNull()
     expect(turnoDelGiorno(base, [riposo], '2027-03-15')).not.toBeNull()
-    const a: TurnoPersonale = { giornoSettimana: 1, inizio: '09:00', fine: '13:00', dal: '2027-03-01', al: null }
-    const b: TurnoPersonale = { giornoSettimana: 1, inizio: '10:00', fine: '14:00', dal: '2027-03-08', al: null }
+    const a: TurnoPersonale = { giornoSettimana: 1, inizio: '09:00', fine: '13:00', dal: '2027-03-01', al: null, creatoIl: '2027-01-01T00:00:00Z' }
+    const b: TurnoPersonale = { giornoSettimana: 1, inizio: '10:00', fine: '14:00', dal: '2027-03-08', al: null, creatoIl: '2027-01-01T00:00:00Z' }
     expect(turnoDelGiorno(base, [a, b], '2027-03-08')?.inizio).toBe('10:00')
   })
 
   it('un\'eccezione può far lavorare in un giorno che la sede non copre (sabato)', () => {
     const base: OrarioSede[] = [{ dal: '2027-01-01', inizio: '08:00', fine: '16:00', giorni: [1, 2, 3, 4, 5], tolleranzaMin: 10 }]
-    const sab: TurnoPersonale[] = [{ giornoSettimana: 6, inizio: '09:00', fine: '12:00', dal: '2027-01-01', al: null }]
+    const sab: TurnoPersonale[] = [{ giornoSettimana: 6, inizio: '09:00', fine: '12:00', dal: '2027-01-01', al: null, creatoIl: '2027-01-01T00:00:00Z' }]
     expect(turnoDelGiorno(base, sab, '2027-03-13')).toEqual({ inizio: '09:00', fine: '12:00', tolleranzaMin: 10 })
+  })
+})
+
+describe('correzioni 1', () => {
+  const u = (iso: string) => ent(iso, { verso: 'uscita' })
+
+  it('tolleranza 0: 07:55 e 08:00:00 sono puntuali con 0 minuti; 08:01 è ritardo', () => {
+    const t0: Turno = { inizio: '08:00', fine: '16:00', tolleranzaMin: 0 }
+    const run = (iso: string) =>
+      statoGiornata({ giorno: G, turno: t0, timbrature: [ent(iso)], variazioni: [], decisioni: [], adesso: new Date('2027-03-26T11:00:00Z') })
+    expect(run('2027-03-26T06:55:00Z')).toMatchObject({ stato: 'puntuale', minutiRitardo: 0 })
+    expect(run('2027-03-26T07:00:00Z')).toMatchObject({ stato: 'puntuale', minutiRitardo: 0 })
+    expect(run('2027-03-26T07:01:00Z')).toMatchObject({ stato: 'ritardo_da_decidere', minutiRitardo: 1 })
+  })
+
+  it('puntuale = 0 minuti di ritardo anche se entra 9 minuti dopo', () => {
+    expect(calcola([ent('2027-03-26T07:09:59Z')]).minutiRitardo).toBe(0)
+  })
+
+  it('un annullamento datato il giorno dopo annulla l\'entrata del 26', () => {
+    const a = ent('2027-03-26T07:30:00Z')
+    const x = ent('2027-03-27T07:00:00Z', { annullaId: a.id, soloAnnulla: true })
+    const r = calcola([a, x], { adesso: '2027-03-26T11:00:00Z' })
+    expect(r.entrata).toBeNull()
+    expect(r.stato).toBe('non_timbrato')
+  })
+
+  it('due eccezioni con lo stesso dal: vince la più recente per creatoIl, in entrambi gli ordini', () => {
+    const base: OrarioSede[] = [{ dal: '2027-01-01', inizio: '08:00', fine: '16:00', giorni: [1, 2, 3, 4, 5], tolleranzaMin: 10 }]
+    const vecchia: TurnoPersonale = { giornoSettimana: 1, inizio: '09:00', fine: '13:00', dal: '2027-03-01', al: null, creatoIl: '2027-02-01T10:00:00Z' }
+    const nuova: TurnoPersonale = { giornoSettimana: 1, inizio: '10:00', fine: '14:00', dal: '2027-03-01', al: null, creatoIl: '2027-02-02T10:00:00Z' }
+    expect(turnoDelGiorno(base, [vecchia, nuova], '2027-03-08')?.inizio).toBe('10:00')
+    expect(turnoDelGiorno(base, [nuova, vecchia], '2027-03-08')?.inizio).toBe('10:00')
+  })
+
+  it('confine della concordata: 09:09:59 comunicato, 09:10:00 da decidere', () => {
+    const v = { variazioni: [conc('09:00')] }
+    expect(calcola([ent('2027-03-26T08:09:59Z')], v).stato).toBe('ritardo_comunicato')
+    expect(calcola([ent('2027-03-26T08:10:00Z')], v).stato).toBe('ritardo_da_decidere')
+  })
+
+  it('eccezione valida nel suo giorno al, non più il lunedì dopo', () => {
+    const base: OrarioSede[] = [{ dal: '2027-01-01', inizio: '08:00', fine: '16:00', giorni: [1, 2, 3, 4, 5], tolleranzaMin: 10 }]
+    const e: TurnoPersonale[] = [{ giornoSettimana: 1, inizio: '09:00', fine: '13:00', dal: '2027-03-01', al: '2027-03-15', creatoIl: '2027-02-01T00:00:00Z' }]
+    expect(turnoDelGiorno(base, e, '2027-03-15')?.inizio).toBe('09:00')
+    expect(turnoDelGiorno(base, e, '2027-03-22')?.inizio).toBe('08:00')
+  })
+
+  it('ora malformata: RangeError esplicito', () => {
+    const base: OrarioSede[] = [{ dal: '2027-01-01', inizio: '8:00', fine: '16:00', giorni: [1, 2, 3, 4, 5], tolleranzaMin: 10 }]
+    expect(() => turnoDelGiorno(base, [], '2027-03-08')).toThrow(RangeError)
+    expect(() => calcola([], { variazioni: [conc('')] })).toThrow(RangeError)
+  })
+
+  it('entrata concordata prima dell\'inizio del turno vale come l\'inizio', () => {
+    const r = calcola([], { variazioni: [conc('07:00')], adesso: '2027-03-26T07:09:00Z' })
+    expect(r.oraAttesa).toBe('08:00')
+    expect(r.stato).toBe('in_attesa')
+    expect(calcola([], { variazioni: [conc('07:00')], adesso: '2027-03-26T07:10:00Z' }).stato).toBe('non_timbrato')
+  })
+
+  it('assenza segnata ma con una sola uscita valida: l\'assenza non conta', () => {
+    const v = { variazioni: [assenza()] }
+    expect(calcola([u('2027-03-26T10:00:00Z')], { ...v, adesso: '2027-03-26T11:00:00Z' }).stato).toBe('non_timbrato')
+    expect(calcola([u('2027-03-26T10:00:00Z')], { ...v, adesso: '2027-03-26T07:05:00Z' }).stato).toBe('in_attesa')
+  })
+
+  it('la riga 00:30 del 26 (23:30Z del 25) conta come del 26', () => {
+    const r = calcola([ent('2027-03-25T23:30:00Z')])
+    expect(r.entrata).toBe('2027-03-25T23:30:00Z')
+    expect(r.stato).toBe('puntuale')
+  })
+
+  it('più entrate concordate: vale la più tarda', () => {
+    const r = calcola([], { variazioni: [conc('09:00'), conc('10:00')], adesso: '2027-03-26T08:00:00Z' })
+    expect(r.oraAttesa).toBe('10:00')
   })
 })

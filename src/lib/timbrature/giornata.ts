@@ -21,6 +21,8 @@ export interface TurnoPersonale {
   fine: string | null
   dal: string
   al: string | null
+  /** ISO: a parità di `dal` vince l'eccezione creata per ultima. */
+  creatoIl: string
 }
 export interface Turno {
   inizio: string
@@ -70,7 +72,9 @@ export interface EsitoGiornata {
 }
 
 /** Nel database le ore arrivano come 'HH:MM:SS': qui si tengono 'HH:MM'. */
+const FORMA_ORA = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/
 function hhmm(ora: string): string {
+  if (!FORMA_ORA.test(ora)) throw new RangeError('Ora malformata: attesa HH:MM o HH:MM:SS')
   return ora.slice(0, 5)
 }
 
@@ -114,9 +118,12 @@ export function turnoDelGiorno(
   const iso = giornoIso(giorno)
   const eccezione = turni
     .filter((t) => t.giornoSettimana === iso && t.dal <= giorno && (t.al === null || t.al >= giorno))
-    .sort((a, b) => (a.dal < b.dal ? 1 : a.dal > b.dal ? -1 : 0))[0]
+    // Più recente `dal`; a parità, l'ultima creata: l'esito non dipende dall'ordine delle righe.
+    .sort((a, b) =>
+      a.dal < b.dal ? 1 : a.dal > b.dal ? -1 : ms(b.creatoIl) - ms(a.creatoIl),
+    )[0]
   if (eccezione) {
-    if (!eccezione.inizio) return null
+    if (eccezione.inizio === null) return null
     return {
       inizio: hhmm(eccezione.inizio),
       fine: hhmm(eccezione.fine ?? orario.fine),
@@ -144,8 +151,9 @@ export function statoGiornata(p: {
   decisioni: Decisione[]
   adesso: Date
 }): EsitoGiornata {
-  const validi = timbratureValide(
-    p.timbrature.filter((t) => dataCivile(new Date(t.avvenutaIl)) === p.giorno),
+  // Prima gli annullamenti su TUTTE le righe (uno può essere datato il giorno dopo), poi il filtro sul giorno.
+  const validi = timbratureValide(p.timbrature).filter(
+    (t) => dataCivile(new Date(t.avvenutaIl)) === p.giorno,
   )
   const entrate = validi.filter((t) => t.verso === 'entrata')
   const uscite = validi.filter((t) => t.verso === 'uscita')
@@ -156,27 +164,33 @@ export function statoGiornata(p: {
   if (!p.turno) return { ...base, stato: 'riposo', minutiRitardo: 0, oraAttesa: null }
 
   const { turno } = p
-  const tolleranzaMs = turno.tolleranzaMin * 60_000
+  // Con tolleranza 0 l'ingresso alle 08:00:00 è comunque puntuale: la soglia è almeno un minuto.
+  const sogliaMin = Math.max(turno.tolleranzaMin, 1)
+  const tolleranzaMs = sogliaMin * 60_000
   const istanteDi = (ora: string): number => {
     const iso = istanteCivile(p.giorno, `${hhmm(ora)}:00`)
     return iso ? ms(iso) : Number.NaN
   }
 
-  const concordate = p.variazioni.filter((v) => v.tipo === 'entrata_concordata' && v.ora && copre(v, p.giorno))
+  const concordate = p.variazioni.filter((v) => v.tipo === 'entrata_concordata' && v.ora !== null && copre(v, p.giorno))
   // Più entrate concordate lo stesso giorno non dovrebbero esistere: se capita vale la più tarda.
-  const oraConcordata = concordate.map((v) => hhmm(v.ora as string)).sort().pop() ?? null
+  const piuTarda = concordate.map((v) => hhmm(v.ora as string)).sort().pop() ?? null
+  // Una concordata prima dell'inizio del turno vale come l'inizio.
+  const oraConcordata = piuTarda === null ? null : piuTarda < turno.inizio ? turno.inizio : piuTarda
   const oraAttesa = oraConcordata ?? turno.inizio
   const assenza = p.variazioni.some((v) => v.tipo === 'assenza' && copre(v, p.giorno))
 
   if (!entrata) {
-    if (assenza) return { ...base, stato: 'assente', minutiRitardo: 0, oraAttesa }
+    // L'assenza non regge davanti a una qualunque timbratura valida (anche la sola uscita).
+    if (assenza && validi.length === 0) return { ...base, stato: 'assente', minutiRitardo: 0, oraAttesa }
     const scadenza = istanteDi(oraAttesa) + tolleranzaMs
     const stato = p.adesso.getTime() < scadenza ? 'in_attesa' : 'non_timbrato'
     return { ...base, stato, minutiRitardo: 0, oraAttesa }
   }
 
-  const minuti = Math.max(0, Math.floor((ms(entrata) - istanteDi(turno.inizio)) / 60_000))
-  if (minuti < turno.tolleranzaMin) return { ...base, stato: 'puntuale', minutiRitardo: minuti, oraAttesa }
+  // «Puntuale» si decide sul valore con segno (chi arriva in anticipo ha minuti negativi).
+  const minuti = Math.floor((ms(entrata) - istanteDi(turno.inizio)) / 60_000)
+  if (minuti < sogliaMin) return { ...base, stato: 'puntuale', minutiRitardo: 0, oraAttesa }
 
   const ultima = [...p.decisioni].sort((a, b) => ms(b.decisaIl) - ms(a.decisaIl))[0]
   if (ultima) {

@@ -4,5 +4,12 @@
   "lettoreNegato": "Camera access is not allowed. To use it, open your phone settings, go to the app permissions and turn the camera on. Meanwhile you can type the code.",
   "lettoreAssente": "No camera was found on this phone. You can type the code.",
   "lettoreNonSupportato": "This phone cannot read the code with the camera. You can type the code.",
-  "lettoreErrore": "The camera could not be opened. You can try again or type the code."
+  "lettoreErrore": "The camera could not be opened. You can try again or type the code.",
+  "schermoTitolo": "Clock in with your phone",
+  "schermoIstruzioneQr": "Scan the code with the Kidville app",
+  "schermoIstruzioneCifre": "Or type this code",
+  "schermoQrEtichetta": "QR code for clocking in",
+  "schermoScadeTra": "Changes in {secondi} s",
+  "schermoNonDisponibile": "Code not available, please tell the office",
+  "schermoFuoriOrario": "Outside opening hours"
 }

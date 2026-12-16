@@ -7,8 +7,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 
 export type Canale = 'qr' | 'cifre'
 
-/** Il QR porta questo prefisso davanti ai 16 caratteri del codice: lo toglie chi lo legge, prima di `codiceValido`. */
-export const PREFISSO_QR = 'KVT1:'
+// Le costanti stanno in un file senza import: il browser non si tira dietro `node:crypto`.
+export { PREFISSO_QR } from './costanti'
 
 /** Numero della finestra di `secondi` secondi in cui cade `adesso` (epoca Unix, quindi indipendente dal fuso). */
 export function finestraDi(secondi: number, adesso: Date): number {

@@ -1,5 +1,7 @@
+import { createHmac } from 'node:crypto'
 import { describe, it, expect } from 'vitest'
 import { codiceSchermo, codiceValido, finestraDi, PREFISSO_QR } from '@/lib/timbrature/codice'
+import { PREFISSO_QR as DA_COSTANTI } from '@/lib/timbrature/costanti'
 
 const S = 'segreto-di-prova'
 const T0 = new Date('2027-03-26T07:00:00Z') // 08:00:00 di Roma, allineato alle finestre di 10 e 20 s
@@ -50,5 +52,18 @@ describe('codici a rotazione', () => {
   it('il codice giusto di un altro segreto è rifiutato', () => {
     const altro = codiceSchermo('altro-segreto', 'qr', finestraDi(10, T0))
     expect(codiceValido(S, 'qr', altro, 10, T0)).toBe(false)
+  })
+
+  it('le cifre coincidono con un HMAC RFC 4226 calcolato a parte, canale incluso', () => {
+    const f = 12345
+    const h = createHmac('sha256', S).update(`cifre:${f}`).digest()
+    const o = h[h.length - 1] & 0xf
+    const n = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]
+    expect(codiceSchermo(S, 'cifre', f)).toBe(String(n % 1_000_000).padStart(6, '0'))
+    expect(codiceSchermo(S, 'qr', f)).toBe(createHmac('sha256', S).update(`qr:${f}`).digest('base64url').slice(0, 16))
+  })
+
+  it('PREFISSO_QR è ri-esportato da costanti.ts', () => {
+    expect(PREFISSO_QR).toBe(DA_COSTANTI)
   })
 })
