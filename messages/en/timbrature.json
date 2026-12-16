@@ -285,7 +285,8 @@
   "adminSedeLinkNonTua": "The location in the link is not one of yours: showing the location you had chosen.",
   "adminGiorniFinoSpegnimento": "Clock-in is switched off for this location: you are looking at a day recorded before it was switched off.",
   "adminRientrata": "Back at work",
-  "adminRientrataAvviso": "The absence ends yesterday: from today she is expected at her usual schedule. Days already past stay absent.",
+  "adminRientrataAvviso": "The absence ends on {fine}. From {inizio} she is expected at her usual schedule. Earlier days stay absent.",
   "adminRientrataConferma": "Yes, back at work",
-  "adminInserisciPrimaEntrata": "This person has no clock-in yet: enter the arrival first."
+  "adminInserisciPrimaEntrata": "This person has no clock-in yet: enter the arrival first.",
+  "adminRientraInQuestoGiorno": "Back on this day"
 }

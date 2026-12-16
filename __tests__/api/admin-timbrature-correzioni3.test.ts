@@ -26,7 +26,8 @@ vi.mock('@/lib/auth/require-staff', async (orig) => ({
 }))
 vi.mock('@/lib/supabase/server-client', async () => {
   const { creaFintoSupabase: crea } = await import('../fixtures/finto-supabase')
-  return { createAdminClient: async () => crea(h.db, [], { errori: h.errori }) }
+  let client = 0 // ogni richiesta ha il suo client: gli id inventati non devono ripetersi fra richieste in parallelo
+  return { createAdminClient: async () => crea(h.db, [], { errori: h.errori, prefissoId: `finto${++client}-` }) }
 })
 vi.mock('@/lib/logging/logger', async (originale) => {
   const vero = await originale<typeof import('@/lib/logging/logger')>()
@@ -177,5 +178,75 @@ describe('PATCH variazioni · rientro anticipato', () => {
     expect((await patch(uuid(80), IERI)).status).toBe(200)
     expect(attive()).toHaveLength(1)
     expect(attive()[0]).toMatchObject({ dal: '2026-11-01', al: IERI })
+  })
+})
+
+describe('PATCH variazioni · richieste che si incrociano e tentativi ripresi', () => {
+  it('due chiusure insieme con la stessa data: una passa, l’altra 409 CONFLITTO_CONCORRENTE e non lascia la sua riga', async () => {
+    h.db.variazioni_personale.push(riga(1))
+    const [a, b] = await Promise.all([patch(uuid(1), IERI), patch(uuid(1), IERI)])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    const perso = a.status === 409 ? a : b
+    expect(await codice(perso)).toBe('CONFLITTO_CONCORRENTE')
+    expect(attive()).toHaveLength(1)
+    expect(attive()[0]).toMatchObject({ dal: '2026-11-09', al: IERI })
+    expect(h.log.some((l) => l.campi.esito === 'rifiutato-conflitto-concorrente' && l.campi.scuola_id === SEDE_A)).toBe(true)
+  })
+
+  it('due chiusure insieme con date diverse: ne resta attiva una sola, quella della richiesta riuscita', async () => {
+    h.db.variazioni_personale.push(riga(1))
+    const [a, b] = await Promise.all([patch(uuid(1), IERI), patch(uuid(1), OGGI)])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    const vinta = a.status === 200 ? IERI : OGGI
+    expect(attive()).toHaveLength(1)
+    expect(attive()[0].al).toBe(vinta)
+  })
+
+  it('una chiusura e un annullo insieme (a ogni sfasamento possibile): non rinasce mai un’assenza che si voleva annullare', async () => {
+    const visti = new Set<string>()
+    for (let ritardo = 0; ritardo < 60; ritardo++) {
+      h.db = dbTimbrature()
+      h.db.variazioni_personale.push(riga(1))
+      const chiusura = patch(uuid(1), IERI)
+      for (let i = 0; i < ritardo; i++) await Promise.resolve() // l'annullo parte un po' dopo, a ogni passo della chiusura
+      const annullo = await VARIAZIONI_DEL(invia(`variazioni?id=${uuid(1)}&scuola_id=${SEDE_A}`, 'DELETE'))
+      const c = await chiusura
+      visti.add(`${c.status}/${annullo.status}`)
+      if (annullo.status === 200) expect(attive(), `ritardo ${ritardo}`).toHaveLength(0) // annullata: resta annullata
+      else expect(attive(), `ritardo ${ritardo}`).toHaveLength(1)
+      expect(attive().length).toBeLessThanOrEqual(1)
+    }
+    expect(visti.has('409/200')).toBe(true) // lo sfasamento che fa incrociare i due passi c'è stato davvero
+  })
+
+  it('due riprese insieme di un tentativo a metà riusano la stessa riga: la perdente non annulla la riga della vincente', async () => {
+    h.db.variazioni_personale.push(riga(1), riga(2, { al: IERI, registrata_il: '2026-11-10T09:00:00.000Z' })) // la vecchia e la nuova lasciata dal guasto
+    const [a, b] = await Promise.all([patch(uuid(1), IERI), patch(uuid(1), IERI)])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    expect(attive()).toHaveLength(1)
+    expect(attive()[0]).toMatchObject({ id: uuid(2), al: IERI })
+  })
+
+  it('tentativo fallito a metà e ripreso il giorno dopo con un’altra data: resta una sola assenza, con l’al chiesto', async () => {
+    h.db.variazioni_personale.push(riga(1))
+    h.errori['variazioni_personale:update'] = { code: 'XX000', message: 'guasto' }
+    expect((await patch(uuid(1), IERI)).status).toBe(500) // oggi è l'10/11: ieri è il 9
+    expect(attive()).toHaveLength(2)
+    h.errori = {}
+    vi.setSystemTime(new Date('2026-11-11T10:30:00.000Z')) // il giorno dopo: «ieri» è il 10
+    const ok = await patch(uuid(1), OGGI)
+    expect(ok.status).toBe(200)
+    expect(attive()).toHaveLength(1)
+    expect(attive()[0]).toMatchObject({ dal: '2026-11-09', al: OGGI })
+    expect(h.db.variazioni_personale).toHaveLength(3) // la vecchia e la prima nuova annullate, la seconda nuova attiva
+  })
+
+  it('un’insegnante non può accorciare un’assenza: 403 e niente cambia', async () => {
+    h.db.variazioni_personale.push(riga(1))
+    come(ANNA, 'educator')
+    const res = await patch(uuid(1), IERI)
+    expect(res.status).toBe(403)
+    expect(h.db.variazioni_personale).toHaveLength(1)
+    expect(h.db.variazioni_personale[0].annullata_il).toBeNull()
   })
 })

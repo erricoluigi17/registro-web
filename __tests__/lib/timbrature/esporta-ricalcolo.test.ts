@@ -19,7 +19,7 @@ const ADESSO = new Date('2026-11-20T10:30:00.000Z') // venerdì 20/11, 11:30 a R
 const ANNA2 = '20000000-0000-4000-8000-0000000000a1'
 const creato = '2026-01-01T00:00:00.000Z'
 
-function scenario(): DBFinto {
+function scenario(assenzaOmonima: 'nessuna' | 'intera' | 'accorciata' = 'nessuna'): DBFinto {
   const db = dbTimbrature()
   Object.assign(db.timbrature_regole[0], { attiva_dal: '2026-10-01', prova_fino_al: '2026-11-03', spenta_dal: null })
   db.utenti.push({ id: ANNA2, nome: 'Anna', cognome: 'Rossi', scuola_id: SEDE_A, ruolo: 'educator', creato_il: creato, archiviato_il: null })
@@ -98,6 +98,18 @@ function scenario(): DBFinto {
     { id: 'u1', utente_id: ANNA, scuola_id: SEDE_A, giorno_settimana: 3, inizio: '10:00:00', fine: '18:00:00', dal: '2026-11-18', al: null, creato_da: RESPONSABILE, creato_il: '2026-11-02T09:00:00Z' },
     { id: 'u2', utente_id: ANNA, scuola_id: SEDE_A, giorno_settimana: 3, inizio: '10:15:00', fine: '18:00:00', dal: '2026-11-18', al: null, creato_da: RESPONSABILE, creato_il: '2026-11-03T09:00:00Z' },
   )
+  // La omonima assente da lunedì 9 a giovedì 12; nella variante «accorciata» rientra mercoledì: la riga vecchia resta (annullata),
+  // la nuova ha lo stesso `dal` e finisce martedì 10.
+  const base = { utente_id: ANNA2, scuola_id: SEDE_A, tipo: 'assenza', ora: null, registrata_da: RESPONSABILE, registrata_il: '2026-11-02T09:00:00.000Z' }
+  if (assenzaOmonima === 'intera') {
+    db.variazioni_personale.push({ id: 'a1', ...base, dal: '2026-11-09', al: '2026-11-12', annullata_da: null, annullata_il: null })
+  }
+  if (assenzaOmonima === 'accorciata') {
+    db.variazioni_personale.push(
+      { id: 'a1', ...base, dal: '2026-11-09', al: '2026-11-12', annullata_da: RESPONSABILE, annullata_il: '2026-11-10T09:00:00.000Z' },
+      { id: 'a2', ...base, dal: '2026-11-09', al: '2026-11-10', registrata_il: '2026-11-10T09:00:00.000Z', annullata_da: null, annullata_il: null },
+    )
+  }
   return db
 }
 
@@ -375,5 +387,32 @@ describe('l’Excel basta a rifare i conti senza il programma', () => {
     expect(annullata[regole[0].indexOf('Annullata da')]).toContain('Verdi')
     expect(String(annullata[regole[0].indexOf('Annullata il (Roma)')])).toContain('2026-11-12')
     expect(ANNA).toBe('20000000-0000-4000-8000-000000000001')
+  })
+
+  it('un’assenza accorciata: i giorni passati restano uguali, i giorni dopo il rientro tornano «Non timbrato», e il foglio basta a rifare i conti', async () => {
+    const prima = await costruisci(scenario('intera'))
+    const dopo = await costruisci(scenario('accorciata'))
+    const giorniDi = (libro: ExcelJS.Workbook) => {
+      const r = righe(libro, 'Risultato')
+      const intest = r[0]
+      const iStato = intest.indexOf('Stato')
+      return new Map(r.filter((x) => x[0] === 'P0000a1' && /^\d{4}-\d{2}-\d{2}$/.test(String(x[2]))).map((x) => [String(x[2]), { riga: x, stato: String(x[iStato]) }]))
+    }
+    const a = giorniDi(prima)
+    const b = giorniDi(dopo)
+    for (const g of ['2026-11-09', '2026-11-10']) {
+      expect(b.get(g)?.stato, g).toBe('Assente')
+      expect(b.get(g)?.riga, g).toEqual(a.get(g)?.riga) // il passato è identico prima e dopo
+    }
+    for (const g of ['2026-11-11', '2026-11-12']) {
+      expect(a.get(g)?.stato, g).toBe('Assente')
+      expect(b.get(g)?.stato, g).toBe('Non timbrato')
+    }
+    // Il ricalcolo dai soli fogli dà gli stessi stati del «Risultato», e la riga annullata non conta.
+    const { uscita } = ricalcola(dopo)
+    const giorni = uscita.get('P0000a1') as Map<string, Atteso>
+    for (const g of ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12']) expect(giorni.get(g)?.stato, g).toBe(b.get(g)?.stato)
+    const assenze = righe(dopo, 'Turni e decisioni').filter((r) => r[0] === 'Assenza' && r[1] === 'P0000a1')
+    expect(assenze).toHaveLength(2) // la vecchia (annullata) resta leggibile
   })
 })

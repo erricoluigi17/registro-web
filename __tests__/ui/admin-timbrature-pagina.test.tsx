@@ -424,6 +424,17 @@ describe('Correzioni 3', () => {
     fireEvent.change(screen.getAllByLabelText('A')[0], { target: { value: giornoRoma(3) } })
     expect(screen.queryByText('Salvato.')).not.toBeInTheDocument()
   })
+
+  it('«Salvato.» dopo aver eliminato un’eccezione sparisce appena si compila «Aggiungi eccezione»', async () => {
+    corpoTurni = [{ id: 'tB', utenteId: 'u7', nome: 'Elena', cognome: 'Verdi', giornoSettimana: 3, inizio: null, fine: null, dal: giornoRoma(5), al: null }]
+    await monta()
+    await vaiA('Orari e chiusure')
+    fireEvent.click(await screen.findByRole('button', { name: 'Elimina' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sì, elimina' }))
+    expect(await screen.findByText('Salvato.')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Giorno della settimana'), { target: { value: '2' } })
+    expect(screen.queryByText('Salvato.')).not.toBeInTheDocument()
+  })
 })
 
 describe('Link della notifica con le sedi che arrivano dopo il montaggio', () => {

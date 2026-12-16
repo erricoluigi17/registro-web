@@ -128,6 +128,8 @@ export interface OpzioniFinto {
    * legge a pagine: senza tetto, una lettura sola sembrava bastare anche su 2.500 righe.
    */
   maxRighe?: number
+  /** Prefisso degli id inventati (default `finto-`): con più client sullo stesso db (richieste in parallelo) ogni client ne vuole uno suo, o gli id si ripetono. */
+  prefissoId?: string
 }
 
 // -----------------------------------------------------------------------------
@@ -627,7 +629,7 @@ export function creaFintoSupabase(
   validaChiaviErrori(opzioni.errori, db)
 
   let contatore = 0
-  const nuovoId = () => `finto-${++contatore}`
+  const nuovoId = () => `${opzioni.prefissoId ?? 'finto-'}${++contatore}`
 
   const from = (tabella: string) => {
     tabelleLette.push(tabella)

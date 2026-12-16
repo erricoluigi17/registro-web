@@ -1,4 +1,4 @@
-import type { NextRequest } from 'next/server'
+import type { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dataCivile } from '@/i18n/config'
 import { logErrore } from '@/lib/logging/logger'
@@ -9,6 +9,7 @@ import {
   contestoSede,
   dataNonModificabile,
   assenzaAccorciataAMeta,
+  conflittoConcorrente,
   dataTroppoIndietro,
   intervalloNonValido,
   entrataGiaRegistrata,
@@ -204,18 +205,23 @@ export const PATCH = withRoute('admin/timbrature/variazioni:PATCH', async (reque
     return rifiuta(OP_PATCH, 'data-passata', scuolaId, dataNonModificabile(), { id: vecchia.id, utente_id: vecchia.utente_id })
   }
 
-  // Un tentativo precedente può aver scritto la nuova senza annullare la vecchia: la si riusa.
+  // Un tentativo precedente può aver lasciato una riga nuova senza annullare la vecchia, anche con un'altra data (si
+  // riprova il giorno dopo e «ieri» è cambiato): tutte le assenze attive della persona con lo stesso `dal` che finiscono
+  // prima della vecchia sono residui. Se una ha già l'`al` richiesto la si riusa; le altre si annullano. Alla fine ne resta
+  // attiva una sola, con l'`al` chiesto.
   const gia = await db
     .from('variazioni_personale')
-    .select('id')
+    .select('id, al')
     .eq('scuola_id', scuolaId)
     .eq('utente_id', vecchia.utente_id)
     .eq('tipo', 'assenza')
     .eq('dal', vecchia.dal)
-    .eq('al', b.data.al)
     .is('annullata_il', null)
   if (gia.error) return guastoDb(OP_PATCH, gia.error, scuolaId)
-  let nuovaId = ((gia.data ?? []) as Array<{ id: string }>).find((r) => r.id !== vecchia.id)?.id ?? null
+  const residui = ((gia.data ?? []) as Array<{ id: string; al: string }>).filter((r) => r.id !== vecchia.id && r.al < vecchia.al)
+  const riuso = residui.find((r) => r.al === b.data.al) ?? null
+  let nuovaId: string | null = riuso?.id ?? null
+  let scrittaOra = false
   if (nuovaId === null) {
     const ins = await db
       .from('variazioni_personale')
@@ -232,19 +238,52 @@ export const PATCH = withRoute('admin/timbrature/variazioni:PATCH', async (reque
       .single()
     if (ins.error) return guastoDb(OP_PATCH, ins.error, scuolaId)
     nuovaId = (ins.data as { id: string } | null)?.id ?? null
+    scrittaOra = true
+  }
+
+  const firma = { annullata_il: adesso.toISOString(), annullata_da: user.id }
+  const aMeta = (errore: unknown): NextResponse => {
+    logErrore({ operazione: OP_PATCH, stato: 500 }, errore)
+    logRiga(OP_PATCH, 'accorciata-a-meta', scuolaId, undefined, { id: nuovaId, utente_id: vecchia.utente_id })
+    return assenzaAccorciataAMeta()
+  }
+
+  const daTogliere = residui.filter((r) => r.id !== nuovaId).map((r) => r.id)
+  if (daTogliere.length > 0) {
+    const t = await db
+      .from('variazioni_personale')
+      .update(firma)
+      .in('id', daTogliere)
+      .eq('scuola_id', scuolaId)
+      .is('annullata_il', null)
+      .select('id')
+    if (t.error) return aMeta(t.error)
   }
 
   const annulla = await db
     .from('variazioni_personale')
-    .update({ annullata_il: adesso.toISOString(), annullata_da: user.id })
+    .update(firma)
     .eq('id', vecchia.id)
     .eq('scuola_id', scuolaId)
     .is('annullata_il', null)
     .select('id')
-  if (annulla.error) {
-    logErrore({ operazione: OP_PATCH, stato: 500 }, annulla.error)
-    logRiga(OP_PATCH, 'accorciata-a-meta', scuolaId, undefined, { id: nuovaId, utente_id: vecchia.utente_id })
-    return assenzaAccorciataAMeta()
+  if (annulla.error) return aMeta(annulla.error)
+  if (((annulla.data ?? []) as unknown[]).length === 0) {
+    // Un'altra richiesta (un'altra chiusura, o un annullo) ha preso la vecchia prima di noi: la riga appena scritta non deve
+    // sopravvivere. Una riga riusata non è nostra (potrebbe essere il risultato dell'altra chiusura): non si tocca.
+    if (scrittaOra && nuovaId !== null) {
+      const rimedio = await db
+        .from('variazioni_personale')
+        .update(firma)
+        .eq('id', nuovaId)
+        .eq('scuola_id', scuolaId)
+        .is('annullata_il', null)
+        .select('id')
+      if (rimedio.error || ((rimedio.data ?? []) as unknown[]).length === 0) {
+        logErrore({ operazione: OP_PATCH, stato: 409 }, rimedio.error ?? new Error('riga appena scritta non annullata'))
+      }
+    }
+    return rifiuta(OP_PATCH, 'conflitto-concorrente', scuolaId, conflittoConcorrente(), { id: vecchia.id, utente_id: vecchia.utente_id })
   }
   logRiga(OP_PATCH, 'assenza-accorciata', scuolaId, 1, {
     id: nuovaId,

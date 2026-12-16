@@ -413,7 +413,8 @@ describe('Scheda Giorno', () => {
     const riga = (await screen.findAllByRole('listitem')).find((li) => li.hasAttribute('data-stato'))!
     fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
     fireEvent.click(within(riga).getByRole('button', { name: 'È rientrata' }))
-    expect(within(riga).getByText(/giorni già passati restano assenti/)).toBeInTheDocument()
+    expect(within(riga).getByText(/I giorni prima restano assenti/)).toBeInTheDocument()
+    expect(within(riga).getByText(new RegExp(`L’assenza finisce il ${new Date(giornoRoma(-1) + 'T12:00:00Z').getUTCDate()} `))).toBeInTheDocument()
     expect(richieste.some((r) => r.metodo === 'PATCH')).toBe(false)
     fireEvent.click(within(riga).getByRole('button', { name: 'Sì, è rientrata' }))
     await waitFor(() => expect(richieste.find((r) => r.metodo === 'PATCH')?.corpo).toMatchObject({ id: 'v9', al: giornoRoma(-1) }))
@@ -492,5 +493,27 @@ describe('Scheda Giorno', () => {
     fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
     fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
     expect(within(riga).getByRole('button', { name: 'È rientrata' })).toBeInTheDocument()
+  })
+
+  it('«Rientra in questo giorno» su un giorno futuro dell’assenza: al = giorno guardato meno uno', async () => {
+    conAssenza(-3, 6)
+    render(<TimbratureShell scuolaId={SEDE} link={{ giorno: giornoRoma(4), n: 0 }} />)
+    const riga = (await screen.findAllByRole('listitem')).find((li) => li.hasAttribute('data-stato'))!
+    fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+    fireEvent.click(within(riga).getByRole('button', { name: 'Rientra in questo giorno' }))
+    fireEvent.click(within(riga).getByRole('button', { name: 'Sì, è rientrata' }))
+    await waitFor(() => expect(richieste.find((r) => r.metodo === 'PATCH')?.corpo).toMatchObject({ id: 'v9', al: giornoRoma(3) }))
+  })
+
+  it('dopo un 409 su «Comunicato» il fuoco resta sulla riga', async () => {
+    await monta()
+    const riga = righe()[0]
+    rispostaScrittura = () => json({ error: 'x', codice: 'GIORNATA_NON_IN_RITARDO' }, 409)
+    const b = within(riga).getByRole('button', { name: 'Comunicato' })
+    b.focus()
+    fireEvent.click(b)
+    await screen.findByRole('alert')
+    await waitFor(() => expect(within(righe()[0]).queryAllByRole('button').length).toBeGreaterThan(0))
+    await waitFor(() => expect(righe()[0].contains(document.activeElement)).toBe(true))
   })
 })

@@ -285,7 +285,8 @@
   "adminSedeLinkNonTua": "La sede del link non è fra le tue: ti mostro la sede che avevi scelto.",
   "adminGiorniFinoSpegnimento": "Le timbrature di questa sede sono spente: stai guardando un giorno registrato fino al momento dello spegnimento.",
   "adminRientrata": "È rientrata",
-  "adminRientrataAvviso": "L’assenza finisce ieri: da oggi è attesa al suo orario. I giorni già passati restano assenti.",
+  "adminRientrataAvviso": "L’assenza finisce il {fine}. Dal {inizio} è attesa al suo orario. I giorni prima restano assenti.",
   "adminRientrataConferma": "Sì, è rientrata",
-  "adminInserisciPrimaEntrata": "Per questa persona non c’è nessuna timbratura: inserisci prima l’entrata."
+  "adminInserisciPrimaEntrata": "Per questa persona non c’è nessuna timbratura: inserisci prima l’entrata.",
+  "adminRientraInQuestoGiorno": "Rientra in questo giorno"
 }

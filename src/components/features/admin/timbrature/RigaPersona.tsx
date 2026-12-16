@@ -75,6 +75,13 @@ export function RigaPersona({
     eraAperto.current = true
     pannelloRef.current?.querySelector<HTMLElement>('input, select, button')?.focus()
   }, [pannello])
+  // Una rilettura (anche dopo un 409) toglie i pulsanti: il fuoco, se era qui dentro, va restituito alla riga.
+  const fuocoDentro = useRef(false)
+  useEffect(() => {
+    // Durante l'invio il pulsante c'è ancora e ha il fuoco: lo si ricorda; quando la rilettura lo toglie, si restituisce.
+    if (fase === 'invio') fuocoDentro.current = !!rigaRef.current?.contains(document.activeElement)
+    if (fase === 'rilettura' && fuocoDentro.current) eraAperto.current = true
+  }, [fase])
   // Torna al pulsante solo dopo una chiusura del pannello o un'azione RIUSCITA; un rifiuto lascia il fuoco dov'era.
   useEffect(() => {
     if (pannello || !eraAperto.current || fase !== 'riposo') return
@@ -131,7 +138,7 @@ export function RigaPersona({
   const rientrata = () => {
     if (!p.variazione) return Promise.resolve(false)
     setCosa('rientrata')
-    return esegui(() => chiama(api('variazioni'), { ...opz, metodo: 'PATCH', corpo: { scuola_id: scuolaId, id: p.variazione!.id, al: sommaGiorniCivili(oggi, -1) } })).then((ok) => {
+    return esegui(() => chiama(api('variazioni'), { ...opz, metodo: 'PATCH', corpo: { scuola_id: scuolaId, id: p.variazione!.id, al: sommaGiorniCivili(giornoRientro, -1) } })).then((ok) => {
       if (ok) {
         setAnnuncio(t('adminFatto'))
         eraAperto.current = true
@@ -178,7 +185,9 @@ export function RigaPersona({
   const altroEsito = p.stato === 'ritardo_comunicato' ? 'non_comunicato' : 'comunicato'
   // «Annulla assenza» e «Annulla entrata concordata» solo dove la route li accetta (inizio entro 60 giorni); «È rientrata» per un'assenza in corso.
   const puoTogliere = !!p.variazione && p.variazione.dal >= sommaGiorniCivili(oggi, -60)
-  const puoRientro = assenzaSegnata && !!p.variazione && p.variazione.dal < oggi && p.variazione.al >= oggi
+  // Rientro: su oggi o sul passato l'assenza finisce ieri; su un giorno futuro dell'assenza finisce il giorno prima di quello guardato.
+  const giornoRientro = giorno > oggi ? giorno : oggi
+  const puoRientro = assenzaSegnata && !!p.variazione && p.variazione.dal < giornoRientro && p.variazione.al >= giornoRientro
   const haAzioni = puoConcordata || puoAssente || puoMano || puoCorreggere || puoTogliere || puoRientro || decisa
 
   const inRilettura = fase === 'rilettura'
@@ -275,7 +284,7 @@ export function RigaPersona({
                 {puoMano && <Bottone size="sm" variant="secondary" onClick={() => apri('manuale')}>{t('adminInserisciAMano')}</Bottone>}
                 {puoCorreggere && <Bottone size="sm" variant="secondary" onClick={() => { setMotivo('errore_di_timbratura'); apri('correggi') }}>{t('adminCorreggiOra')}</Bottone>}
                 {decisa && <Bottone size="sm" variant="secondary" onClick={() => void decidi(altroEsito)}>{t(altroEsito === 'comunicato' ? 'adminCambiaInComunicato' : 'adminCambiaInNonComunicato')}</Bottone>}
-                {puoRientro && <Bottone size="sm" variant="secondary" onClick={() => apri('rientrata')}>{t('adminRientrata')}</Bottone>}
+                {puoRientro && <Bottone size="sm" variant="secondary" onClick={() => apri('rientrata')}>{t(giorno > oggi ? 'adminRientraInQuestoGiorno' : 'adminRientrata')}</Bottone>}
                 {assenzaSegnata && puoTogliere && <Bottone size="sm" variant="secondary" onClick={() => apri('togli')}>{t('adminAnnullaAssenza')}</Bottone>}
                 {concordataSegnata && puoTogliere && <Bottone size="sm" variant="secondary" onClick={() => apri('togli')}>{t('adminAnnullaEntrataConcordata')}</Bottone>}
               </div>
@@ -345,7 +354,7 @@ export function RigaPersona({
           )}
 
           {pannello === 'rientrata' && (
-            <Conferma testo={t('adminRientrataAvviso')} si={etichetta('rientrata', t('adminRientrataConferma'))} no={t('adminIndietro')} inVolo={inVolo} onNo={() => setPannello(null)} onSi={() => void rientrata()} />
+            <Conferma testo={t('adminRientrataAvviso', { fine: dataLunga(sommaGiorniCivili(giornoRientro, -1), locale), inizio: dataLunga(giornoRientro, locale) })} si={etichetta('rientrata', t('adminRientrataConferma'))} no={t('adminIndietro')} inVolo={inVolo} onNo={() => setPannello(null)} onSi={() => void rientrata()} />
           )}
 
           {pannello === 'togli' && p.variazione && (

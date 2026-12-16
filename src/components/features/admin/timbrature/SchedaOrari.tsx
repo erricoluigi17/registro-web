@@ -116,7 +116,7 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
         )}
       </section>
 
-      <section className="grid gap-2" aria-labelledby="t-ecc" onChange={eccezione.azzeraErrore}>
+      <section className="grid gap-2" aria-labelledby="t-ecc" onChange={() => { eccezione.azzeraErrore(); sulleEcc.azzeraErrore() }}>
         <Titolo id="t-ecc">{t('adminEccezioni')}</Titolo>
         {turni.esito && !turni.esito.ok && <Errore testo={turni.esito.testo} />}
         <ul className="grid gap-2">
