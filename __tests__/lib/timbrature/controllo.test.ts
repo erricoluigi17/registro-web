@@ -189,7 +189,7 @@ describe('decidiMessaggi · correzioni 1', () => {
     const sera = { vistoIl: '2026-12-13T16:00:00.000Z' }
     const momenti = ['07:45', '08:10', '09:10', '10:30', '15:00'].map((h) => decidi(gruppo(3), h, sera)[0].momento)
     expect(new Set(momenti).size).toBe(1)
-    expect(momenti[0]).toBe('s2026-12-13T16')
+    expect(momenti[0]).toBe('s2026-12-13T16:00:00.000Z')
   })
 
   it('si riaccende alle 9 e si rispegne alle 11: un SECONDO avviso, con un’altra chiave', () => {
@@ -199,16 +199,11 @@ describe('decidiMessaggi · correzioni 1', () => {
     expect(secondo.momento).not.toBe(primo.momento)
   })
 
-  it('rete che cade e torna: 4 cadute nella stessa ora = UN avviso (la chiave porta data e ora, senza minuti)', () => {
-    const momenti = ['08:05', '08:20', '08:35', '08:50'].map((visto) => decidi(gruppo(3), '09:50', { vistoIl: istante(visto) })).map((m) => m[0]?.momento)
-    expect(momenti.every((m) => m === momenti[0])).toBe(true)
-    expect(momenti[0]).toBe('s2026-12-14T07')
-  })
-
-  it('una caduta alle 9 e una alle 11 sono due avvisi', () => {
-    const alle9 = decidi(gruppo(3), '09:30', { vistoIl: istante('09:05') })[0]
-    const alle11 = decidi(gruppo(3), '11:30', { vistoIl: istante('11:05') })[0]
-    expect(alle9.momento).not.toBe(alle11.momento)
+  it('due cadute nella stessa ora hanno chiavi DIVERSE (la chiave è l’istante esatto: un avviso per spegnimento)', () => {
+    const a = decidi(gruppo(3), '08:10', { vistoIl: istante('08:05') })[0]
+    const b = decidi(gruppo(3), '08:30', { vistoIl: istante('08:24') })[0]
+    expect(a.momento).toBe(`s${istante('08:05')}`)
+    expect(b.momento).not.toBe(a.momento)
   })
 
   it('schermo mai abbinato: chiave fissa per il giorno', () => {
@@ -312,6 +307,25 @@ interface Fondale {
   /** La lunghezza di ogni blocco di chiavi cercato. */
   blocchi?: number[]
   aggiornata?: { data?: unknown; error?: unknown }
+  /** Notifiche già accodate (chiave + istante di creazione): le legge sia la ricerca per chiave sia quella dell'avviso recente. */
+  inviati?: Array<{ chiave: string; creatoIl: string }>
+  /** Errore della lettura «c'è già un avviso di schermo spento recente?». */
+  recenteErrore?: unknown
+  /** Le ricerche `like` fatte: pattern e limite inferiore dell'istante. */
+  ricerche?: Array<{ pattern: string; da: string; limite: number | null }>
+}
+
+/** Un `like` di Postgres: `%` = qualunque cosa, `_` = un carattere, `\\` toglie il significato al carattere dopo. */
+function comeLike(pattern: string): RegExp {
+  let re = ''
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i]
+    if (c === '\\') re += (pattern[++i] ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    else if (c === '%') re += '.*'
+    else if (c === '_') re += '.'
+    else re += c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  }
+  return new RegExp(`^${re}$`)
 }
 
 function dbFinto(o: Fondale = {}) {
@@ -326,10 +340,22 @@ function dbFinto(o: Fondale = {}) {
       if (t === 'notifiche') {
         return {
           select: () => ({
+            like: (_c: string, pattern: string) => ({
+              gte: (_d: string, da: string) => ({
+                limit: (n: number) => {
+                  o.ricerche?.push({ pattern, da, limite: n })
+                  const righe = (o.inviati ?? []).filter((x) => comeLike(pattern).test(x.chiave) && x.creatoIl >= da).slice(0, n)
+                  return Promise.resolve({
+                    data: o.recenteErrore ? null : righe.map((x) => ({ chiave_dedup: x.chiave })),
+                    error: o.recenteErrore ?? null,
+                  })
+                },
+              }),
+            }),
             in: (_c: string, chiavi: string[]) => {
               o.blocchi?.push(chiavi.length)
               return Promise.resolve({
-                data: o.notificheErrore ? null : (o.esistenti ?? []).filter((k) => chiavi.includes(k)).map((k) => ({ chiave_dedup: k })),
+                data: o.notificheErrore ? null : [...(o.esistenti ?? []), ...(o.inviati ?? []).map((x) => x.chiave)].filter((k) => chiavi.includes(k)).map((k) => ({ chiave_dedup: k })),
                 error: o.notificheErrore ?? null,
               })
             },
@@ -354,6 +380,94 @@ beforeEach(() => {
   staff.staffScuola.mockResolvedValue([SEGR, RESP])
   dati.leggiRegole.mockResolvedValue({ ok: true, data: [regole] })
   dati.leggiGiornate.mockResolvedValue({ ok: true, data: [persona(1), persona(2), persona(3, { stato: 'puntuale', entrata: istante('07:58') }), persona(4)] })
+})
+
+describe('eseguiControlloTimbrature · schermo spento che cade e torna', () => {
+  /** Un giro alle `hhmm`, con lo schermo visto l'ultima volta a `visto`; le notifiche accodate restano in `inviati`, come in `notifiche`. */
+  async function giro(inviati: Array<{ chiave: string; creatoIl: string }>, hhmm: string, visto: string | null, extra: Fondale = {}) {
+    notifiche.notificaEvento.mockClear()
+    const esito = await eseguiControlloTimbrature(
+      dbFinto({ ...extra, inviati, schermi: { data: visto ? [{ scuola_id: SEDE, visto_il: istante(visto) }] : [] } }),
+      ora(hhmm),
+    )
+    const spenti = notifiche.notificaEvento.mock.calls.filter((c) => (c[1] as { tipo: string }).tipo === 'timbrature_schermo_spento')
+    for (const c of notifiche.notificaEvento.mock.calls) {
+      const p = c[1] as { utenteIds: string[]; chiaveDedup: (u: string) => string }
+      for (const u of p.utenteIds) inviati.push({ chiave: p.chiaveDedup(u), creatoIl: ora(hhmm).toISOString() })
+    }
+    return { esito, spenti: spenti.length }
+  }
+  const ogni5 = (da: string, a: string) => {
+    const out: string[] = []
+    for (let m = Number(da.slice(0, 2)) * 60 + Number(da.slice(3)); m <= Number(a.slice(0, 2)) * 60 + Number(a.slice(3)); m += 5) out.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`)
+    return out
+  }
+
+  it('cade alle 8:05, torna alle 8:20, ricade alle 8:25 e resta spento: secondo avviso al primo giro dopo le 8:40, poi nessuno fino a mezzogiorno', async () => {
+    const inviati: Array<{ chiave: string; creatoIl: string }> = []
+    const avvisiPer: Record<string, number> = {}
+    for (const h of ogni5('08:10', '12:00')) {
+      // visto: fino alle 8:05 e poi dalle 8:20 alle 8:24 (ricaduta alle 8:25): fuori da questi intervalli resta l'ultimo visto
+      const visto = h < '08:20' ? '08:05' : '08:24'
+      const { spenti } = await giro(inviati, h, visto)
+      if (spenti) avvisiPer[h] = spenti
+    }
+    expect(Object.keys(avvisiPer)).toEqual(['08:10', '08:45'])
+  })
+
+  it('4 cadute in 30 minuti: un avviso solo', async () => {
+    const inviati: Array<{ chiave: string; creatoIl: string }> = []
+    let totale = 0
+    for (const [h, visto] of [['08:10', '08:05'], ['08:15', '08:05'], ['08:20', '08:05'], ['08:25', '08:05'], ['08:30', '08:19'], ['08:35', '08:19'], ['08:36', '08:30'], ['08:39', '08:30']] as const) {
+      totale += (await giro(inviati, h, visto)).spenti
+    }
+    expect(totale).toBe(1)
+  })
+
+  it('spento dalla sera prima: un avviso in tutta la giornata', async () => {
+    const inviati: Array<{ chiave: string; creatoIl: string }> = []
+    let totale = 0
+    for (const h of ogni5('07:45', '16:00')) {
+      notifiche.notificaEvento.mockClear()
+      const e = await eseguiControlloTimbrature(dbFinto({ inviati, schermi: { data: [{ scuola_id: SEDE, visto_il: '2026-12-13T16:00:00.000Z' }] } }), ora(h))
+      expect(e.ok).toBe(true)
+      for (const c of notifiche.notificaEvento.mock.calls) {
+        const p = c[1] as { tipo: string; utenteIds: string[]; chiaveDedup: (u: string) => string }
+        if (p.tipo === 'timbrature_schermo_spento') totale++
+        for (const u of p.utenteIds) inviati.push({ chiave: p.chiaveDedup(u), creatoIl: ora(h).toISOString() })
+      }
+    }
+    expect(totale).toBe(1)
+  })
+
+  it('l’avviso recente di un’ALTRA sede non zittisce questa', async () => {
+    const altra = '99999999-9999-4999-8999-999999999999'
+    const inviati = [{ chiave: `timbrature:timbrature_schermo_spento:${altra}:${GIORNO}:s${istante('08:05')}:${RESP}`, creatoIl: ora('08:08').toISOString() }]
+    const { spenti } = await giro(inviati, '08:10', '08:05')
+    expect(spenti).toBe(1)
+  })
+
+  it('il tipo della chiave ha un `_` e il `like` lo prende per jolly: il pattern lo protegge (un avviso di altro tipo non zittisce)', async () => {
+    const ricerche: NonNullable<Fondale['ricerche']> = []
+    // stessa lunghezza di `timbrature_schermo_spento` ma con un carattere diverso al posto di ogni `_`: con il `_` jolly combacerebbe
+    const finto = [{ chiave: `timbrature:timbratureXschermoXspento:${SEDE}:${GIORNO}:s${istante('08:05')}:${RESP}`, creatoIl: ora('08:08').toISOString() }]
+    const { spenti } = await giro(finto, '08:10', '08:05', { ricerche })
+    expect(spenti).toBe(1)
+    expect(ricerche[0].pattern).toBe(`timbrature:timbrature\\_schermo\\_spento:${SEDE}:${GIORNO}:%`)
+    expect(ricerche[0].limite).toBe(1)
+  })
+
+  it('il tempo si confronta con l’orologio passato, non con quello del database: l’ultimo avviso è di 30 minuti prima di `adesso`', async () => {
+    const ricerche: NonNullable<Fondale['ricerche']> = []
+    await giro([], '08:10', '08:05', { ricerche })
+    expect(ricerche[0].da).toBe(ora('07:40').toISOString())
+  })
+
+  it('lettura fallita: l’avviso parte comunque, e resta una riga di log', async () => {
+    const { spenti } = await giro([{ chiave: `timbrature:timbrature_schermo_spento:${SEDE}:${GIORNO}:s${istante('08:05')}:${RESP}`, creatoIl: ora('08:08').toISOString() }], '08:10', '08:04', { recenteErrore: { code: 'XX000' } })
+    expect(spenti).toBe(1)
+    expect(log.logEvento).toHaveBeenCalledWith('cron', 'warn', expect.objectContaining({ esito: 'avviso-schermo-non-letto' }), { code: 'XX000' })
+  })
 })
 
 describe('eseguiControlloTimbrature', () => {

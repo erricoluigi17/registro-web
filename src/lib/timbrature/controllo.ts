@@ -125,10 +125,10 @@ export function decidiMessaggi(p: {
     const visto = schermo?.vistoIl ? Date.parse(schermo.vistoIl) : Number.NaN
     const spento = schermo === null || Number.isNaN(visto) || t - visto > SCHERMO_NON_VISTO_MS
     if (spento) {
-      // La chiave porta DATA E ORA (senza minuti) dell'ultima volta che lo schermo è stato visto, che finché resta spento non cambia:
-      // spento dalla sera prima = un avviso in tutta la giornata; con la rete che cade e torna, al massimo uno all'ora (quattro
-      // cadute nella stessa ora sono un avviso solo); cadute in ore diverse = avvisi diversi.
-      const momento = `s${Number.isNaN(visto) ? 'mai' : new Date(visto).toISOString().slice(0, 13)}`
+      // La chiave porta l'ISTANTE ESATTO dell'ultima volta che lo schermo è stato visto, che finché resta spento non cambia:
+      // un avviso per spegnimento (spento dalla sera prima = un avviso in tutta la giornata). Il freno per la rete che cade e
+      // torna di continuo sta in `eseguiControlloTimbrature`: non più di un avviso ogni 30 minuti per sede, senza creare la chiave.
+      const momento = `s${schermo?.vistoIl ?? 'mai'}`
       // Con lo schermo spento nessuno può timbrare: dire chi non l'ha fatto sarebbe dare la colpa alle persone.
       return [
         {
@@ -270,6 +270,29 @@ async function chiaviEsistenti(db: SupabaseClient, chiavi: string[]): Promise<Se
   return trovate
 }
 
+/** Fra due avvisi di «schermo spento» della stessa sede e dello stesso giorno passano almeno 30 minuti. */
+const PAUSA_AVVISI_SCHERMO_MS = 30 * 60 * 1000
+
+/** Una stringa per un `like`: `%`, `_` e `\` perdono il loro significato (nel tipo della chiave c'è un `_`, che altrimenti è un jolly). */
+const comeLetterale = (testo: string) => testo.replace(/[\\%_]/g, (c) => `\\${c}`)
+
+/**
+ * C'è già un avviso di schermo spento di questa sede, di oggi, partito negli ultimi 30 minuti? Il tempo si confronta con
+ * l'orologio passato alla funzione (non con quello del database). Lettura fallita = no, si manda: meglio un avviso in più.
+ */
+async function avvisoSchermoRecente(db: SupabaseClient, scuolaId: string, giorno: string, adesso: Date): Promise<boolean> {
+  const pattern = `timbrature:${comeLetterale('timbrature_schermo_spento')}:${scuolaId}:${giorno}:%`
+  const da = new Date(adesso.getTime() - PAUSA_AVVISI_SCHERMO_MS).toISOString()
+  const { data, error } = await db.from('notifiche').select('chiave_dedup').like('chiave_dedup', pattern).gte('creato_il', da).limit(1)
+  if (error) {
+    if (fallimento(error).motivo !== 'funzione-assente') {
+      logEvento('cron', 'warn', { operazione: OPERAZIONE_CONTROLLO_TIMBRATURE, esito: 'avviso-schermo-non-letto', msg: `${OPERAZIONE_CONTROLLO_TIMBRATURE}: avvisi di schermo spento recenti non letti, si manda` }, error)
+    }
+    return false
+  }
+  return ((data ?? []) as unknown[]).length > 0
+}
+
 /** Il giro intero. Tabelle assenti (CI, prima del merge) = giro vuoto con esito ok. Non lancia: `ok: false` se qualcosa è andato storto. */
 export async function eseguiControlloTimbrature(db: SupabaseClient, adesso: Date): Promise<EsitoControllo> {
   const operazione = OPERAZIONE_CONTROLLO_TIMBRATURE
@@ -352,7 +375,13 @@ export async function eseguiControlloTimbrature(db: SupabaseClient, adesso: Date
       for (const tipo of new Set(conDestinatari.map((x) => x.m.tipo))) {
         abilitati.set(tipo, await isNotificaAbilitata(db, tipo, r.scuolaId))
       }
-      const daMandare = conDestinatari.filter((x) => abilitati.get(x.m.tipo) !== false)
+      const abilitatiOra = conDestinatari.filter((x) => abilitati.get(x.m.tipo) !== false)
+
+      // Schermo spento: se per questa sede e questo giorno ne è già partito uno negli ultimi 30 minuti si salta SENZA creare la chiave,
+      // così al giro dopo si riprova e uno spegnimento lungo arriva sempre (al più 30 minuti dopo).
+      const haSchermo = abilitatiOra.some((x) => x.m.tipo === 'timbrature_schermo_spento')
+      const schermoZittito = haSchermo && (await avvisoSchermoRecente(db, r.scuolaId, giorno, adesso))
+      const daMandare = abilitatiOra.filter((x) => !(schermoZittito && x.m.tipo === 'timbrature_schermo_spento'))
 
       // Nuovo = almeno un destinatario senza la sua chiave. Un messaggio già in coda non si conta e non fa partire la push.
       const esistenti = await chiaviEsistenti(db, daMandare.flatMap((x) => x.utenteIds.map((u) => chiave(x.m, u))))
