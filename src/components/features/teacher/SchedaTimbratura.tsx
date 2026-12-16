@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { Clock } from 'lucide-react'
 import { dataCivile, intlDateTime } from '@/i18n/config'
 import { logClient, nomeErrore } from '@/lib/logging/client'
+import { conTetto } from '@/lib/logging/tetto'
 import { osservaVisibilita } from '@/lib/hooks/visibilita-pagina'
 import { erroreDaRisposta } from '@/lib/ui/esito-fetch'
 import { Card } from '@/components/ui/Card'
@@ -138,7 +139,7 @@ export function SchedaTimbratura() {
   // Il ritorno in primo piano (anche dall'app nativa in background) e il cambio di giorno a scheda aperta: si rilegge.
   useEffect(() => {
     const smetti = osservaVisibilita((c) => {
-      if (false) carica()
+      if (c.ripresa) carica()
     })
     const orologio = setInterval(() => {
       if (giornoLettura.current && dataCivile() !== giornoLettura.current) carica()
@@ -168,12 +169,11 @@ export function SchedaTimbratura() {
     // Il lettore ha già consegnato e si è fermato: lo si spegne, così per rileggere basta riaccenderlo.
     if (canale === 'qr') setLettoreAttivo(false)
     try {
-      const res = await fetch('/api/teacher/timbrature', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ verso, canale, codice }),
-        signal: AbortSignal.timeout(TIMEOUT_INVIO_MS),
-      })
+      const url = '/api/teacher/timbrature'
+      const res = await fetch(
+        url,
+        conTetto(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ verso, canale, codice }) }, TIMEOUT_INVIO_MS),
+      )
       if (res.ok) {
         const r = (await res.json()) as { verso: Verso; avvenutaIl: string; sedeNome: string | null; giaRegistrata: boolean }
         const chiave = r.verso === 'entrata'
@@ -226,12 +226,11 @@ export function SchedaTimbratura() {
     setInVolo(true)
     setEsito(null)
     try {
-      const res = await fetch('/api/teacher/timbrature/informativa', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ versione: oggi.informativa.versione }),
-        signal: AbortSignal.timeout(TIMEOUT_INVIO_MS),
-      })
+      const url = '/api/teacher/timbrature/informativa'
+      const res = await fetch(
+        url,
+        conTetto(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ versione: oggi.informativa.versione }) }, TIMEOUT_INVIO_MS),
+      )
       if (res.ok) carica()
       else setEsito({ tipo: 'errore', testo: (await erroreDaRisposta(res, t('insegnanteErroreGenerico'))).testo })
     } catch (err) {
