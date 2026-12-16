@@ -4,7 +4,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { SEDE_A } from '../fixtures/sedi'
 import {
   ADESSO,
-  OGGI,
   RESPONSABILE,
   dbTimbrature,
 } from '../fixtures/timbrature-admin'
@@ -40,8 +39,6 @@ vi.mock('@/lib/logging/logger', async (originale) => {
   }
 })
 
-import { GET as ESPORTA } from '@/app/api/admin/timbrature/esporta/route'
-import { POST as MANUALE } from '@/app/api/admin/timbrature/manuale/route'
 import { PUT as REGOLE_PUT } from '@/app/api/admin/timbrature/regole/route'
 
 const BASE = 'https://app.kidville.it/api/admin/timbrature/'
