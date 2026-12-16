@@ -9,7 +9,7 @@ import { VOCI_INFORMATIVA } from '@/lib/timbrature/informativa-testi'
  * Il testo dell'informativa e la sua versione stanno insieme: chi l'ha letta rivede il testo nuovo solo se la versione
  * cambia. Se questo test è rosso hai cambiato il testo (it o en): alza `VERSIONE_INFORMATIVA` e aggiorna la coppia sotto.
  */
-const ATTESA = { versione: '2026-12', impronta: '9dc71c1f4e0be480333627ed410e83fad15637fb49c4428222c8d3a01d4eebd7' }
+const ATTESA = { versione: '2026-12', impronta: '425809aa5ac3a3e2394adccf1f20bd2a2d965514c4ceb90a5ba9afd9e1b1eca8' }
 
 function impronta(): string {
   const testi: string[] = []

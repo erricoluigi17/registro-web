@@ -450,7 +450,7 @@ export async function tettoRaggiunto(
     if (!supabase) {
       degrada('client_assente', gruppo);
     } else {
-      // Lo stesso tetto di tempo della scrittura: una lettura che non risponde non può trattenere la richiesta del genitore.
+      // Lo stesso tetto di tempo della scrittura: una lettura che non risponde non può trattenere la richiesta di chi sta timbrando.
       const query = supabase.from('tetto_frequenza').select('colpi').eq('chiave', key).maybeSingle() as BuilderPostgrest;
       const segnale = segnaleConTetto(ATTESA_MASSIMA_DB_MS);
       const conSegnale =
