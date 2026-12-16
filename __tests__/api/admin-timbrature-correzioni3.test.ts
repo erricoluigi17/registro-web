@@ -151,19 +151,39 @@ describe('PATCH variazioni · rientro anticipato (una sola chiamata alla funzion
     expect(h.log.some((l) => l.campi.esito === 'rifiutato-conflitto-concorrente' && l.campi.scuola_id === SEDE_A)).toBe(true)
   })
 
-  it('404 se la riga non c’è, è di un’altra sede, è un’entrata concordata o è già annullata; la funzione non viene chiamata', async () => {
+  it('404 se la riga non c’è, è di un’altra sede o è un’entrata concordata; la funzione non viene chiamata', async () => {
     h.db.variazioni_personale.push(
       riga(4, { scuola_id: SEDE_B }),
       riga(5, { tipo: 'entrata_concordata', dal: DOMANI, al: DOMANI, ora: '09:00:00' }),
-      riga(6, { annullata_da: SEGRETERIA, annullata_il: '2026-11-02T09:00:00.000Z' }),
     )
-    for (const id of [uuid(4), uuid(5), uuid(6), uuid(99)]) {
+    for (const id of [uuid(4), uuid(5), uuid(99)]) {
       const r = await patch(id, IERI)
       expect(r.status, id).toBe(404)
       expect(await codice(r), id).toBe('TIMBRATURE_NON_TROVATO')
     }
     expect(h.chiamate).toHaveLength(0)
-    expect(h.log.filter((l) => l.campi.esito === 'rifiutato-non-trovata' && l.campi.scuola_id === SEDE_A)).toHaveLength(4)
+    expect(h.log.filter((l) => l.campi.esito === 'rifiutato-non-trovata' && l.campi.scuola_id === SEDE_A)).toHaveLength(3)
+  })
+
+  it('un’assenza GIÀ annullata: PATCH e DELETE rispondono 409 CONFLITTO_CONCORRENTE (la pagina rilegge solo sul 409), non 404', async () => {
+    h.db.variazioni_personale.push(riga(6, { annullata_da: SEGRETERIA, annullata_il: '2026-11-02T09:00:00.000Z' }))
+    const p = await patch(uuid(6), IERI)
+    expect(p.status).toBe(409)
+    expect(await codice(p)).toBe('CONFLITTO_CONCORRENTE')
+    const d = await VARIAZIONI_DEL(invia(`variazioni?id=${uuid(6)}&scuola_id=${SEDE_A}`, 'DELETE'))
+    expect(d.status).toBe(409)
+    expect(await codice(d)).toBe('CONFLITTO_CONCORRENTE')
+    expect(h.chiamate).toHaveLength(0)
+    expect(h.log.filter((l) => l.campi.esito === 'rifiutato-conflitto-concorrente' && l.campi.scuola_id === SEDE_A)).toHaveLength(2)
+  })
+
+  it('DELETE: un id ignoto o di un’altra sede resta 404', async () => {
+    h.db.variazioni_personale.push(riga(4, { scuola_id: SEDE_B }))
+    for (const id of [uuid(4), uuid(98)]) {
+      const r = await VARIAZIONI_DEL(invia(`variazioni?id=${id}&scuola_id=${SEDE_A}`, 'DELETE'))
+      expect(r.status, id).toBe(404)
+      expect(await codice(r), id).toBe('TIMBRATURE_NON_TROVATO')
+    }
   })
 
   it('404 anche se la funzione non la trova (cancellata fra la lettura e il blocco)', async () => {

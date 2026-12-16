@@ -142,13 +142,15 @@ export const DELETE = withRoute('admin/timbrature/variazioni:DELETE', async (req
   // Come l'inserimento: una variazione che comincia più di 60 giorni fa non si annulla.
   const letta = await db
     .from('variazioni_personale')
-    .select('id, dal')
+    .select('id, dal, annullata_il')
     .eq('id', q.data.id)
     .eq('scuola_id', scuolaId)
-    .is('annullata_il', null)
   if (letta.error) return guastoDb(OP_DELETE, letta.error, scuolaId)
-  const esistente = ((letta.data ?? []) as Array<{ id: string; dal: string }>)[0]
+  const esistente = ((letta.data ?? []) as Array<{ id: string; dal: string; annullata_il: string | null }>)[0]
   if (!esistente) return rifiuta(OP_DELETE, 'non-trovata', scuolaId, nonTrovato(), { id: q.data.id })
+  // Già annullata da un'altra richiesta: 409, perché la pagina rilegge l'elenco solo su quello (con un 404 l'assenza
+  // vecchia resterebbe a schermo e ogni nuovo «Annulla» fallirebbe). Il 404 è per un id che non c'è o non è di questa sede.
+  if (esistente.annullata_il) return rifiuta(OP_DELETE, 'conflitto-concorrente', scuolaId, conflittoConcorrente(), { id: esistente.id })
   if (esistente.dal < sommaGiorni(dataCivile(adesso), -GIORNI_INDIETRO)) {
     return rifiuta(OP_DELETE, 'troppo-indietro', scuolaId, dataTroppoIndietro(), { id: esistente.id })
   }
@@ -184,14 +186,17 @@ export const PATCH = withRoute('admin/timbrature/variazioni:PATCH', async (reque
 
   const letta = await db
     .from('variazioni_personale')
-    .select('id, utente_id, dal, al')
+    .select('id, utente_id, dal, al, annullata_il')
     .eq('id', b.data.id)
     .eq('scuola_id', scuolaId)
     .eq('tipo', 'assenza')
-    .is('annullata_il', null)
   if (letta.error) return guastoDb(OP_PATCH, letta.error, scuolaId)
-  const vecchia = ((letta.data ?? []) as Array<{ id: string; utente_id: string; dal: string; al: string }>)[0]
+  const vecchia = ((letta.data ?? []) as Array<{ id: string; utente_id: string; dal: string; al: string; annullata_il: string | null }>)[0]
   if (!vecchia) return rifiuta(OP_PATCH, 'non-trovata', scuolaId, nonTrovato(), { id: b.data.id })
+  // Già annullata: 409 come l'annullo concorrente (vedi DELETE), così la pagina rilegge l'elenco.
+  if (vecchia.annullata_il) {
+    return rifiuta(OP_PATCH, 'conflitto-concorrente', scuolaId, conflittoConcorrente(), { id: vecchia.id, utente_id: vecchia.utente_id })
+  }
 
   const ieri = sommaGiorni(dataCivile(adesso), -1)
   if (b.data.al < vecchia.dal) {

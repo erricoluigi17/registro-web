@@ -218,8 +218,8 @@ describe('variazioni', () => {
     expect(h.db.variazioni_personale).toHaveLength(1)
     expect(h.db.variazioni_personale[0]).toMatchObject({ annullata_da: SEGRETERIA })
     expect(typeof h.db.variazioni_personale[0].annullata_il).toBe('string')
-    // Già annullata: non c è più da annullare.
-    expect((await VARIAZIONI_DEL(invia(`variazioni?id=${id}`, 'DELETE'))).status).toBe(404)
+    // Già annullata (da un'altra richiesta): 409, così la pagina rilegge l'elenco; il 404 è per un id che non c'è.
+    expect((await VARIAZIONI_DEL(invia(`variazioni?id=${id}`, 'DELETE'))).status).toBe(409)
   })
 
   it('una variazione di un altra sede non si annulla', async () => {
