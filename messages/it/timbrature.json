@@ -171,7 +171,7 @@
   "adminCifreSecondi": "Le cifre cambiano ogni (secondi)",
   "adminSchermo": "Schermo all’ingresso",
   "adminSchermoSpiega": "Questo computer mostrerà il QR e il codice da scrivere. Resta aperto sulla pagina dello schermo: chi timbra lo inquadra con il telefono.",
-  "adminSchermoVisto": "Schermo visto l’ultima volta il {quando}",
+  "adminSchermoVisto": "Schermo visto l’ultima volta {quando}",
   "adminSchermoAbbinatoMaiVisto": "Computer abbinato, ma lo schermo non si è ancora aperto.",
   "adminSchermoNonAbbinato": "Nessun computer fa da schermo.",
   "adminSchermoNonRiuscito": "L’abbinamento non è riuscito: il computer non ha ricevuto l’accesso. Riprova.",
@@ -274,5 +274,14 @@
   "adminExcelErrore": "Il file Excel non è stato scaricato. Riprova.",
   "insegnanteMeseUscitaNonTimbrata": "uscita non timbrata",
   "insegnanteMeseEntrataNonTimbrata": "entrata non timbrata",
-  "insegnanteGuardaElenco": "Non so com’è andata: guarda l’elenco qui sotto, poi decidi."
+  "insegnanteGuardaElenco": "Non so com’è andata: guarda l’elenco qui sotto, poi decidi.",
+  "insegnanteStaiTimbrandoEntrata": "Stai timbrando l’entrata",
+  "insegnanteStaiTimbrandoUscita": "Stai timbrando l’uscita",
+  "adminEccezioneFinoAl": "fino al {al}",
+  "adminEliminaEccezioneAvviso": "L’eccezione, che non è ancora iniziata, viene tolta del tutto: resta l’orario della sede.",
+  "adminEliminaConferma": "Sì, elimina",
+  "adminSalvato": "Salvato.",
+  "adminSedeLinkErrore": "Non riesco a caricare l’elenco delle sedi: la sede del link non è stata aperta.",
+  "adminSedeLinkNonTua": "La sede del link non è fra le tue: ti mostro la sede che avevi scelto.",
+  "adminGiorniFinoSpegnimento": "Le timbrature di questa sede sono spente: stai guardando un giorno registrato fino al momento dello spegnimento."
 }

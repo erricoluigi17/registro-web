@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { api, chiama, url } from './chiamate'
 import { Bottone } from './Bottone'
-import { Conferma } from './Conferma'
+import { Conferma, Riuscito } from './Conferma'
 import { dataLunga, oggiRoma, sommaGiorniCivili } from './date'
 import { useAzione } from './useAzione'
 import { useLettura } from './useLettura'
@@ -52,7 +52,11 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
   const [eFine, setEFine] = useState('16:00')
   const [eDal, setEDal] = useState('')
   const eccezione = useAzione(turni.ricarica)
-  const sulleEcc = useAzione(turni.ricarica)
+  const [eliminaId, setEliminaId] = useState<string | null>(null)
+  const sulleEcc = useAzione(async () => {
+    setEliminaId(null)
+    await turni.ricarica()
+  })
 
   const [cDal, setCDal] = useState('')
   const [cAl, setCAl] = useState('')
@@ -107,6 +111,7 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
               void orario.esegui(() => chiama(api('regole'), { ...opz, metodo: 'PUT', corpo: { scuola_id: scuolaId, orario: { dal: dalValore, inizio, fine, giorni, tolleranza_min: tolleranza } } }))
             }}>{orario.fase === 'invio' ? t('adminInvio') : t('adminSalva')}</Bottone>
             <Errore testo={orario.errore} />
+            <Riuscito vero={orario.riuscita} testo={t('adminSalvato')} />
           </>
         )}
       </section>
@@ -118,15 +123,24 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
           {turni.esito?.ok && turni.esito.dati.turni.filter((x) => !x.al || x.al >= oggi).map((x) => (
             <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-kidville-white px-4 py-2 font-maven text-[14px]">
               <span>{x.cognome} {x.nome} · {nomeGiorno(x.giornoSettimana)} · {x.inizio ? `${x.inizio.slice(0, 5)}–${(x.fine ?? '').slice(0, 5)}` : t('adminNonLavora')} · {t('adminDalData', { dal: dataLunga(x.dal, locale) })}</span>
-              {x.dal > oggi ? (
-                <Bottone size="sm" variant="secondary" aria-disabled={sulleEcc.inVolo} onClick={() => void sulleEcc.esegui(() => chiama(url('turni', scuolaId, { id: x.id }), { ...opz, metodo: 'DELETE' }))}>{t('adminEliminaEccezione')}</Bottone>
+              {x.al ? (
+                <span className="font-maven text-[13px] text-kidville-sub">{t('adminEccezioneFinoAl', { al: dataLunga(x.al, locale) })}</span>
+              ) : x.dal > oggi ? (
+                eliminaId !== x.id && <Bottone size="sm" variant="secondary" aria-disabled={sulleEcc.inVolo} onClick={() => setEliminaId(x.id)}>{t('adminEliminaEccezione')}</Bottone>
               ) : (
                 <Bottone size="sm" variant="secondary" aria-disabled={sulleEcc.inVolo} onClick={() => void sulleEcc.esegui(() => chiama(api('turni'), { ...opz, metodo: 'PATCH', corpo: { scuola_id: scuolaId, id: x.id, al: oggi } }))}>{t('adminChiudiEccezione')}</Bottone>
+              )}
+              {eliminaId === x.id && (
+                <div className="basis-full">
+                  <Conferma testo={t('adminEliminaEccezioneAvviso')} si={sulleEcc.fase === 'invio' ? t('adminInvio') : t('adminEliminaConferma')} no={t('adminIndietro')} pericolo inVolo={sulleEcc.inVolo}
+                    onNo={() => setEliminaId(null)} onSi={() => void sulleEcc.esegui(() => chiama(url('turni', scuolaId, { id: x.id }), { ...opz, metodo: 'DELETE' }))} />
+                </div>
               )}
             </li>
           ))}
         </ul>
         <Errore testo={sulleEcc.errore} />
+        <Riuscito vero={sulleEcc.riuscita} testo={t('adminSalvato')} />
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="font-maven text-[14px]">{t('adminPersona')}
             <select className={CAMPO} value={personaScelta} onChange={(e) => setUtente(e.target.value)}>
@@ -152,6 +166,7 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
           void eccezione.esegui(() => chiama(api('turni'), { ...opz, metodo: 'POST', corpo: { scuola_id: scuolaId, utente_id: personaScelta, giorno_settimana: giornoSett, dal: eDalValore, ...(nonLavora ? {} : { inizio: eInizio, fine: eFine }) } }))
         }}>{eccezione.fase === 'invio' ? t('adminInvio') : t('adminAggiungiEccezione')}</Bottone>
         <Errore testo={eccezione.errore} />
+        <Riuscito vero={eccezione.riuscita} testo={t('adminSalvato')} />
       </section>
 
       <section className="grid gap-2" aria-labelledby="t-chiusure">
@@ -162,7 +177,7 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
             <li key={c.id} className="grid gap-2 rounded-card bg-kidville-white px-4 py-2 font-maven text-[14px]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span>{t('adminChiusuraRiga', { dal: dataLunga(c.dal, locale), al: dataLunga(c.al, locale) })}</span>
-                {c.al >= indietro60 && togliId !== c.id && (
+                {c.dal >= indietro60 && togliId !== c.id && (
                   <Bottone size="sm" variant="secondary" onClick={() => setTogliId(c.id)}>{t('adminAnnullaChiusura')}</Bottone>
                 )}
               </div>
@@ -183,6 +198,7 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
           <Bottone aria-disabled={chiusura.inVolo} onClick={() => (cDalValore < oggi ? setChiediChiusura(true) : void salvaChiusura())}>{chiusura.fase === 'invio' ? t('adminInvio') : t('adminAggiungiChiusura')}</Bottone>
         )}
         <Errore testo={chiusura.errore} />
+        <Riuscito vero={chiusura.riuscita} testo={t('adminSalvato')} />
       </section>
     </div>
   )

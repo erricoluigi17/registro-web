@@ -171,7 +171,7 @@
   "adminCifreSecondi": "Digits change every (seconds)",
   "adminSchermo": "Entrance screen",
   "adminSchermoSpiega": "This computer will show the QR and the code to type. Leave it open on the screen page: whoever clocks in scans it with their phone.",
-  "adminSchermoVisto": "Screen last seen on {quando}",
+  "adminSchermoVisto": "Screen last seen {quando}",
   "adminSchermoAbbinatoMaiVisto": "Computer paired, but the screen has not opened yet.",
   "adminSchermoNonAbbinato": "No computer is acting as the screen.",
   "adminSchermoNonRiuscito": "Pairing failed: the computer did not get access. Try again.",
@@ -274,5 +274,14 @@
   "adminExcelErrore": "The Excel file was not downloaded. Try again.",
   "insegnanteMeseUscitaNonTimbrata": "exit not clocked",
   "insegnanteMeseEntrataNonTimbrata": "entry not clocked",
-  "insegnanteGuardaElenco": "I do not know how it went: check the list below, then decide."
+  "insegnanteGuardaElenco": "I do not know how it went: check the list below, then decide.",
+  "insegnanteStaiTimbrandoEntrata": "You are clocking in",
+  "insegnanteStaiTimbrandoUscita": "You are clocking out",
+  "adminEccezioneFinoAl": "until {al}",
+  "adminEliminaEccezioneAvviso": "The exception, which has not started yet, is removed completely: the location’s schedule applies.",
+  "adminEliminaConferma": "Yes, delete",
+  "adminSalvato": "Saved.",
+  "adminSedeLinkErrore": "The list of locations could not be loaded: the location in the link was not opened.",
+  "adminSedeLinkNonTua": "The location in the link is not one of yours: showing the location you had chosen.",
+  "adminGiorniFinoSpegnimento": "Clock-in is switched off for this location: you are looking at a day recorded before it was switched off."
 }

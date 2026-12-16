@@ -13,13 +13,15 @@ const h = vi.hoisted(() => ({
   push: vi.fn(),
   sedeCorrente: 'sede-uno' as string | null,
   scarica: vi.fn(),
+  ricarica: vi.fn(),
+  elenco: { sedi: [{ id: 'sede-uno', nome: 'Uno' }, { id: 'sede-due', nome: 'Due' }], loading: false, errore: false },
 }))
 
 vi.mock('@/lib/logging/client', () => ({ logClient: vi.fn(), nomeErrore: () => 'ignoto' }))
 vi.mock('@/lib/native/scarica', () => ({ scaricaDocumento: h.scarica, fileConsegnato: (e: { esito: string }) => e.esito !== 'non-riuscito' }))
 vi.mock('next/navigation', () => ({ useSearchParams: () => h.params, useRouter: () => ({ push: h.push }) }))
 vi.mock('@/lib/context/sede-context', () => ({
-  useSediAttive: () => ({ sedi: [{ id: 'sede-uno', nome: 'Uno' }, { id: 'sede-due', nome: 'Due' }], sedeCorrente: h.sedeCorrente, soloSede: h.soloSede }),
+  useSediAttive: () => ({ ...h.elenco, sedeCorrente: h.sedeCorrente, soloSede: h.soloSede, ricarica: h.ricarica }),
   SedeRequired: ({ children }: { children: (id: string) => React.ReactNode }) => (h.sedeCorrente ? <>{children(h.sedeCorrente)}</> : <p>Scegli una sede</p>),
 }))
 
@@ -41,7 +43,8 @@ const regole = (extra: Record<string, unknown> = {}, regoleSede: Record<string, 
 })
 
 let corpoRegole: unknown
-let corpoTurni: unknown[]
+let corpoTurni: Array<Record<string, unknown>>
+let corpoChiusure: unknown[]
 let richieste: Array<{ url: string; metodo: string; corpo: Record<string, unknown> | null }>
 let rispostaPost: (url: string, metodo: string) => Response | Promise<Response>
 let rispostaCodice: () => Response
@@ -50,6 +53,10 @@ beforeEach(() => {
   h.params = new URLSearchParams()
   h.sedeCorrente = 'sede-uno'
   h.soloSede.mockReset()
+  h.soloSede.mockImplementation((id: string) => { h.sedeCorrente = id })
+  h.ricarica.mockReset()
+  h.elenco = { sedi: [{ id: 'sede-uno', nome: 'Uno' }, { id: 'sede-due', nome: 'Due' }], loading: false, errore: false }
+  corpoChiusure = [{ id: 'c1', dal: '2026-12-01', al: '2026-12-02' }]
   h.push.mockReset()
   h.scarica.mockReset()
   h.scarica.mockResolvedValue({ esito: 'web' })
@@ -63,11 +70,16 @@ beforeEach(() => {
     const metodo = init?.method ?? 'GET'
     richieste.push({ url, metodo, corpo: init?.body ? JSON.parse(String(init.body)) : null })
     if (url.startsWith('/api/schermo/codice')) return rispostaCodice()
+    if (metodo === 'PATCH' && url.includes('/turni')) {
+      const c = JSON.parse(String(init?.body))
+      corpoTurni = corpoTurni.map((x) => (x.id === c.id ? { ...x, al: c.al } : x))
+    }
+    if (metodo === 'DELETE' && url.includes('/turni')) corpoTurni = corpoTurni.filter((x) => !url.includes(`id=${x.id}`))
     if (metodo !== 'GET') return rispostaPost(url, metodo)
     if (url.includes('/regole')) return json(corpoRegole)
     if (url.includes('/giorno')) return json({ attiva: true, inProva: false, chiusura: null, schermo: { abbinato: false, vistoIl: null }, daDecidere: 0, persone: [] })
     if (url.includes('/turni')) return json({ turni: corpoTurni, persone: [{ utenteId: 'u7', nome: 'Elena', cognome: 'Verdi' }] })
-    if (url.includes('/chiusure')) return json({ chiusure: [{ id: 'c1', dal: '2026-12-01', al: '2026-12-02' }] })
+    if (url.includes('/chiusure')) return json({ chiusure: corpoChiusure })
     if (url.includes('/mese')) return json({ mese: '2026-12', attiva: true, persone: [{ utenteId: 'u1', nome: 'Anna', cognome: 'Bianchi',
       riepilogo: { giorniLavorati: 5, ritardiNonComunicati: 2, minutiNonComunicati: 31, ritardiComunicati: 1, minutiComunicati: 12, daDecidere: 0, assenze: 1, nonTimbrate: 0 },
       giornate: [{ giorno: '2026-12-03', stato: 'ritardo_non_comunicato', minutiRitardo: 20, oraAttesa: '08:00', entrata: null, uscita: null, inProva: true, chiusura: null, decisione: null }] }] })
@@ -90,7 +102,8 @@ describe('Pagina Timbrature', () => {
     await monta()
     expect(h.soloSede).toHaveBeenCalledWith('sede-due')
     expect((screen.getByLabelText('Giorno da guardare') as HTMLInputElement).value).toBe('2026-12-10')
-    expect(richieste.some((r) => r.url.includes('/giorno') && r.url.includes('giorno=2026-12-10') && r.url.includes('scuola_id=sede-uno'))).toBe(true)
+    expect(richieste.some((r) => r.url.includes('/giorno') && r.url.includes('giorno=2026-12-10') && r.url.includes('scuola_id=sede-due'))).toBe(true)
+    expect(richieste.some((r) => r.url.includes('scuola_id=sede-uno'))).toBe(false)
   })
 
   it('una sede del link che non è fra le proprie non viene scelta', async () => {
@@ -244,23 +257,50 @@ describe('Adeguamenti 1', () => {
     expect(await screen.findByText(/La prova è finita il 10 gennaio 2026/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Prova fino al')).not.toBeInTheDocument()
   })
+})
 
 describe('Correzioni 1', () => {
-  it('un’eccezione già iniziata si chiude da domani (al = oggi); una non ancora iniziata si elimina con DELETE turni?id=', async () => {
-    corpoTurni = [
-      { id: 'tA', utenteId: 'u7', nome: 'Elena', cognome: 'Verdi', giornoSettimana: 2, inizio: '09:00', fine: '17:00', dal: giornoRoma(-10), al: null },
-      { id: 'tB', utenteId: 'u7', nome: 'Elena', cognome: 'Verdi', giornoSettimana: 3, inizio: null, fine: null, dal: giornoRoma(5), al: null },
-    ]
+  it('un’eccezione già iniziata si chiude da domani e la riga lo mostra senza più il pulsante', async () => {
+    corpoTurni = [{ id: 'tA', utenteId: 'u7', nome: 'Elena', cognome: 'Verdi', giornoSettimana: 2, inizio: '09:00', fine: '17:00', dal: giornoRoma(-10), al: null }]
     await monta()
     await vaiA('Orari e chiusure')
     fireEvent.click(await screen.findByRole('button', { name: 'Chiudi da domani' }))
     await waitFor(() => expect(richieste.find((r) => r.metodo === 'PATCH')?.corpo).toMatchObject({ id: 'tA', al: giornoRoma(0) }))
-    // Si aspetta che la scrittura sia finita e la lista riletta: un secondo invio mentre il primo è in corso non parte.
-    await waitFor(() => expect(richieste.filter((r) => r.metodo === 'GET' && r.url.includes('/turni')).length).toBeGreaterThan(1))
-    await act(async () => {})
-    fireEvent.click(screen.getByRole('button', { name: 'Elimina' }))
-    await waitFor(() => expect(richieste.find((r) => r.metodo === 'DELETE')?.url).toMatch(/\/turni\?.*id=tB/))
+    expect(await screen.findByText(/fino al /)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Chiudi da domani' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Chiudi da oggi' })).not.toBeInTheDocument()
+  })
+
+  it('un’eccezione non ancora iniziata si elimina solo dopo la conferma, con DELETE turni?id=', async () => {
+    corpoTurni = [{ id: 'tB', utenteId: 'u7', nome: 'Elena', cognome: 'Verdi', giornoSettimana: 3, inizio: null, fine: null, dal: giornoRoma(5), al: null }]
+    await monta()
+    await vaiA('Orari e chiusure')
+    fireEvent.click(await screen.findByRole('button', { name: 'Elimina' }))
+    expect(screen.getByText(/viene tolta del tutto/)).toBeInTheDocument()
+    expect(richieste.some((r) => r.metodo === 'DELETE')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Sì, elimina' }))
+    await waitFor(() => expect(richieste.find((r) => r.metodo === 'DELETE')?.url).toMatch(/\/turni\?.*id=tB/))
+  })
+
+  it('«Annulla chiusura» segue la data di INIZIO, come la route: inizio oltre 60 giorni non si propone anche se la fine è recente', async () => {
+    corpoChiusure = [
+      { id: 'vecchia', dal: giornoRoma(-70), al: giornoRoma(-5) },
+      { id: 'recente', dal: giornoRoma(-50), al: giornoRoma(-40) },
+    ]
+    await monta()
+    await vaiA('Orari e chiusure')
+    await screen.findAllByRole('button', { name: 'Annulla chiusura' })
+    expect(screen.getAllByRole('button', { name: 'Annulla chiusura' })).toHaveLength(1)
+  })
+
+  it('dopo un salvataggio compare «Salvato.» negli orari e nelle regole', async () => {
+    await monta()
+    await vaiA('Orari e chiusure')
+    fireEvent.click(await screen.findByRole('button', { name: 'Aggiungi chiusura' }))
+    expect(await screen.findByText('Salvato.')).toBeInTheDocument()
+    await vaiA('Schermo e regole')
+    fireEvent.click(await screen.findByRole('button', { name: 'Salva' }))
+    expect(await screen.findByText('Salvato.')).toBeInTheDocument()
   })
 
   it('annullare una chiusura chiede conferma e dice che i giorni tornano da contare; oltre i 60 giorni non si propone', async () => {
@@ -373,4 +413,64 @@ describe('Correzioni 1', () => {
     await waitFor(() => expect(richieste.filter((q) => q.url.includes('/giorno')).length).toBeGreaterThan(prima))
   })
 })
+
+describe('Link della notifica con le sedi che arrivano dopo il montaggio', () => {
+  const sedi = [{ id: 'sede-uno', nome: 'Uno' }, { id: 'sede-due', nome: 'Due' }]
+  const ric = () => richieste.filter((q) => q.url.startsWith('/api/admin/timbrature'))
+
+  it.each([['con la sede A nel cookie', 'sede-uno'], ['senza cookie', null]])('a pagina chiusa, %s: non si chiede niente di un’altra sede e si apre quella del link', async (_n, cookie) => {
+    h.sedeCorrente = cookie
+    h.elenco = { sedi: [], loading: true, errore: false }
+    h.params = new URLSearchParams(`sede=sede-due&giorno=${giornoRoma(-1)}`)
+    window.history.replaceState(null, '', `/admin/timbrature?sede=sede-due&giorno=${giornoRoma(-1)}`)
+    const r = render(<AdminTimbraturePage />)
+    expect(screen.getByText('Carico…')).toBeInTheDocument()
+    expect(ric()).toHaveLength(0)
+    h.elenco = { sedi, loading: false, errore: false }
+    r.rerender(<AdminTimbraturePage />)
+    await screen.findByRole('button', { name: 'Giorno prima' })
+    expect(h.soloSede).toHaveBeenCalledWith('sede-due')
+    expect(ric().length).toBeGreaterThan(0)
+    expect(ric().every((q) => q.url.includes('scuola_id=sede-due'))).toBe(true)
+    expect(ric().some((q) => q.url.includes(`giorno=${giornoRoma(-1)}`))).toBe(true)
+    await waitFor(() => expect(window.location.search).toBe(''))
+  })
+
+  it('una sede del link che non è fra le tue si dice con una riga, senza aprire un’altra sede in silenzio', async () => {
+    h.elenco = { sedi: [], loading: true, errore: false }
+    h.params = new URLSearchParams('sede=altrui&giorno=2026-12-10')
+    const r = render(<AdminTimbraturePage />)
+    h.elenco = { sedi, loading: false, errore: false }
+    r.rerender(<AdminTimbraturePage />)
+    expect(await screen.findByText(/non è fra le tue/)).toBeInTheDocument()
+    expect(h.soloSede).not.toHaveBeenCalled()
+  })
+
+  it('se l’elenco delle sedi non si carica il link non si perde: «Riprova» lo applica', async () => {
+    h.sedeCorrente = null
+    h.elenco = { sedi: [], loading: false, errore: true }
+    h.params = new URLSearchParams('sede=sede-due')
+    const r = render(<AdminTimbraturePage />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('elenco delle sedi')
+    expect(ric()).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Riprova' }))
+    expect(h.ricarica).toHaveBeenCalled()
+    h.elenco = { sedi, loading: false, errore: false }
+    r.rerender(<AdminTimbraturePage />)
+    await screen.findByRole('button', { name: 'Giorno prima' })
+    expect(h.soloSede).toHaveBeenCalledWith('sede-due')
+    expect(ric().every((q) => q.url.includes('scuola_id=sede-due'))).toBe(true)
+  })
+
+  it('a pagina già aperta, un link a un’altra sede non chiede dati della sede di prima', async () => {
+    const r = render(<AdminTimbraturePage />)
+    await screen.findByRole('button', { name: 'Giorno prima' })
+    h.params = new URLSearchParams(`sede=sede-due&giorno=${giornoRoma(-2)}`)
+    r.rerender(<AdminTimbraturePage />)
+    await waitFor(() => expect((screen.getByLabelText('Giorno da guardare') as HTMLInputElement).value).toBe(giornoRoma(-2)))
+    const delLink = ric().filter((q) => q.url.includes(`giorno=${giornoRoma(-2)}`))
+    expect(delLink.length).toBeGreaterThan(0)
+    expect(delLink.every((q) => q.url.includes('scuola_id=sede-due'))).toBe(true)
+    expect(h.soloSede).toHaveBeenCalledWith('sede-due')
+  })
 })

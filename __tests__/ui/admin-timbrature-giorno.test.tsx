@@ -196,11 +196,12 @@ describe('Scheda Giorno', () => {
   })
 
   it('«in attesa» dice «Attesa alle 10:00», non conta fra chi non ha timbrato e non propone «Assente»', async () => {
-    giorno = { ...giorno, daDecidere: 0, persone: [persona('u5', 'Inattesa', 'in_attesa', { oraAttesa: '10:00' })] }
+    giorno = { ...giorno, daDecidere: 0, persone: [persona('u4', 'Mancante', 'non_timbrato'), persona('u5', 'Inattesa', 'in_attesa', { oraAttesa: '10:00' }), persona('u6', 'Inattesa2', 'in_attesa', { oraAttesa: '11:00' })] }
     render(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
     expect(await screen.findByText('Attesa alle 10:00')).toBeInTheDocument()
-    expect(screen.getAllByText('0').length).toBeGreaterThan(0)
-    const riga = righe()[0]
+    // Il contatore in alto conta UNA persona (il solo «non timbrato»), non tre e non zero: le due «in attesa» ne restano fuori.
+    expect(screen.getByText('persona non ha ancora timbrato').previousElementSibling).toHaveTextContent(/^1$/)
+    const riga = righe().find((r) => r.getAttribute('data-stato') === 'in_attesa')!
     expect(within(riga).queryByRole('button', { name: 'Assente' })).not.toBeInTheDocument()
     expect(within(riga).getByRole('button', { name: 'Inserisci a mano' })).toBeInTheDocument()
   })
@@ -346,5 +347,51 @@ describe('Scheda Giorno', () => {
     await waitFor(() => expect(within(riga).getByLabelText('Cosa registri')).toHaveFocus())
     fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
     await waitFor(() => expect(within(riga).getByRole('button', { name: 'Altre azioni' })).toHaveFocus())
+  })
+
+  it('una lettura vecchia che arriva dopo non chiude la ricarica nuova: i pulsanti non tornano sui dati vecchi', async () => {
+    await monta()
+    const vecchi = JSON.parse(JSON.stringify(giorno))
+    let primaOk: (r: Response) => void = () => {}
+    let secondaOk: (r: Response) => void = () => {}
+    let n = 0
+    rispostaGiorno = () => new Promise<Response>((ok) => { if (n++ === 0) primaOk = ok; else secondaOk = ok })
+    // Una rilettura di sfondo parte (lenta), poi l'azione dell'utente ne chiede un'altra (giro esterno e ricarica).
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await waitFor(() => expect(n).toBeGreaterThanOrEqual(1))
+    rispostaScrittura = () => json({ success: true }, 201)
+    fireEvent.click(within(righe()[0]).getByRole('button', { name: 'Comunicato' }))
+    await waitFor(() => expect(n).toBeGreaterThanOrEqual(2))
+    // Arriva la lettura VECCHIA (dati di prima): non deve far tornare i pulsanti, la nuova non è arrivata.
+    await act(async () => primaOk(json(vecchi)))
+    expect(within(righe()[0]).queryByRole('button', { name: 'Comunicato' })).not.toBeInTheDocument()
+    const nuovi = { ...vecchi, daDecidere: 0, persone: vecchi.persone.map((p: { utenteId: string }) => (p.utenteId === 'u3' ? { ...p, stato: 'ritardo_comunicato', decisione: { esito: 'comunicato', decisaDaNome: 'L', decisaIl: new Date().toISOString() } } : p)) }
+    await act(async () => secondaOk(json(nuovi)))
+    await waitFor(() => expect(righe()[0].getAttribute('data-stato')).toBe('ritardo_comunicato'))
+  })
+
+  it('dopo un salvataggio riuscito il fuoco resta sulla riga (non si perde sul documento)', async () => {
+    await monta()
+    const riga = righe()[0]
+    fireEvent.click(within(riga).getByRole('button', { name: 'Comunicato' }))
+    await waitFor(() => expect(righe()[0].getAttribute('data-stato')).toBe('ritardo_da_decidere'))
+    await waitFor(() => expect(riga.contains(document.activeElement)).toBe(true))
+  })
+
+  it('le persone puntuali hanno «Orari e metodo» e «Altre azioni» sulla stessa riga', async () => {
+    await monta()
+    const riga = righe().find((r) => r.getAttribute('data-stato') === 'puntuale')!
+    const a = within(riga).getByRole('button', { name: 'Orari e metodo' })
+    const b = within(riga).getByRole('button', { name: 'Altre azioni' })
+    expect(a.parentElement).toBe(b.parentElement!.parentElement)
+  })
+
+  it('una sede spenta con giorni registrati lo dice; la frase «non sono ancora accese» c\'è solo se non lo sono mai state', async () => {
+    giorno = { ...giorno, attiva: false }
+    await monta()
+    expect(screen.getByText(/spente: stai guardando un giorno registrato/)).toBeInTheDocument()
   })
 })

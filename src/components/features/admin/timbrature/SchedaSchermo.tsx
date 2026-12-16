@@ -7,7 +7,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client'
 import { oraCivile } from '@/lib/format/confini-giorno'
 import { api, chiama, url } from './chiamate'
 import { Bottone } from './Bottone'
-import { Conferma } from './Conferma'
+import { Conferma, Riuscito } from './Conferma'
 import { dataLunga, giornoDi, oggiRoma } from './date'
 import { useAzione } from './useAzione'
 import { useLettura } from './useLettura'
@@ -114,6 +114,7 @@ export function SchedaSchermo({ scuolaId, onCambio }: { scuolaId: string; onCamb
             if (id) void nomina.esegui(() => chiama(api('regole'), { ...opz, metodo: 'PUT', corpo: { scuola_id: scuolaId, responsabile_id: id } }))
           }}>{nomina.fase === 'invio' ? t('adminInvio') : t('adminNomina')}</Bottone>
           <Errore testo={nomina.errore} />
+          <Riuscito vero={nomina.riuscita} testo={t('adminFatto')} />
         </section>
       )}
       {!senzaResponsabile && <p className="font-maven text-[14px]">{t('adminResponsabileAttuale', { nome: `${r.responsabile!.cognome} ${r.responsabile!.nome}` })}</p>}
@@ -141,6 +142,7 @@ export function SchedaSchermo({ scuolaId, onCambio }: { scuolaId: string; onCamb
                 onNo={() => setChiedeAccensione(false)} onSi={() => void accensione.esegui(() => chiama(api('regole'), { ...opz, metodo: 'PUT', corpo: { scuola_id: scuolaId, attiva: true } }))} />
             )}
             <Errore testo={accensione.errore} />
+            <Riuscito vero={accensione.riuscita} testo={t('adminFatto')} />
           </>
         )}
       </section>
@@ -172,6 +174,7 @@ export function SchedaSchermo({ scuolaId, onCambio }: { scuolaId: string; onCamb
               corpo: { scuola_id: scuolaId, ...(prova && !provaFinita ? { prova_fino_al: prova } : {}), qr_secondi: qr ?? r.regole.qrSecondi, cifre_secondi: cifre ?? r.regole.cifreSecondi },
             }))}>{impostazioni.fase === 'invio' ? t('adminInvio') : t('adminSalva')}</Bottone>
             <Errore testo={impostazioni.errore} />
+            <Riuscito vero={impostazioni.riuscita} testo={t('adminSalvato')} />
           </>
         )}
       </section>
@@ -188,12 +191,14 @@ export function SchedaSchermo({ scuolaId, onCambio }: { scuolaId: string; onCamb
           <Bottone size="lg" aria-disabled={abbina.inVolo} onClick={() => (schermo?.abbinato ? setChiedeSchermo(true) : void collega())}>{abbina.fase === 'invio' ? t('adminAttendi') : t('adminUsaComputer')}</Bottone>
         )}
         <Errore testo={abbina.errore} />
+        <Riuscito vero={abbina.riuscita} testo={t('adminFatto')} />
         {schermo?.abbinato && !chiedeScollega && <Bottone variant="secondary" onClick={() => setChiedeScollega(true)}>{t('adminScollega')}</Bottone>}
         {chiedeScollega && (
           <Conferma testo={t('adminScollegaAvviso')} si={scollega.fase === 'invio' ? t('adminInvio') : t('adminScollegaConferma')} no={t('adminIndietro')} pericolo inVolo={scollega.inVolo}
             onNo={() => setChiedeScollega(false)} onSi={() => void scollega.esegui(() => chiama(api('schermo'), { ...opz, metodo: 'DELETE', corpo: { scuola_id: scuolaId } }))} />
         )}
         <Errore testo={scollega.errore} />
+        <Riuscito vero={scollega.riuscita} testo={t('adminFatto')} />
       </section>
     </div>
   )

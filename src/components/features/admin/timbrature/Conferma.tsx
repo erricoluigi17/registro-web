@@ -35,3 +35,8 @@ export function Conferma({
     </div>
   )
 }
+
+/** «Salvato.»: la riga di riuscita che sta sotto il pulsante (annunciata ai lettori di schermo). */
+export function Riuscito({ vero, testo }: { vero: boolean; testo: string }) {
+  return vero ? <p role="status" className="font-maven text-[14px] font-bold text-kidville-ink">{testo}</p> : null
+}
