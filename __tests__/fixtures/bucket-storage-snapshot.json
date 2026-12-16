@@ -1,7 +1,7 @@
 {
   "_come_si_rigenera": "node __tests__/fixtures/bucket-storage-fotografia.mjs --sql | (esegui su prod) ; node __tests__/fixtures/bucket-storage-fotografia.mjs < risposta.json",
-  "generato_il": "2026-12-11",
-  "sha256": "7d9ac2d6b681d5e4560eae5381385063308490246dbcd4d55b8fe40d63069694",
+  "generato_il": "2026-12-16",
+  "sha256": "e8e15cf5d42b1b67ef17f86ce4ce5b34e10bc0ac2299ea98c07fe4ad182f9530",
   "bucket": [
     {
       "id": "avvisi_allegati",
