@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import { fuoriOrario, oraDiRoma } from '@/lib/timbrature/schermo-orario'
+import { VERSIONE_BUNDLE } from '@/lib/versione/deploy'
 
 /**
  * Lo schermo all'ingresso: QR grande, sotto le sei cifre, tempo rimasto di ciascuno.
@@ -18,8 +19,13 @@ const RIPROVA_MS = 10_000
 // Fuori orario, schermo scollegato e timbrature spente non cambiano da soli in pochi secondi: ogni 5 minuti basta, e
 // non riempie `app_log` di rifiuti identici.
 const LENTO_MS = 5 * 60_000
+// Timbrature spente: chi accende la sede alle 7:55 deve vedere il codice entro un minuto.
+const SPENTO_MS = 60_000
+// Dopo il primo errore (un timeout, un singolo guasto di rete) si riprova presto; poi ogni 10 secondi.
+const PRIMA_RIPROVA_MS = 2_000
+const CHIAVE_RICARICA = 'kv_schermo_ricaricato_per'
 const PAUSA_MINIMA_MS = 1_000
-// Una richiesta che non risponde entro 5 secondi è un errore: altrimenti un codice scaduto resterebbe a schermo.
+// Una richiesta (intestazioni E corpo) che non risponde entro 5 secondi è un errore: altrimenti un codice scaduto resterebbe a schermo.
 const TEMPO_MASSIMO_MS = 5_000
 // Il server accetta anche il codice della finestra appena passata: due secondi di tolleranza, non di più.
 const MARGINE_MS = 2_000
@@ -70,6 +76,8 @@ export function SchermoTimbrature() {
   const giro = useRef(0)
   const ripeti = useRef<() => void>(() => undefined)
   const eraOk = useRef(true)
+  const fallimenti = useRef(0) // errori di fila: il primo si riprova dopo 2 s
+  const versioneNotte = useRef(false) // una sola verifica del rilascio per notte
   const albaChiesta = useRef(false) // all'alba una sola richiesta, non una a ogni tic finché non risponde
 
   // Di notte il tic controlla l'ora del server: all'alba si richiede subito, senza aspettare i 5 minuti.
@@ -77,6 +85,7 @@ export function SchermoTimbrature() {
   useEffect(() => {
     statoRef.current = stato
     if (stato !== 'fuori') albaChiesta.current = false
+    if (stato === 'ok') versioneNotte.current = false // è giorno: la prossima notte si ricontrolla
   }, [stato])
 
   // L'orologio a schermo: un tic al secondo.
@@ -90,6 +99,29 @@ export function SchermoTimbrature() {
       }
     }, 1000)
     return () => clearInterval(id)
+  }, [])
+
+  // La pagina resta aperta per settimane e non passa mai da `ControlloVersione` (niente sessione, mai nascosta):
+  // di NOTTE, una volta sola, confronta il suo bundle con il rilascio servito e si ricarica se sono diversi.
+  const verificaRilascio = useCallback(() => {
+    if (versioneNotte.current || !VERSIONE_BUNDLE) return
+    versioneNotte.current = true
+    void (async () => {
+      try {
+        const res = await fetch('/api/versione', { cache: 'no-store' })
+        if (!res.ok) throw new Error(`versione-http-${res.status}`)
+        const corpo = (await res.json()) as { versione?: string | null }
+        const servita = corpo.versione
+        if (!servita || servita === VERSIONE_BUNDLE) return
+        // Mai di giorno, e mai due volte per lo stesso rilascio (niente cicli se il server servisse sempre un'altra versione).
+        if (!fuoriOrario(new Date(Date.now() + scarto.current))) return
+        if (sessionStorage.getItem(CHIAVE_RICARICA) === servita) return
+        sessionStorage.setItem(CHIAVE_RICARICA, servita)
+        window.location.reload()
+      } catch (err) {
+        logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-schermo-versione-non-letta', campi: { tipo: nomeErrore(err) } })
+      }
+    })()
   }, [])
 
   const carica = useCallback(async () => {
@@ -110,11 +142,16 @@ export function SchermoTimbrature() {
         }, TEMPO_MASSIMO_MS)
       })
       let res: Response
+      let j: RispostaCodice | null = null
       try {
-        res = await Promise.race([
-          fetch('/api/schermo/codice', { cache: 'no-store', credentials: 'same-origin', signal: controllo.signal }),
-          limite,
-        ])
+        const lettura = (async () => {
+          const r = await fetch('/api/schermo/codice', { cache: 'no-store', credentials: 'same-origin', signal: controllo.signal })
+          const corpo = r.status === 401 || r.status === 409 ? null : ((await r.json().catch(() => null)) as RispostaCodice | null)
+          return { r, corpo }
+        })()
+        const esito = await Promise.race([lettura, limite])
+        res = esito.r
+        j = esito.corpo
       } finally {
         clearTimeout(scaduta)
       }
@@ -126,11 +163,9 @@ export function SchermoTimbrature() {
           logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-schermo-codice-non-disponibile', campi: { tipo: `risposta-${res.status}` } })
           eraOk.current = false
         }
-        prossimo(LENTO_MS)
+        prossimo(res.status === 401 ? LENTO_MS : SPENTO_MS)
         return
       }
-      const j = (await res.json().catch(() => null)) as RispostaCodice | null
-      if (mio !== giro.current) return
       if (!res.ok || !j || !j.qr || !j.cifre || typeof j.qrScadeTraMs !== 'number' || typeof j.cifreScadeTraMs !== 'number') {
         throw new Error(`risposta-${res.status}`)
       }
@@ -140,11 +175,13 @@ export function SchermoTimbrature() {
         setScartoMs(scarto.current)
       }
       eraOk.current = true
+      fallimenti.current = 0
       if (fuoriOrario(new Date(adessoLocale + scarto.current))) {
         setDati(null)
         setStato('fuori')
         albaChiesta.current = false // risponde ancora «notte»: il prossimo tic può richiedere di nuovo
         prossimo(LENTO_MS)
+        verificaRilascio()
         return
       }
       setDati({
@@ -158,8 +195,8 @@ export function SchermoTimbrature() {
       // Il prossimo giro cade quando scade il primo dei due.
       prossimo(Math.min(j.qrScadeTraMs, j.cifreScadeTraMs))
     } catch (err) {
-      albaChiesta.current = false
       if (mio !== giro.current) return
+      albaChiesta.current = false
       setDati(null)
       setStato('errore')
       if (eraOk.current) {
@@ -167,9 +204,9 @@ export function SchermoTimbrature() {
         logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-schermo-codice-non-disponibile', campi: { tipo: nomeErrore(err) } })
         eraOk.current = false
       }
-      prossimo(RIPROVA_MS)
+      prossimo(fallimenti.current++ === 0 ? PRIMA_RIPROVA_MS : RIPROVA_MS)
     }
-  }, [])
+  }, [verificaRilascio])
 
 
   useEffect(() => {
@@ -180,7 +217,12 @@ export function SchermoTimbrature() {
     // Risveglio del computer, scheda di nuovo visibile, rete tornata: il timer può essere rimasto indietro di ore.
     // Si aggiorna l'ora a schermo (il codice vecchio sparisce) e si richiede subito.
     const risveglio = () => {
-      if (document.visibilityState === 'hidden') return
+      if (document.visibilityState === 'hidden') {
+        // Nascosta: il codice si toglie subito, così al ritorno non compare per un attimo quello vecchio.
+        setDati(null)
+        setStato((x) => (x === 'ok' ? 'attesa' : x))
+        return
+      }
       setAdesso(Date.now())
       ripeti.current()
     }
@@ -247,7 +289,9 @@ export function SchermoTimbrature() {
   // Mai un codice scaduto: oltre la scadenza (più 2 s di margine) sparisce anche se la richiesta nuova è ancora in viaggio.
   const scaduto = dati !== null && adesso > Math.min(dati.qrScadeIl, dati.cifreScadeIl) + MARGINE_MS
   const mostraCodice = stato === 'ok' && dati !== null && !scaduto
-  const nonDisponibile = stato === 'errore' || (stato === 'ok' && scaduto)
+  const nonDisponibile = stato === 'errore'
+  // Codice scaduto con la richiesta nuova ancora in viaggio: stato neutro, il rosso solo dopo un errore o un timeout.
+  const aggiorno = stato === 'ok' && scaduto
 
   return (
     <main
@@ -314,6 +358,10 @@ export function SchermoTimbrature() {
         ) : stato === 'spento' ? (
           <p data-testid="schermo-spento" className="max-w-3xl font-maven text-4xl font-bold leading-tight text-black">
             {t('schermoSpento')}
+          </p>
+        ) : aggiorno ? (
+          <p data-testid="schermo-aggiorno" className="font-maven text-4xl font-bold text-black">
+            {t('schermoAggiorno')}
           </p>
         ) : nonDisponibile ? (
           <p

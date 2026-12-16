@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   log: vi.fn(),
 }))
 vi.mock('qrcode', () => ({ default: { toDataURL: h.disegna }, toDataURL: h.disegna }))
+vi.mock('@/lib/versione/deploy', () => ({ VERSIONE_BUNDLE: 'a'.repeat(40) }))
 vi.mock('@/lib/logging/client', () => ({
   logClient: h.log,
   nomeErrore: (e: unknown) => (e instanceof Error ? e.name : 'sconosciuto'),
@@ -37,6 +38,7 @@ async function avanza(ms: number) {
 }
 
 let fetchFinto: ReturnType<typeof vi.fn>
+const chiamateCodice = () => fetchFinto.mock.calls.filter((c) => c[0] === '/api/schermo/codice').length
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -85,7 +87,7 @@ describe('SchermoTimbrature', () => {
     fetchFinto
       .mockResolvedValueOnce(risposta('KVT1:aaaaaaaaaaaaaaaa', '111111'))
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValue(risposta('KVT1:cccccccccccccccc', '333333'))
+      .mockImplementation(async () => risposta('KVT1:cccccccccccccccc', '333333'))
     render(<SchermoTimbrature />)
     await avanza(0)
     expect(screen.getByTestId('schermo-cifre').textContent).toBe('111111')
@@ -118,9 +120,9 @@ describe('SchermoTimbrature', () => {
     await avanza(0)
     expect(screen.getByTestId('schermo-fuori-orario').textContent).toBe('Fuori orario')
     expect(screen.queryByTestId('schermo-cifre')).toBeNull()
-    expect(fetchFinto).toHaveBeenCalledTimes(1)
+    expect(chiamateCodice()).toBe(1)
     await avanza(5 * 60_000 + 100)
-    expect(fetchFinto).toHaveBeenCalledTimes(2)
+    expect(chiamateCodice()).toBe(2)
     expect(screen.getByTestId('schermo-fuori-orario')).toBeTruthy()
   })
 
@@ -140,7 +142,7 @@ describe('SchermoTimbrature', () => {
     await avanza(0)
     expect(screen.getByTestId('schermo-fuori-orario')).toBeTruthy()
     await avanza(2 * 60_000 + 2000)
-    expect(fetchFinto).toHaveBeenCalledTimes(2)
+    expect(chiamateCodice()).toBe(2)
     expect(screen.getByTestId('schermo-cifre').textContent).toBe('111111')
   })
 
@@ -154,12 +156,15 @@ describe('SchermoTimbrature', () => {
     await avanza(7000 + 3000) // scade il QR (7 s) + 2 s di margine + un tic
     expect(screen.queryByTestId('schermo-cifre')).toBeNull()
     expect(document.body.textContent).not.toContain('111111')
-    expect(screen.getByTestId('schermo-non-disponibile')).toBeTruthy()
+    // Richiesta ancora in viaggio: stato neutro, non il rosso «avvisa la segreteria».
+    expect(screen.queryByTestId('schermo-non-disponibile')).toBeNull()
+    expect(screen.getByTestId('schermo-aggiorno').textContent).toBe('Aggiorno il codice…')
     expect(fetchFinto).toHaveBeenCalledTimes(2)
     await avanza(5000) // la richiesta appesa cade dopo 5 secondi: errore e log, non attesa infinita
     expect(h.log).toHaveBeenCalledTimes(1)
-    await avanza(10_000)
-    expect(fetchFinto).toHaveBeenCalledTimes(3) // e viene rifatta
+    expect(screen.getByTestId('schermo-non-disponibile')).toBeTruthy() // il rosso solo dopo il timeout
+    await avanza(2100) // dopo un timeout il primo nuovo tentativo parte dopo 2 s, non 10
+    expect(fetchFinto).toHaveBeenCalledTimes(3)
   })
 
   it('al risveglio del computer (orologio avanti di un’ora) il vecchio codice non si vede e parte una richiesta', async () => {
@@ -200,14 +205,14 @@ describe('SchermoTimbrature', () => {
     expect(fetchFinto).toHaveBeenCalledTimes(2)
   })
 
-  it('timbrature non attive (409): testo suo e nuovo tentativo ogni 5 minuti', async () => {
+  it('timbrature non attive (409): testo suo e nuovo tentativo ogni minuto', async () => {
     fetchFinto.mockImplementation(async () => risposta('', '', 409))
     render(<SchermoTimbrature />)
     await avanza(0)
     expect(screen.getByTestId('schermo-spento').textContent).toBe('Timbrature non ancora attive in questa sede')
-    await avanza(60_000)
+    await avanza(50_000)
     expect(fetchFinto).toHaveBeenCalledTimes(1)
-    await avanza(4 * 60_000 + 1000)
+    await avanza(11_000) // sede accesa alle 7:55: entro un minuto il codice c'è
     expect(fetchFinto).toHaveBeenCalledTimes(2)
   })
 
@@ -220,6 +225,79 @@ describe('SchermoTimbrature', () => {
     const img = screen.getByAltText('Codice QR per timbrare') as HTMLImageElement
     expect(img.className).toMatch(/w-\[clamp\(240px,\d+vh,\d+px\)\]/)
     expect(document.body.innerHTML).not.toContain('9rem]')
+  })
+
+  it('il corpo che si blocca dopo le intestazioni cade comunque dopo 5 secondi', async () => {
+    fetchFinto.mockImplementation(async () => ({ ok: true, status: 200, json: () => new Promise(() => undefined) }))
+    render(<SchermoTimbrature />)
+    await avanza(5100)
+    expect(screen.getByTestId('schermo-non-disponibile')).toBeTruthy()
+  })
+
+  it('quando la pagina si nasconde il codice sparisce: al ritorno non si vede per un attimo quello vecchio', async () => {
+    fetchFinto.mockImplementation(async () => risposta('KVT1:aaaaaaaaaaaaaaaa', '111111'))
+    render(<SchermoTimbrature />)
+    await avanza(0)
+    expect(screen.getByTestId('schermo-cifre')).toBeTruthy()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(screen.queryByTestId('schermo-cifre')).toBeNull()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+  })
+
+  describe('rilascio nuovo, di notte', () => {
+    let ricarica: ReturnType<typeof vi.fn>
+    const servendo = (versione: string | null | 'errore') => async (url: string) => {
+      if (url === '/api/versione') {
+        if (versione === 'errore') throw new TypeError('Failed to fetch')
+        return new Response(JSON.stringify({ versione }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      return risposta('KVT1:aaaaaaaaaaaaaaaa', '111111')
+    }
+    beforeEach(() => {
+      ricarica = vi.fn()
+      vi.stubGlobal('location', { ...window.location, reload: ricarica })
+      sessionStorage.clear()
+    })
+    const chiamateVersione = () => fetchFinto.mock.calls.filter((c) => c[0] === '/api/versione').length
+
+    it('versione diversa: una sola ricarica per notte', async () => {
+      vi.setSystemTime(NOTTE)
+      fetchFinto.mockImplementation(servendo('b'.repeat(40)))
+      render(<SchermoTimbrature />)
+      await avanza(0)
+      expect(ricarica).toHaveBeenCalledTimes(1)
+      await avanza(12 * 60_000) // altri giri notturni: niente nuove richieste di versione
+      expect(chiamateVersione()).toBe(1)
+    })
+
+    it('versione uguale: nessuna ricarica', async () => {
+      vi.setSystemTime(NOTTE)
+      fetchFinto.mockImplementation(servendo('a'.repeat(40)))
+      render(<SchermoTimbrature />)
+      await avanza(0)
+      expect(chiamateVersione()).toBe(1)
+      expect(ricarica).not.toHaveBeenCalled()
+    })
+
+    it('di giorno: nessun controllo e nessuna ricarica', async () => {
+      fetchFinto.mockImplementation(servendo('b'.repeat(40)))
+      render(<SchermoTimbrature />)
+      await avanza(0)
+      expect(chiamateVersione()).toBe(0)
+      expect(ricarica).not.toHaveBeenCalled()
+    })
+
+    it('controllo fallito: nessuna ricarica e una riga di log', async () => {
+      vi.setSystemTime(NOTTE)
+      fetchFinto.mockImplementation(servendo('errore'))
+      render(<SchermoTimbrature />)
+      await avanza(0)
+      expect(ricarica).not.toHaveBeenCalled()
+      expect(h.log).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('non porta barra, menu o link del registro', async () => {
