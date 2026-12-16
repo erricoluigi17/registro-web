@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { dataCivile } from '@/i18n/config'
+import { RUOLI_DIREZIONE } from '@/lib/auth/predicati-ruolo'
 import { withRoute } from '@/lib/logging/with-route'
 import { parseBody, parseQuery } from '@/lib/validation/http'
 import { direzioneDellaSede, leggiTutte } from '@/lib/timbrature/lettura-admin'
@@ -91,6 +92,7 @@ export const GET = withRoute('admin/timbrature/regole:GET', async (request: Next
     responsabile,
     direzione: direzione.data,
     sonoResponsabile: regole.responsabileId === user.id,
+    puoModificare: (RUOLI_DIREZIONE as readonly string[]).includes(String(g.user.role)),
   })
 })
 

@@ -296,6 +296,18 @@ describe('correzioni del controllo (1)', () => {
     expect(r.ok && r.data.map((x) => x.utenteId)).toEqual([uid(2)])
   })
 
+  it('senza periodo, una cessazione FUTURA (o di oggi) non esclude: la persona è ancora in servizio', async () => {
+    const db = base()
+    db.utenti = [docente(1), docente(2), docente(3)]
+    db.anagrafica_personale = [
+      { utente_id: uid(1), cessato_il: '2026-12-31' }, // futura
+      { utente_id: uid(2), cessato_il: '2026-11-30' }, // oggi: ancora in servizio fino a fine giornata
+      { utente_id: uid(3), cessato_il: '2026-11-29' }, // ieri: cessata
+    ]
+    const r = await personaleSede(cliente(db), SEDE_A, undefined, ADESSO)
+    expect(r.ok && r.data.map((x) => x.utenteId).sort()).toEqual([uid(1), uid(2)].sort())
+  })
+
   it('a mezzanotte di Roma ogni timbratura va nel suo giorno', async () => {
     const db = base()
     db.timbrature_personale.push(

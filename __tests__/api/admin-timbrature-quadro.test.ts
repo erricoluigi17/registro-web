@@ -179,6 +179,12 @@ describe('regole', () => {
     expect(corpo.orari[0]).toMatchObject({ inizio: '08:00', fine: '16:00', tolleranzaMin: 10 })
   })
 
+  it('GET: puoModificare è vero per la direzione e falso per la segreteria', async () => {
+    expect((await (await REGOLE_GET(get('regole'))).json()).puoModificare).toBe(true)
+    come(SEGRETERIA, 'segreteria')
+    expect((await (await REGOLE_GET(get('regole'))).json()).puoModificare).toBe(false)
+  })
+
   it('PUT: la segreteria è 403', async () => {
     come(SEGRETERIA, 'segreteria')
     expect((await REGOLE_PUT(put({ qr_secondi: 15 }))).status).toBe(403)

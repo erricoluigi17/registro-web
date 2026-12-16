@@ -90,7 +90,11 @@ export const GET = withRoute('admin/timbrature/turni:GET', async (request: NextR
       }
     })
     .sort((a, b) => (a.dal < b.dal ? 1 : a.dal > b.dal ? -1 : 0))
-  return rispostaOk({ turni })
+  // Le insegnanti attuali, anche a sede spenta: le eccezioni si inseriscono prima di accendere.
+  const attuali = await personaleSede(db, scuolaId)
+  if (!attuali.ok) return guasto(OP_GET, attuali)
+  const persone = attuali.data.map((p) => ({ utenteId: p.utenteId, nome: p.nome, cognome: p.cognome }))
+  return rispostaOk({ turni, persone })
 })
 
 export const POST = withRoute('admin/timbrature/turni:POST', async (request: NextRequest) => {

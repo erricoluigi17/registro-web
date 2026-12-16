@@ -396,6 +396,17 @@ describe('turni', () => {
     expect(c.turni[0]).toMatchObject({ cognome: 'Rossi', giornoSettimana: 3, inizio: '09:00', fine: '17:00' })
   })
 
+  it('GET: persone = tutte le insegnanti attuali della sede, anche a sede spenta e senza eccezioni', async () => {
+    h.db.timbrature_regole[0].attiva = false
+    const c = await (await TURNI_GET(invia('turni', 'GET'))).json()
+    expect(c.turni).toEqual([])
+    const ids = c.persone.map((p: { utenteId: string }) => p.utenteId)
+    expect(ids).toContain(ANNA)
+    expect(ids).toContain(BRUNO)
+    expect(ids).not.toContain(CARLA_ALTRA_SEDE)
+    expect(c.persone[0]).toEqual({ utenteId: expect.any(String), nome: expect.any(String), cognome: expect.any(String) })
+  })
+
   it('senza orario = non lavora; inizio senza fine o fine prima dell inizio: 400', async () => {
     expect((await TURNI_POST(invia('turni', 'POST', { utente_id: ANNA, giorno_settimana: 5, dal: DOMANI }))).status).toBe(201)
     expect((await TURNI_POST(invia('turni', 'POST', { ...turno, fine: undefined }))).status).toBe(400)

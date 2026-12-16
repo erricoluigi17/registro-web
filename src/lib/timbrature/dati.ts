@@ -142,13 +142,14 @@ function giornoDi(iso: string | null): string | null {
 
 /**
  * Gli insegnanti della sede madre (`utenti.scuola_id`; `utenti_scuole` ha solo le sedi aggiuntive e qui non conta).
- * Senza `periodo` solo chi non è archiviato; con `periodo` anche chi è stato archiviato (o ha cessato) dentro o dopo
+ * Senza `periodo` solo chi è ancora in servizio oggi (né archiviato né cessato prima di oggi); con `periodo` anche chi è stato archiviato (o ha cessato) dentro o dopo
  * il suo inizio, perché i suoi giorni lavorati restano da mostrare.
  */
 export async function personaleSede(
   db: SupabaseClient,
   scuolaId: string,
   periodo?: Periodo,
+  adesso: Date = new Date(),
 ): Promise<Esito<PersonaSede[]>> {
   const { data, error } = await db
     .from('utenti')
@@ -182,12 +183,14 @@ export async function personaleSede(
     }
   }
 
+  const oggi = dataCivile(adesso)
   const persone: PersonaSede[] = []
   for (const r of righe) {
     const arch = giornoDi(r.archiviato_il)
     const cess = cessato.get(r.id) ?? null
     const fine = [arch, cess].filter((x): x is string => x !== null).sort()[0] ?? null
-    if (fine !== null && (!periodo || fine < periodo.dal)) continue
+    // Senza periodo conta «oggi»: esce solo chi ha già finito (fine prima di oggi), non chi ha una fine futura.
+    if (fine !== null && fine < (periodo ? periodo.dal : oggi)) continue
     persone.push({
       utenteId: r.id,
       nome: r.nome,
