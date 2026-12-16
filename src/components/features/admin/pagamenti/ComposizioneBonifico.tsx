@@ -74,6 +74,7 @@ import { DialogoAggiungiLegame } from '@/components/features/admin/legami/Dialog
 // `use-ricerca-alunni`, una volta sola, perché due copie divergono in silenzio.
 import { dettaglioAlunno, fraseRicercaAlunni, useRicercaAlunni } from './use-ricerca-alunni'
 import { CHIAVE_MOTIVO_PROPOSTA, MOTIVI_NOTI } from '@/lib/pagamenti/proposta-intestatario'
+import { costoUnitarioProposto, leggiListino, proponiImporto, type VoceListino } from '@/lib/pagamenti/listino-ticket'
 import {
     importoRiga,
     proponiAllocazioneSuVoci,
@@ -115,12 +116,6 @@ interface CategoriaCtx {
     scuola_id: string | null
 }
 
-interface PacchettoCtx {
-    label: string
-    pezzi: number
-    costo: number
-}
-
 interface Contesto {
     movimento: {
         id: string
@@ -137,8 +132,8 @@ interface Contesto {
     }
     figli: FiglioCtx[]
     categorie: CategoriaCtx[]
-    /** Una chiave per OGNI sede componibile, anche vuota: due sedi su tre lo sono. */
-    pacchetti_ticket: Record<string, PacchettoCtx[]>
+    /** Il listino ticket, una chiave per OGNI sede componibile, anche vuota: due su tre lo sono. */
+    pacchetti_ticket: Record<string, VoceListino[]>
     sedi: Record<string, string>
 }
 
@@ -157,6 +152,8 @@ interface FormTicket {
     alunnoId: string
     quantita: string
     costoUnitario: string
+    /** Scritto a mano: da qui in poi né la quantità né il bambino lo cambiano. */
+    costoManuale: boolean
 }
 
 export interface RiepilogoComposizione {
@@ -203,27 +200,15 @@ function chiaveDelCodice(codice: string): string {
 const SLUG_MENSA = 'mensa'
 
 /**
- * Il costo di UN pasto di un pacchetto, come stringa per il campo «Costo unitario».
+ * La riga col costo di UN pasto secondo il listino e la quantità, se non è scritto a mano.
  *
- * ⚠️ `costo` È IL PREZZO DELL'INTERO PACCHETTO — così lo scrivono le impostazioni
- * di sede e così lo usa il pannello «Ticket mensa» («20 pasti a 60 €»). Fino al
- * 14/12/2026 questo pannello lo metteva nel costo UNITARIO: una riga da 1 × 60 €
- * quadrava col bonifico e accreditava UN pasto invece di venti, mentre 20 × 60 €
- * = 1.200 € non quadrava mai — e la segreteria ripiegava su «Aggiungi voce» in
- * categoria Mensa, che di pasti non ne accredita nessuno.
- *
- * Si divide in CENTESIMI interi: il server ammette al massimo due decimali, e
- * 100 € ÷ 30 = 3,333… darebbe 30 × 3,33 = 99,90 €, cioè una riga che non quadra.
- * Quando la divisione non è esatta si restituisce '' e il costo lo scrive
- * l'operatrice: mai un prezzo inventato.
+ * ⚠️ Nel listino `costo` è il prezzo dell'INTERA voce («20 pasti a 60 €»). Fino al 14/12/2026
+ * questo pannello lo metteva nel costo UNITARIO: una riga da 1 × 60 € quadrava col bonifico e
+ * accreditava UN pasto invece di venti. La divisione la fa `costoUnitarioProposto`, e quando
+ * al centesimo non torna lascia '' : mai un prezzo inventato.
  */
-function costoUnitarioPacchetto(p: { pezzi: number; costo: number }): string {
-    const pezzi = Number(p.pezzi)
-    const centesimi = Math.round(Number(p.costo) * 100)
-    if (!Number.isInteger(pezzi) || pezzi <= 0 || !Number.isFinite(centesimi) || centesimi <= 0) return ''
-    if (centesimi % pezzi !== 0) return ''
-    return String(centesimi / pezzi / 100)
-}
+const conListino = (k: FormTicket, listino: VoceListino[]): FormTicket =>
+    k.costoManuale ? k : { ...k, costoUnitario: costoUnitarioProposto(listino, Number(k.quantita)) }
 
 const num = (v: string): number => {
     const n = Number(v)
@@ -926,31 +911,27 @@ export function ComposizioneBonifico({
     }
 
     const aggiungiTicket = () => {
-        setTicket((p) => [...p, { chiave: contatore, alunnoId: '', quantita: '1', costoUnitario: '' }])
+        setTicket((p) => [...p, { chiave: contatore, alunnoId: '', quantita: '1', costoUnitario: '', costoManuale: false }])
         setContatore((c) => c + 1)
         setAncoraScelta('')
     }
 
+    /** Il listino dei ticket della sede di quel bambino. Vuoto finché il bambino non c'è. */
+    const listinoDi = (alunnoId: string): VoceListino[] => {
+        const sede = alunnoId ? sedeDelFiglio(figli, alunnoId) : null
+        return sede ? leggiListino(ctx?.pacchetti_ticket?.[sede]) : []
+    }
+
     /**
-     * Scelto il bambino, il costo unitario si propone dal pacchetto della SUA sede
-     * (decisione 7) — e solo se il campo è ancora vuoto: un valore già digitato non
-     * si sovrascrive, o cambiare bambino cancellerebbe in silenzio una correzione.
-     * Il costo proposto è quello di UN pasto (`costoUnitarioPacchetto`), non il
-     * prezzo del pacchetto.
+     * Ogni modifica di una riga ticket passa di qui: il costo unitario si ripropone dal
+     * listino della sede del SUO bambino (decisione 7), salvo che sia scritto a mano.
      */
-    const scegliBambinoTicket = (idx: number, alunnoId: string) =>
+    const cambiaTicket = (idx: number, patch: Partial<FormTicket>) =>
         setTicket((p) =>
             p.map((k, i) => {
                 if (i !== idx) return k
-                const sede = alunnoId ? sedeDelFiglio(figli, alunnoId) : null
-                const pacchetti = sede ? (ctx?.pacchetti_ticket?.[sede] ?? []) : []
-                const proposto = pacchetti[0]
-                return {
-                    ...k,
-                    alunnoId,
-                    costoUnitario:
-                        k.costoUnitario === '' && proposto ? costoUnitarioPacchetto(proposto) : k.costoUnitario,
-                }
+                const nuova = { ...k, ...patch }
+                return conListino(nuova, listinoDi(nuova.alunnoId))
             }),
         )
 
@@ -1493,12 +1474,22 @@ export function ComposizioneBonifico({
                         {ticket.map((k, idx) => {
                             const base = `${uid}-ticket-${k.chiave}`
                             const sede = k.alunnoId ? sedeDelFiglio(figli, k.alunnoId) : null
-                            const pacchetti = sede ? (ctx.pacchetti_ticket?.[sede] ?? []) : []
-                            // Il pacchetto è un'azione e non resta selezionato: l'avviso si
-                            // ricava da ciò che ha lasciato — la sua quantità, e il costo vuoto.
-                            const costoDaScrivere =
-                                k.costoUnitario === '' &&
-                                pacchetti.some((p) => String(p.pezzi) === k.quantita && costoUnitarioPacchetto(p) === '')
+                            const listino = listinoDi(k.alunnoId)
+                            const quantita = Number(k.quantita)
+                            const proposta = proponiImporto(listino, quantita)
+                            // Perché il costo è rimasto vuoto. Un costo solo non sa dire «20 a 3 €
+                            // e 1 a 4 €»: in quel caso la strada è una riga per ogni prezzo.
+                            const prezziDiversi =
+                                !!proposta && proposta.pacchetti.length + (proposta.singoli > 0 ? 1 : 0) > 1
+                            const notaCosto =
+                                listino.length === 0 || k.costoManuale || k.costoUnitario !== '' ||
+                                !Number.isInteger(quantita) || quantita < 1
+                                    ? null
+                                    : !proposta || proposta.totale === 0
+                                        ? t('reconComponiListinoSenzaPrezzo')
+                                        : prezziDiversi
+                                            ? t('reconComponiListinoDueRighe', { quantita, totale: formatEuro(proposta.totale) })
+                                            : t('reconComponiPacchettoNonDivisibile')
                             return (
                                 <div key={k.chiave} data-testid={`riga-ticket-${idx}`} className={SEZIONE}>
                                     <div className="grid gap-2 sm:grid-cols-2">
@@ -1510,7 +1501,7 @@ export function ComposizioneBonifico({
                                                 id={`${base}-alunno`}
                                                 className={SELECT}
                                                 value={k.alunnoId}
-                                                onChange={(e) => scegliBambinoTicket(idx, e.target.value)}
+                                                onChange={(e) => cambiaTicket(idx, { alunnoId: e.target.value })}
                                             >
                                                 <option value="">—</option>
                                                 {figli.map((f) => (
@@ -1521,7 +1512,7 @@ export function ComposizioneBonifico({
                                                 ))}
                                             </select>
                                         </div>
-                                        {pacchetti.length > 0 ? (
+                                        {listino.length > 0 ? (
                                             <div>
                                                 <label htmlFor={`${base}-pac`} className={ETICHETTA}>
                                                     {t('reconComponiCampoPacchetto')}
@@ -1535,19 +1526,20 @@ export function ComposizioneBonifico({
                                                     className={SELECT}
                                                     value=""
                                                     onChange={(e) => {
-                                                        const p = pacchetti[Number(e.target.value)]
-                                                        if (!p) return
-                                                        setTicket((prec) =>
-                                                            prec.map((x, i) =>
-                                                                i === idx
-                                                                    ? { ...x, quantita: String(p.pezzi), costoUnitario: costoUnitarioPacchetto(p) }
-                                                                    : x,
-                                                            ),
-                                                        )
+                                                        const v = e.target.value === '' ? undefined : listino[Number(e.target.value)]
+                                                        if (!v) return
+                                                        // Due voci con gli stessi pezzi: vale il prezzo di quella
+                                                        // scelta, non la meno cara che il listino proporrebbe.
+                                                        const suo = costoUnitarioProposto([v], v.pezzi)
+                                                        cambiaTicket(idx, {
+                                                            quantita: String(v.pezzi),
+                                                            costoUnitario: suo,
+                                                            costoManuale: suo !== costoUnitarioProposto(listino, v.pezzi),
+                                                        })
                                                     }}
                                                 >
                                                     <option value="">—</option>
-                                                    {pacchetti.map((p, i) => (
+                                                    {listino.map((p, i) => (
                                                         <option key={`${p.label}-${i}`} value={i}>
                                                             {/* Come nel pannello «Ticket mensa»: i pezzi e il prezzo
                                                                 dell'INTERO pacchetto. Il vecchio ripiego «20 × 60,00 €»
@@ -1575,11 +1567,7 @@ export function ComposizioneBonifico({
                                                 min="1"
                                                 className={INPUT}
                                                 value={k.quantita}
-                                                onChange={(e) =>
-                                                    setTicket((p) =>
-                                                        p.map((x, i) => (i === idx ? { ...x, quantita: e.target.value } : x)),
-                                                    )
-                                                }
+                                                onChange={(e) => cambiaTicket(idx, { quantita: e.target.value })}
                                             />
                                         </div>
                                         <div>
@@ -1593,16 +1581,21 @@ export function ComposizioneBonifico({
                                                 min="0"
                                                 className={INPUT}
                                                 value={k.costoUnitario}
-                                                aria-describedby={costoDaScrivere ? `${base}-costo-nota` : undefined}
+                                                aria-describedby={notaCosto ? `${base}-costo-nota` : undefined}
                                                 onChange={(e) =>
-                                                    setTicket((p) =>
-                                                        p.map((x, i) => (i === idx ? { ...x, costoUnitario: e.target.value } : x)),
-                                                    )
+                                                    cambiaTicket(idx, { costoUnitario: e.target.value, costoManuale: true })
                                                 }
+                                                // Svuotato e lasciato: torna la proposta del listino. Non se il campo
+                                                // contiene qualcosa che il browser non sa leggere: anche quello dà ''.
+                                                onBlur={(e) => {
+                                                    if (k.costoManuale && k.costoUnitario === '' && !e.target.validity.badInput) {
+                                                        cambiaTicket(idx, { costoManuale: false })
+                                                    }
+                                                }}
                                             />
-                                            {costoDaScrivere && (
+                                            {notaCosto && (
                                                 <p id={`${base}-costo-nota`} className="mt-1 font-maven text-xs text-kidville-sub">
-                                                    {t('reconComponiPacchettoNonDivisibile')}
+                                                    {notaCosto}
                                                 </p>
                                             )}
                                         </div>

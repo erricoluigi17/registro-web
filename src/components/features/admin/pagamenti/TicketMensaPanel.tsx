@@ -4,7 +4,7 @@ import { CompetenzaServizio } from '@/components/features/CompetenzaServizio';
 import { oggiRoma } from '@/lib/storici/retroattivita';
 
 import { LIMITE_ELENCO_ALUNNI } from '@/lib/api/paginazione';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
 import { useDateFormat } from '@/lib/i18n/date';
@@ -18,6 +18,9 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { STATI_PAGAMENTO as STATI, METODO_LABEL } from './stati';
 import { formatEuro } from '@/lib/format/valuta';
 import { useSediAttive } from '@/lib/context/sede-context';
+import { caricaListinoTicket } from './carica-listino-ticket';
+import { proponiImporto, type VoceListino } from '@/lib/pagamenti/listino-ticket';
+import { NotaListino, VociListino } from './PropostaListino';
 
 /**
  * `scuolaId` è null quando le sedi selezionate sono più di una (2026-09-26): gli
@@ -29,7 +32,6 @@ import { useSediAttive } from '@/lib/context/sede-context';
 interface Props { userId: string; scuolaId: string | null }
 /** `scuola_id`: la sede dell'ALUNNO. È quella che decide i prezzi dei pacchetti. */
 interface Alunno { id: string; nome: string; cognome: string; classe_sezione?: string; scuola_id: string | null }
-interface Pacchetto { label: string; pezzi: number; costo: number }
 interface Movimento {
     id: string;
     tipo: 'ricarica' | 'consumo' | 'disdetta' | 'rettifica';
@@ -50,16 +52,12 @@ interface Moroso { alunno_id: string; nome: string; cognome: string; classe_sezi
 
 const hdr = (u: string) => ({ 'Content-Type': 'application/json', 'x-user-id': u });
 
-/** I valori con cui il pannello si apre: NON sono il prezzo di nessuna sede. */
-const PEZZI_INIZIALI = 10;
-const COSTO_INIZIALE = 50;
+/** Si parte dal ticket singolo. L'importo lo propone il listino della sede, o resta vuoto. */
+const PEZZI_INIZIALI = '1';
 
 /** Gli uuid di sede si confrontano senza badare alle maiuscole (`restringiSedi` fa lo stesso). */
 const stessaSede = (a: string | null | undefined, b: string | null | undefined) =>
     !!a && !!b && a.toLowerCase() === b.toLowerCase();
-
-/** Esito di una GET `!ok`, già registrata: distinto da un corpo JSON `null`, che è 200. */
-const RISPOSTA_NON_OK = Symbol('risposta-non-ok');
 
 export function TicketMensaPanel({ userId, scuolaId }: Props) {
     const t = useTranslations('adminContabilita');
@@ -73,14 +71,17 @@ export function TicketMensaPanel({ userId, scuolaId }: Props) {
     // I pacchetti sono PER SEDE, e si tengono per sede: una risposta che arriva in
     // ritardo può solo riempire la casella della propria sede, mai quella dell'alunno
     // scelto nel frattempo in un altro plesso.
-    const [pacchettiPerSede, setPacchettiPerSede] = useState<Record<string, Pacchetto[]>>({});
+    const [pacchettiPerSede, setPacchettiPerSede] = useState<Record<string, VoceListino[]>>({});
     const [pacchettiErrati, setPacchettiErrati] = useState<Record<string, true>>({});
     // Sedi con una GET dei pacchetti in volo.
     const pacchettiInVolo = useRef(new Set<string>());
     const [giornoCompetenza, setGiornoCompetenza] = useState(oggiRoma);
     const titoloDuplicato = giornoCompetenza < oggiRoma() ? t('ticketDupTitoloStorico') : t('ticketDupTitolo');
+    const uid = useId();
     const [pezzi, setPezzi] = useState(PEZZI_INIZIALI);
-    const [costo, setCosto] = useState(COSTO_INIZIALE);
+    // `null` = l'importo segue il listino; una stringa = l'ha scritto la segreteria, e né la
+    // quantità né un listino arrivato tardi lo toccano più.
+    const [costoScritto, setCostoScritto] = useState<string | null>(null);
     const [metodo, setMetodo] = useState('contanti');
     const [celebra, setCelebra] = useState<string | null>(null);
     const [errore, setErrore] = useState<string | null>(null);
@@ -109,6 +110,8 @@ export function TicketMensaPanel({ userId, scuolaId }: Props) {
     const sedeSel = sedeDi(sel);
     const pacchettiSel = sedeSel ? pacchettiPerSede[sedeSel] : undefined;
     const pacchetti = pacchettiSel ?? [];
+    const proposta = proponiImporto(pacchetti, Number(pezzi));
+    const costo = costoScritto ?? (proposta ? String(proposta.totale) : '');
 
     // I due `.catch(() => {})` di prima erano muti nel punto peggiore: qui l'elenco vuoto
     // NON è un'informazione neutra. «Nessun moroso» è una risposta che la segreteria usa per
@@ -178,39 +181,13 @@ export function TicketMensaPanel({ userId, scuolaId }: Props) {
             delete resto[sede];
             return resto;
         });
-        const fallito = () => setPacchettiErrati(prev => ({ ...prev, [sede]: true }));
-        fetch(`/api/admin/settings?userId=${userId}&scuola_id=${encodeURIComponent(sede)}`, { headers: hdr(userId) })
-            .then(r => {
-                if (!r.ok) {
-                    logClient({ livello: 'warn', evento: 'fetch', messaggio: 'ticket-mensa-pacchetti-non-caricati', stato: r.status });
-                    return RISPOSTA_NON_OK;
-                }
-                return r.json();
-            })
-            .then(d => {
-                // Il `!ok` è già registrato, con lo stato. Tutto il resto arriva con 200: anche
-                // un corpo `null`, che prima mostrava l'avviso SENZA lasciare traccia.
-                if (d === RISPOSTA_NON_OK) { fallito(); return; }
-                const lista = d?.data?.ticket_pacchetti ?? [];
-                if (!d?.success || !Array.isArray(lista)) {
-                    logClient({ livello: 'warn', evento: 'fetch', messaggio: 'ticket-mensa-pacchetti-risposta-inattesa', stato: 200 });
-                    fallito();
-                    return;
-                }
-                // Le impostazioni devono essere QUELLE della sede chiesta. Se il server ne
-                // restituisce un'altra (o non dice di quale), i prezzi non si propongono.
-                if (!stessaSede(d.data.scuola_id, sede)) {
-                    logClient({ livello: 'error', evento: 'fetch', messaggio: 'ticket-mensa-pacchetti-sede-diversa', stato: 200 });
-                    fallito();
-                    return;
-                }
-                setPacchettiPerSede(prev => ({ ...prev, [sede]: lista as Pacchetto[] }));
-            })
-            .catch(err => {
-                logClient({ livello: 'warn', evento: 'fetch', messaggio: `ticket-mensa-pacchetti-non-caricati: ${nomeErrore(err)}` });
-                fallito();
-            })
-            .finally(() => { pacchettiInVolo.current.delete(sede); });
+        // Ogni guasto torna `ok: false` ed è già registrato con il suo motivo, compreso un
+        // listino che il server dichiara di un'ALTRA sede.
+        void caricaListinoTicket({ userId, sede, contesto: 'ticket-mensa-pacchetti' }).then(esito => {
+            pacchettiInVolo.current.delete(sede);
+            if (esito.ok) setPacchettiPerSede(prev => ({ ...prev, [sede]: esito.listino }));
+            else setPacchettiErrati(prev => ({ ...prev, [sede]: true }));
+        });
     }, [userId]);
 
     const loadSaldo = useCallback((alunnoId: string) => {
@@ -244,10 +221,12 @@ export function TicketMensaPanel({ userId, scuolaId }: Props) {
 
     const select = (a: Alunno) => {
         const sedeNuova = sedeDi(a);
-        // Passando a un bambino di un'ALTRA sede, ticket e importo scelti con un
-        // pacchetto della sede di prima tornano ai valori iniziali: resterebbero
-        // proposti — e incassati — al prezzo di un altro plesso.
-        if (!stessaSede(sedeDi(sel), sedeNuova)) { setPezzi(PEZZI_INIZIALI); setCosto(COSTO_INIZIALE); }
+        // Passando a un bambino di un'ALTRA sede si riparte da un ticket: i pezzi scelti con
+        // un pacchetto della sede di prima non valgono per il listino di questa.
+        if (!stessaSede(sedeDi(sel), sedeNuova)) setPezzi(PEZZI_INIZIALI);
+        // Un importo corretto a mano vale per il bambino per cui è stato scritto: portarlo su
+        // quello dopo farebbe incassare a una famiglia il prezzo concordato con un'altra.
+        if (a.id !== sel?.id) setCostoScritto(null);
         setSel(a); setCelebra(null); setErrore(null); setDup(null); setStorico(null); loadSaldo(a.id); loadStorico(a.id);
         if (!sedeNuova) {
             // Più sedi e una riga senza sede: non si indovina quale listino applicare.
@@ -262,13 +241,16 @@ export function TicketMensaPanel({ userId, scuolaId }: Props) {
     // sbaglio da un client che lo manda sempre.
     const ricarica = async (conferma?: 'gia_ricaricato_oggi') => {
         if (!sel || inviando) return;
+        if (!Number.isInteger(Number(pezzi)) || Number(pezzi) < 1) { setErrore(t('quickMensaErrTicket')); return; }
+        // Vuoto NON è zero: il server leggerebbe 0 e registrerebbe un omaggio.
+        if (costo.trim() === '' || !(Number(costo) >= 0)) { setErrore(t('ticketErrImporto')); return; }
         setInviando(true);
         setErrore(null);
         try {
             const res = await fetch('/api/pagamenti/ticket', {
                 method: 'POST',
                 headers: hdr(userId),
-                body: JSON.stringify({ alunno_id: sel.id, pezzi, costo, metodo, giorno_competenza: giornoCompetenza, ...(conferma ? { conferma_duplicato: conferma } : {}) }),
+                body: JSON.stringify({ alunno_id: sel.id, pezzi: Number(pezzi), costo: Number(costo), metodo, giorno_competenza: giornoCompetenza, ...(conferma ? { conferma_duplicato: conferma } : {}) }),
             });
             const j = await res.json().catch(() => ({}));
 
@@ -388,24 +370,26 @@ export function TicketMensaPanel({ userId, scuolaId }: Props) {
                                 </div>
                             )}
                             {pacchetti.length > 0 && (
-                                <div className="flex flex-wrap gap-2 mb-3">
-                                    {pacchetti.map((p, i) => (
-                                        <button key={i} onClick={() => { setPezzi(p.pezzi); setCosto(p.costo); }}
-                                            className="px-3 py-1 rounded-pill border-[1.5px] border-kidville-line bg-kidville-white font-maven text-xs text-kidville-green transition-colors hover:border-kidville-green">
-                                            {p.label} · {p.pezzi}{t('ticket_pz')} · {formatEuro(p.costo)}
-                                        </button>
-                                    ))}
+                                <div className="mb-3">
+                                    <VociListino listino={pacchetti} onScegli={(n, importo) => { setPezzi(String(n)); setCostoScritto(importo); }} />
                                 </div>
                             )}
                             <div className="grid grid-cols-3 gap-2 mb-3">
-                                <div><label className="font-maven text-xs text-kidville-muted">{t('ticket_pezzi_label')}</label>
-                                    <input type="number" value={pezzi} onChange={e => setPezzi(Number(e.target.value))} className="w-full rounded-input border-[1.5px] border-kidville-line bg-kidville-white px-2 py-1 font-maven text-sm text-kidville-ink outline-none transition-colors focus:border-kidville-green focus:ring-2 focus:ring-kidville-green/15" /></div>
-                                <div><label className="font-maven text-xs text-kidville-muted">{t('ticket_costo_label')}</label>
-                                    <input type="number" value={costo} onChange={e => setCosto(Number(e.target.value))} className="w-full rounded-input border-[1.5px] border-kidville-line bg-kidville-white px-2 py-1 font-maven text-sm text-kidville-ink outline-none transition-colors focus:border-kidville-green focus:ring-2 focus:ring-kidville-green/15" /></div>
+                                <div><label htmlFor={`${uid}-pezzi`} className="font-maven text-xs text-kidville-muted">{t('ticket_pezzi_label')}</label>
+                                    <input id={`${uid}-pezzi`} type="number" min={1} step={1} inputMode="numeric" value={pezzi} onChange={e => setPezzi(e.target.value)} className="w-full rounded-input border-[1.5px] border-kidville-line bg-kidville-white px-2 py-1 font-maven text-sm text-kidville-ink outline-none transition-colors focus:border-kidville-green focus:ring-2 focus:ring-kidville-green/15" /></div>
+                                <div><label htmlFor={`${uid}-costo`} className="font-maven text-xs text-kidville-muted">{t('ticket_costo_label')}</label>
+                                    {/* Svuotato resta vuoto: premendo «Ricarica» il campo perde il fuoco prima del clic, e un
+                                        listino che tornasse da solo farebbe incassare una cifra che nessuno ha scelto. */}
+                                    <input id={`${uid}-costo`} type="number" min={0} step="0.01" inputMode="decimal" value={costo} onChange={e => setCostoScritto(e.target.value)} className="w-full rounded-input border-[1.5px] border-kidville-line bg-kidville-white px-2 py-1 font-maven text-sm text-kidville-ink outline-none transition-colors focus:border-kidville-green focus:ring-2 focus:ring-kidville-green/15" /></div>
                                 <div><label className="font-maven text-xs text-kidville-muted">{t('ticket_metodo_label')}</label>
                                     <select value={metodo} onChange={e => setMetodo(e.target.value)} className="w-full rounded-input border-[1.5px] border-kidville-line bg-kidville-white px-2 py-1 font-maven text-sm text-kidville-ink outline-none transition-colors cursor-pointer hover:border-kidville-green/50 focus:border-kidville-green focus:ring-2 focus:ring-kidville-green/15">
                                         <option value="contanti">{t('ticket_contanti')}</option><option value="bonifico">{t('ticket_bonifico')}</option><option value="pos">{t('ticket_pos')}</option>
                                     </select></div>
+                            </div>
+                            <div className="mb-3">
+                                <NotaListino listino={pacchetti} quantita={Number(pezzi)}
+                                    importoScritto={costoScritto}
+                                    onUsaListino={() => setCostoScritto(null)} />
                             </div>
                             <CompetenzaServizio value={giornoCompetenza} onChange={setGiornoCompetenza} />
                             <button ref={btnRicaricaRef} onClick={() => ricarica()} disabled={inviando}

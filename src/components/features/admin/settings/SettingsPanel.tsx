@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Euro, AlertTriangle, Ticket, FileText, Plus, Trash2, Save, BellRing, Receipt } from 'lucide-react';
@@ -18,6 +18,8 @@ import { CategorieManager } from './CategorieManager';
 import { annoAttivoDelCalendario } from '@/lib/anno-scolastico';
 import { useCalendarioDi } from '@/lib/context/calendario-context';
 import { formatEuro } from '@/lib/format/valuta';
+import { caricaListinoTicket } from '@/components/features/admin/pagamenti/carica-listino-ticket';
+import { COSTO_MASSIMO, ETICHETTA_SINGOLO, PEZZI_MASSIMI, type VoceListino } from '@/lib/pagamenti/listino-ticket';
 import { hdr, card, h3, input, label, btnPrimary } from './ui';
 
 interface Props { userId: string; scuolaId: string }
@@ -87,7 +89,7 @@ export function SettingsPanel({ userId, scuolaId }: Props) {
             <RettaMorositaSettings userId={userId} scuolaId={scuolaId} />
             <FiscaleSettings userId={userId} scuolaId={scuolaId} />
             <SollecitiSettings userId={userId} scuolaId={scuolaId} />
-            <TicketSettings userId={userId} scuolaId={scuolaId} />
+            <TicketSettings key={scuolaId} userId={userId} scuolaId={scuolaId} />
             <ArubaSettings userId={userId} scuolaId={scuolaId} />
         </div>
     );
@@ -475,46 +477,150 @@ function RettaMorositaSettings({ userId, scuolaId }: Props) {
     );
 }
 
-function TicketSettings({ userId }: Props) {
+interface RigaPacchetto { chiave: number; label: string; pezzi: string; costo: string }
+
+/** Vuoto NON è zero: un prezzo che manca si rifiuta, uno a zero è una scelta. */
+const numeroScritto = (s: string) => (s.trim() === '' ? Number.NaN : Number(s));
+const pezziValidi = (n: number) => Number.isInteger(n) && n >= 2 && n <= PEZZI_MASSIMI;
+const importoValido = (n: number) => n >= 0 && n <= COSTO_MASSIMO && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+
+/**
+ * Il listino dei ticket mensa di QUESTA sede: il prezzo del ticket singolo e i pacchetti.
+ *
+ * Da qui nasce l'importo che «Nuovo acquisto», «Ticket mensa» e «Componi il pagamento» propongono.
+ * La sede si dichiara in lettura e in scrittura: senza, il server ripiega sul cookie delle sedi, e
+ * con due schede aperte i prezzi di un plesso finivano su un altro.
+ *
+ * Se il listino non si è caricato il modulo NON si mostra: un modulo vuoto con «Salva» accanto
+ * cancellerebbe i prezzi veri.
+ */
+function TicketSettings({ userId, scuolaId }: Props) {
     const t = useTranslations('adminSettings');
-    const [pacchetti, setPacchetti] = useState<{ label: string; pezzi: number; costo: number }[]>([]);
+    const uid = useId();
+    const [stato, setStato] = useState<'carico' | 'pronto' | 'errore'>('carico');
+    const [tentativo, setTentativo] = useState(0);
+    const [singolo, setSingolo] = useState('');
+    const [pacchetti, setPacchetti] = useState<RigaPacchetto[]>([]);
+    const campoSingolo = useRef<HTMLInputElement | null>(null);
+    const prossimaChiave = useRef(0);
     const [saving, setSaving] = useState(false);
+    const [salvato, setSalvato] = useState(false);
     const [errore, setErrore] = useState('');
+
     useEffect(() => {
-        fetch(`/api/admin/settings?userId=${userId}`, { headers: hdr(userId) })
-            .then(r => r.json()).then(d => { if (d.success) setPacchetti(d.data.ticket_pacchetti || []); })
-            .catch(err => {
-                logClient({ livello: 'error', evento: 'fetch', messaggio: `settings-ticket-non-caricati: ${nomeErrore(err)}`, route: '/admin/impostazioni' });
-            });
-    }, [userId]);
+        let vivo = true;
+        void caricaListinoTicket({ userId, sede: scuolaId, contesto: 'settings-ticket' }).then(esito => {
+            if (!vivo) return;
+            if (!esito.ok) { setStato('errore'); return; }
+            const uno = esito.listino.find(v => v.pezzi === 1);
+            setSingolo(uno ? String(uno.costo) : '');
+            setPacchetti(esito.listino.filter(v => v.pezzi > 1).map(v => ({
+                chiave: prossimaChiave.current++, label: v.label, pezzi: String(v.pezzi), costo: String(v.costo),
+            })));
+            setStato('pronto');
+        });
+        return () => { vivo = false; };
+    }, [userId, scuolaId, tentativo]);
+
+    const tocca = () => { setSalvato(false); setErrore(''); };
+    const upd = (chiave: number, campo: 'label' | 'pezzi' | 'costo', v: string) => {
+        tocca();
+        setPacchetti(prev => prev.map(p => (p.chiave === chiave ? { ...p, [campo]: v } : p)));
+    };
+    /** Il prezzo a ticket di un pacchetto, o '' finché pezzi e costo non ci sono. */
+    const unitario = (p: RigaPacchetto) => {
+        const pezzi = numeroScritto(p.pezzi), costo = numeroScritto(p.costo);
+        if (!pezziValidi(pezzi) || !importoValido(costo)) return '';
+        const esatto = Math.round(costo * 100) % pezzi === 0;
+        return t(esatto ? 'spListinoUnitario' : 'spListinoUnitarioCirca', { prezzo: formatEuro(costo / pezzi) });
+    };
+
     const save = async () => {
+        tocca();
+        const prezzoSingolo = numeroScritto(singolo);
+        // Un testo che il browser non sa leggere come numero («4€») arriva qui come campo VUOTO:
+        // salvarlo vorrebbe dire togliere il prezzo del singolo a chi voleva scriverlo.
+        const illeggibile = campoSingolo.current?.validity.badInput === true;
+        if (illeggibile || (singolo.trim() !== '' && !importoValido(prezzoSingolo))) { setErrore(t('spListinoErrSingolo')); return; }
+        const righe = pacchetti.map(p => ({ label: p.label.trim(), pezzi: numeroScritto(p.pezzi), costo: numeroScritto(p.costo) }));
+        if (righe.some(r => !pezziValidi(r.pezzi) || !importoValido(r.costo))) { setErrore(t('spListinoErrPacchetto', { massimo: String(PEZZI_MASSIMI) })); return; }
+        const listino: VoceListino[] = [
+            ...(singolo.trim() !== '' ? [{ label: ETICHETTA_SINGOLO, pezzi: 1, costo: prezzoSingolo }] : []),
+            ...righe,
+        ];
         setSaving(true);
-        setErrore(await mutaConEsito(
+        const esito = await mutaConEsito(
             '/api/admin/settings',
-            { method: 'PATCH', headers: hdr(userId), body: JSON.stringify({ ticket_pacchetti: pacchetti }) },
+            { method: 'PATCH', headers: hdr(userId), body: JSON.stringify({ scuola_id: scuolaId, ticket_pacchetti: listino }) },
             t('erroreSalvataggio'), 'settings-ticket-respinto',
-        ));
+        );
+        setErrore(esito);
+        setSalvato(esito === '');
         setSaving(false);
     };
-    const upd = (i: number, k: string, v: string | number) => setPacchetti(pacchetti.map((p, idx) => idx === i ? { ...p, [k]: v } : p));
+
     return (
         <section className={card}>
-            <h3 className={h3}><Ticket size={16} /> {t('spTicketPacchetti')}</h3>
-            <div className="space-y-2 mb-3">
-                {pacchetti.map((p, i) => (
-                    <div key={i} className="flex gap-2 items-center">
-                        <input value={p.label} onChange={e => upd(i, 'label', e.target.value)} placeholder={t('spTicketNome')} className={`${input} flex-1`} />
-                        <input type="number" value={p.pezzi || ''} onChange={e => upd(i, 'pezzi', Number(e.target.value))} placeholder={t('spTicketPezzi')} className={`${input} w-24`} />
-                        <input type="number" value={p.costo || ''} onChange={e => upd(i, 'costo', Number(e.target.value))} placeholder="€" className={`${input} w-24`} />
-                        <button onClick={() => setPacchetti(pacchetti.filter((_, idx) => idx !== i))} aria-label={t('spRimuoviPacchetto')} className="text-kidville-sub hover:text-kidville-error"><Trash2 size={15} /></button>
+            <h3 className={h3}><Ticket size={16} aria-hidden="true" /> {t('spListinoTitolo')}</h3>
+            {stato === 'carico' && <p className="font-maven text-sm text-kidville-sub">{t('spListinoCarico')}</p>}
+            {stato === 'errore' && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-kidville-error-soft px-3 py-2.5 font-maven text-sm text-kidville-error-strong">
+                    <span>{t('spListinoNonCaricato')}</span>
+                    <button type="button" onClick={() => { setStato('carico'); setTentativo(n => n + 1); }}
+                        className="min-h-[44px] rounded-pill border-2 border-current px-4 font-bold">
+                        {t('spListinoRiprova')}
+                    </button>
+                </div>
+            )}
+            {stato === 'pronto' && (
+                <>
+                    <p className="mb-3 font-maven text-sm text-kidville-sub">{t('spListinoSpiega')}</p>
+                    <div className="mb-4 max-w-[220px]">
+                        <label htmlFor={`${uid}-singolo`} className={label}>{t('spListinoSingolo')}</label>
+                        <input ref={campoSingolo} id={`${uid}-singolo`} type="number" min={0} step="0.01" inputMode="decimal" value={singolo}
+                            onChange={e => { tocca(); setSingolo(e.target.value); }} className={`${input} w-full`} />
                     </div>
-                ))}
-            </div>
-            <div className="flex gap-2">
-                <button onClick={() => setPacchetti([...pacchetti, { label: '', pezzi: 10, costo: 50 }])} className="px-3 py-2 rounded-full border-2 border-kidville-line font-maven text-sm text-kidville-sub flex items-center gap-1"><Plus size={14} /> {t('spTicketAggiungiPacchetto')}</button>
-                <button onClick={save} disabled={saving} className={btnPrimary}><Save size={14} /> {saving ? '…' : t('salva')}</button>
-            </div>
-            <ErroreBox testo={errore} />
+                    <div className="space-y-4 mb-3">
+                        {pacchetti.map(p => (
+                            <div key={p.chiave}>
+                                <div className="flex flex-wrap items-end gap-2">
+                                    <div className="min-w-[160px] flex-1">
+                                        <label htmlFor={`${uid}-nome-${p.chiave}`} className={label}>{t('spListinoNome')}</label>
+                                        <input id={`${uid}-nome-${p.chiave}`} value={p.label} maxLength={80}
+                                            onChange={e => upd(p.chiave, 'label', e.target.value)} className={`${input} w-full`} />
+                                    </div>
+                                    <div className="w-24">
+                                        <label htmlFor={`${uid}-pezzi-${p.chiave}`} className={label}>{t('spTicketPezzi')}</label>
+                                        <input id={`${uid}-pezzi-${p.chiave}`} type="number" min={2} step={1} inputMode="numeric" value={p.pezzi}
+                                            onChange={e => upd(p.chiave, 'pezzi', e.target.value)} className={`${input} w-full`} />
+                                    </div>
+                                    <div className="w-32">
+                                        <label htmlFor={`${uid}-costo-${p.chiave}`} className={label}>{t('spListinoCosto')}</label>
+                                        <input id={`${uid}-costo-${p.chiave}`} type="number" min={0} step="0.01" inputMode="decimal" value={p.costo}
+                                            onChange={e => upd(p.chiave, 'costo', e.target.value)} className={`${input} w-full`} />
+                                    </div>
+                                    <button type="button" aria-label={t('spRimuoviPacchetto')}
+                                        onClick={() => { tocca(); setPacchetti(prev => prev.filter(x => x.chiave !== p.chiave)); }}
+                                        className="flex min-h-[44px] min-w-[44px] items-center justify-center text-kidville-sub hover:text-kidville-error">
+                                        <Trash2 size={16} aria-hidden="true" />
+                                    </button>
+                                </div>
+                                {unitario(p) && <p className="mt-1 font-maven text-xs text-kidville-sub">{unitario(p)}</p>}
+                            </div>
+                        ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button type="button"
+                            onClick={() => { tocca(); setPacchetti(prev => [...prev, { chiave: prossimaChiave.current++, label: '', pezzi: '', costo: '' }]); }}
+                            className="px-3 py-2 rounded-full border-2 border-kidville-line font-maven text-sm text-kidville-green flex items-center gap-1">
+                            <Plus size={14} aria-hidden="true" /> {t('spListinoAggiungi')}
+                        </button>
+                        <button type="button" onClick={save} disabled={saving} className={btnPrimary}><Save size={14} aria-hidden="true" /> {saving ? '…' : t('salva')}</button>
+                        <span role="status" className="font-maven text-sm text-kidville-green">{salvato ? t('spListinoSalvato') : ''}</span>
+                    </div>
+                    <ErroreBox testo={errore} />
+                </>
+            )}
         </section>
     );
 }

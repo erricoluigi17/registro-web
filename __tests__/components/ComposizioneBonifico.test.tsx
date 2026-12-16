@@ -379,15 +379,16 @@ describe('ComposizioneBonifico — la ricarica di ticket mensa', () => {
         fireEvent.change(within(riga).getByLabelText(CAT.reconComponiCampoBambino), {
             target: { value: ALUNNO_1 },
         })
-        // Scelto il bambino, il costo unitario arriva dal pacchetto della sua SEDE
-        // (decisione 7), e resta modificabile.
-        await waitFor(() =>
-            expect(within(riga).getByLabelText(CAT.reconComponiCampoCostoUnitario)).toHaveValue(5),
-        )
+        // Scelto il bambino, il costo unitario arriva dal listino della sua SEDE
+        // (decisione 7) secondo la quantità, e resta modificabile. Il listino di prova ha
+        // solo il pacchetto da 10: per UN ticket un prezzo non c'è, e non si inventa.
+        await waitFor(() => expect(riga).toHaveTextContent(CAT.reconComponiListinoSenzaPrezzo))
+        expect(within(riga).getByLabelText(CAT.reconComponiCampoCostoUnitario)).toHaveValue(null)
 
         fireEvent.change(within(riga).getByLabelText(CAT.reconComponiCampoQuantita), {
             target: { value: '20' },
         })
+        expect(within(riga).getByLabelText(CAT.reconComponiCampoCostoUnitario)).toHaveValue(5)
         const totale = await within(riga).findByTestId('ticket-totale-0')
         expect(totale).toHaveTextContent('100,00')
         // NON è un campo: un totale digitabile è un terzo numero che può smentire
@@ -431,7 +432,7 @@ describe('ComposizioneBonifico — la ricarica di ticket mensa', () => {
 describe('ComposizioneBonifico — il pacchetto di ticket e la categoria Mensa', () => {
     const GIUGLIANO = { [SEDE_1]: [{ label: 'TICKET MENSA', pezzi: 20, costo: 60 }] }
 
-    it('scelto il bambino, il costo unitario proposto è costo ÷ pezzi (3 €), non il prezzo del pacchetto', async () => {
+    it('per 20 ticket il costo unitario proposto è costo ÷ pezzi (3 €), non il prezzo del pacchetto', async () => {
         const { fn } = rete({ ctx: contesto({ pacchetti_ticket: GIUGLIANO }, 60) })
         vi.stubGlobal('fetch', fn)
         monta({ importoMovimento: 60 })
@@ -442,9 +443,89 @@ describe('ComposizioneBonifico — il pacchetto di ticket e la categoria Mensa',
         fireEvent.change(within(riga).getByLabelText(CAT.reconComponiCampoBambino), {
             target: { value: ALUNNO_1 },
         })
+        fireEvent.change(within(riga).getByLabelText(CAT.reconComponiCampoQuantita), { target: { value: '20' } })
         await waitFor(() =>
             expect(within(riga).getByLabelText(CAT.reconComponiCampoCostoUnitario)).toHaveValue(3),
         )
+    })
+
+    // ─── IL COSTO SEGUE LA QUANTITÀ, SECONDO IL LISTINO (15/12/2026) ───────────
+    describe('con il ticket singolo a 4 € e il pacchetto da 20 a 60 €', () => {
+        const SEDE_B = '99999999-0000-4000-8000-000000000002'
+        const ALUNNO_B = '88888888-0000-4000-8000-000000000002'
+        const LISTINO = [{ label: 'Ticket singolo', pezzi: 1, costo: 4 }, { label: 'TICKET MENSA', pezzi: 20, costo: 60 }]
+
+        async function rigaTicket(patch: Partial<Record<string, unknown>> = {}) {
+            const { fn } = rete({ ctx: contesto({ pacchetti_ticket: { [SEDE_1]: LISTINO }, ...patch }, 60) })
+            vi.stubGlobal('fetch', fn)
+            monta({ importoMovimento: 60 })
+            fireEvent.click(await screen.findByRole('button', { name: CAT.reconComponiAggiungiTicket }))
+            const riga = await screen.findByTestId('riga-ticket-0')
+            const bambino = (id: string) =>
+                fireEvent.change(within(riga).getByLabelText(CAT.reconComponiCampoBambino), { target: { value: id } })
+            const quanti = (n: string) =>
+                fireEvent.change(within(riga).getByLabelText(CAT.reconComponiCampoQuantita), { target: { value: n } })
+            const costo = () => within(riga).getByLabelText(CAT.reconComponiCampoCostoUnitario)
+            bambino(ALUNNO_1)
+            return { riga, bambino, quanti, costo }
+        }
+
+        it('1 ticket costa 4, 20 costano 3 l’uno, e si torna a 4 tornando a 1', async () => {
+            const { quanti, costo } = await rigaTicket()
+            expect(costo()).toHaveValue(4)
+            quanti('20')
+            expect(costo()).toHaveValue(3)
+            quanti('1')
+            expect(costo()).toHaveValue(4)
+        })
+
+        it('21 ticket fanno 64 €, che un costo solo non può dire: campo vuoto e «usa due righe»', async () => {
+            const { riga, quanti, costo } = await rigaTicket()
+            quanti('21')
+            expect(costo()).toHaveValue(null)
+            expect(riga).toHaveTextContent(/21 ticket.*64,00.*due righe/)
+            quanti('20')
+            expect(riga).not.toHaveTextContent(/due righe/)
+        })
+
+        it('un costo scritto a mano non cambia con la quantità; svuotarlo e uscire riporta il listino', async () => {
+            const { quanti, costo } = await rigaTicket()
+            fireEvent.change(costo(), { target: { value: '2.5' } })
+            quanti('20')
+            expect(costo()).toHaveValue(2.5)
+            fireEvent.change(costo(), { target: { value: '' } })
+            fireEvent.blur(costo())
+            expect(costo()).toHaveValue(3)
+        })
+
+        it('un costo che il browser non sa leggere non diventa il prezzo di listino', async () => {
+            const { costo } = await rigaTicket()
+            fireEvent.change(costo(), { target: { value: '' } })
+            Object.defineProperty(costo(), 'validity', { configurable: true, value: { badInput: true } })
+            fireEvent.blur(costo())
+            expect(costo()).toHaveValue(null)
+        })
+
+        it('bambino di un’altra sede: vale il listino della SUA sede, se il costo non è scritto a mano', async () => {
+            const { bambino, costo } = await rigaTicket({
+                pacchetti_ticket: { [SEDE_1]: LISTINO, [SEDE_B]: [{ label: 'Ticket singolo', pezzi: 1, costo: 5 }] },
+                figli: [figlio(), figlio({ alunno_id: ALUNNO_B, scuola_id: SEDE_B, voci_aperte: [] })],
+            })
+            expect(costo()).toHaveValue(4)
+            bambino(ALUNNO_B)
+            expect(costo()).toHaveValue(5)
+            fireEvent.change(costo(), { target: { value: '2' } })
+            bambino(ALUNNO_1)
+            expect(costo()).toHaveValue(2)
+        })
+
+        it('due pacchetti con gli stessi pezzi: vale il prezzo di quello scelto, non il più basso', async () => {
+            const { riga, costo } = await rigaTicket({
+                pacchetti_ticket: { [SEDE_1]: [{ label: 'Intero', pezzi: 20, costo: 60 }, { label: 'Fratelli', pezzi: 20, costo: 50 }] },
+            })
+            fireEvent.change(within(riga).getByLabelText(CAT.reconComponiCampoPacchetto), { target: { value: '0' } })
+            expect(costo()).toHaveValue(3)
+        })
     })
 
     it('il pacchetto «20 pasti a 60 €» riempie 20 × 3,00 e il totale fa 60,00: quadra col bonifico', async () => {

@@ -8,6 +8,7 @@ import { resolveScuoleAttive } from '@/lib/auth/scope'
 import { withRoute } from '@/lib/logging/with-route'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { residuoEffettivo, type AgingPagamento } from '@/lib/pagamenti/aging'
+import { leggiListino } from '@/lib/pagamenti/listino-ticket'
 import {
   riconosciOrdinante,
   type CandidatoGenitore,
@@ -738,11 +739,8 @@ export const GET = withRoute(
         }
         for (const s of (st.data ?? []) as { scuola_id?: string; ticket_pacchetti?: unknown }[]) {
           if (!s.scuola_id) continue
-          const righe = Array.isArray(s.ticket_pacchetti) ? s.ticket_pacchetti : []
-          pacchetti[s.scuola_id] = righe
-            .map((p) => p as { label?: unknown; pezzi?: unknown; costo?: unknown })
-            .filter((p) => Number.isFinite(Number(p?.pezzi)) && Number.isFinite(Number(p?.costo)))
-            .map((p) => ({ label: String(p.label ?? ''), pezzi: Number(p.pezzi), costo: Number(p.costo) }))
+          // Lo stesso lettore delle schermate: un costo che manca non è un costo a zero.
+          pacchetti[s.scuola_id] = leggiListino(s.ticket_pacchetti)
         }
       }
 

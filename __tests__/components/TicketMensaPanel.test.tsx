@@ -29,6 +29,9 @@ const AL = { id: 'al-1', nome: 'Bambino', cognome: 'Uno', classe_sezione: '1A' }
 interface MockOpts {
   /** cosa risponde il POST di ricarica, in ordine di chiamata */
   risposte?: { status: number; body: unknown }[];
+  /** il listino della sede: vuoto salvo dove il test lo scrive */
+  listino?: { label: string; pezzi: number; costo: number }[];
+  statoListino?: () => number;
 }
 
 function installFetch(opts: MockOpts = {}) {
@@ -40,7 +43,10 @@ function installFetch(opts: MockOpts = {}) {
       return jsonRes(r.body, r.status);
     }
     if (u.includes('/api/admin/students')) return jsonRes([AL]);
-    if (u.includes('/api/admin/settings')) return jsonRes({ success: true, data: { scuola_id: 'sc-1', ticket_pacchetti: [] } });
+    if (u.includes('/api/admin/settings')) {
+      const stato = opts.statoListino?.() ?? 200;
+      return jsonRes(stato === 200 ? { success: true, data: { scuola_id: 'sc-1', ticket_pacchetti: opts.listino ?? [] } } : { error: 'no' }, stato);
+    }
     if (u.includes('/ticket/storico')) return jsonRes({ success: true, data: { saldo_ticket: 2, ultimo_carico: null, movimenti: [] } });
     if (u.includes('/ticket/morosi')) return jsonRes({ success: true, data: [] });
     if (u.includes('/api/pagamenti/ticket?')) return jsonRes({ success: true, data: { saldo_ticket: 2 } });
@@ -52,11 +58,21 @@ function installFetch(opts: MockOpts = {}) {
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-/** Monta, sceglie il bambino, e restituisce il bottone di ricarica. */
+const campoTicket = () => screen.getByLabelText('Pezzi');
+const campoImporto = () => screen.getByLabelText('Costo €');
+
+/**
+ * Sceglie il bambino, scrive 10 ticket a 50 €, e restituisce il bottone di ricarica.
+ * Quei valori il pannello li proponeva da solo, in ogni sede: dal 15/12/2026 si parte da
+ * 1 ticket al prezzo del listino, e senza listino l'importo lo scrive la segreteria.
+ */
 async function apriSuUnBambino() {
   const riga = await screen.findByRole('button', { name: /Bambino Uno/ });
   fireEvent.click(riga);
-  return await screen.findByRole('button', { name: /Ricarica|Aggiungi/i });
+  const btn = await screen.findByRole('button', { name: /Ricarica|Aggiungi/i });
+  fireEvent.change(campoTicket(), { target: { value: '10' } });
+  fireEvent.change(campoImporto(), { target: { value: '50' } });
+  return btn;
 }
 
 describe('la conferma del salvataggio si vede', () => {
@@ -191,5 +207,122 @@ describe('gli errori si vedono a schermo, non in un alert del browser', () => {
     render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
     fireEvent.click(await apriSuUnBambino());
     expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+});
+
+// ─── IL LISTINO DELLA SEDE PROPONE L'IMPORTO (15/12/2026) ─────────────────────
+describe('il listino della sede propone l’importo', () => {
+  const GIUGLIANO = [{ label: 'Ticket singolo', pezzi: 1, costo: 4 }, { label: 'TICKET MENSA', pezzi: 20, costo: 60 }];
+  const scegli = async () => fireEvent.click(await screen.findByRole('button', { name: /Bambino Uno/ }));
+  const ricarica = () => fireEvent.click(screen.getByRole('button', { name: /^Ricarica/ }));
+  const corpi = (fn: ReturnType<typeof installFetch>) => fn.mock.calls
+    .filter(([, i]) => (i as RequestInit | undefined)?.method === 'POST')
+    .map(([, i]) => JSON.parse(String((i as RequestInit).body)));
+
+  it('si apre su 1 ticket al prezzo del singolo, e quello si registra', async () => {
+    const fn = installFetch({ listino: GIUGLIANO });
+    render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
+    await scegli();
+    expect(campoTicket()).toHaveValue(1);
+    await waitFor(() => expect(campoImporto()).toHaveValue(4));
+    ricarica();
+    await waitFor(() => expect(corpi(fn)).toHaveLength(1));
+    expect(corpi(fn)[0]).toMatchObject({ pezzi: 1, costo: 4 });
+  });
+
+  it('l’importo segue la quantità, il pacchetto si sceglie con un tocco', async () => {
+    const fn = installFetch({ listino: GIUGLIANO });
+    render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
+    await scegli();
+    const pacchetto = await screen.findByRole('button', { name: /TICKET MENSA/ });
+    fireEvent.change(campoTicket(), { target: { value: '21' } });
+    expect(campoImporto()).toHaveValue(64);
+    fireEvent.click(pacchetto);
+    expect(campoTicket()).toHaveValue(20);
+    expect(campoImporto()).toHaveValue(60);
+    ricarica();
+    await waitFor(() => expect(corpi(fn)).toHaveLength(1));
+    expect(corpi(fn)[0]).toMatchObject({ pezzi: 20, costo: 60 });
+  });
+
+  it('due pacchetti con gli stessi pezzi: vale il prezzo di quello toccato, non il più basso', async () => {
+    installFetch({ listino: [{ label: 'Intero', pezzi: 20, costo: 60 }, { label: 'Fratelli', pezzi: 20, costo: 50 }] });
+    render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
+    await scegli();
+    fireEvent.click(await screen.findByRole('button', { name: /Intero/ }));
+    expect(campoImporto()).toHaveValue(60);
+  });
+
+  it('un importo corretto a mano resta al cambio di quantità; «Usa il prezzo di listino» lo toglie', async () => {
+    installFetch({ listino: GIUGLIANO });
+    render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
+    await scegli();
+    await waitFor(() => expect(campoImporto()).toHaveValue(4));
+    fireEvent.change(campoImporto(), { target: { value: '3.5' } });
+    fireEvent.change(campoTicket(), { target: { value: '20' } });
+    expect(campoImporto()).toHaveValue(3.5);
+    fireEvent.click(screen.getByRole('button', { name: 'Usa il prezzo di listino' }));
+    expect(campoImporto()).toHaveValue(60);
+  });
+
+  it('sede senza listino e importo vuoto: NON parte una ricarica gratuita per sbaglio', async () => {
+    const fn = installFetch();
+    render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
+    await scegli();
+    await waitFor(() => expect(screen.getByRole('status')).toBeEmptyDOMElement());
+    expect(campoImporto()).toHaveValue(null);
+    ricarica();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Scrivi l’importo della ricarica. Per un omaggio scrivi 0.');
+    expect(corpi(fn)).toEqual([]);
+  });
+
+  it('importo SVUOTATO: uscire dal campo non rimette il listino, e la ricarica non parte', async () => {
+    // Premendo «Ricarica» il campo perde il fuoco prima del clic: se il listino tornasse da solo
+    // si incasserebbero 4 € che nessuno ha scelto (chi svuota pensa a un omaggio).
+    const fn = installFetch({ listino: GIUGLIANO });
+    render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
+    await scegli();
+    await waitFor(() => expect(campoImporto()).toHaveValue(4));
+    fireEvent.change(campoImporto(), { target: { value: '' } });
+    fireEvent.blur(campoImporto());
+    ricarica();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Per un omaggio scrivi 0');
+    expect(corpi(fn)).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Usa il prezzo di listino' }));
+    expect(campoImporto()).toHaveValue(4);
+  });
+
+  it('0 scritto a mano è un omaggio, e parte', async () => {
+    const fn = installFetch({ listino: GIUGLIANO });
+    render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
+    await scegli();
+    await waitFor(() => expect(campoImporto()).toHaveValue(4));
+    fireEvent.change(campoImporto(), { target: { value: '0' } });
+    ricarica();
+    await waitFor(() => expect(corpi(fn)).toHaveLength(1));
+    expect(corpi(fn)[0]).toMatchObject({ pezzi: 1, costo: 0 });
+  });
+
+  it.each(['', '0', '1.5'])('numero di ticket «%s»: si ferma qui, senza chiamare il server', async (n) => {
+    const fn = installFetch({ listino: GIUGLIANO });
+    render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
+    await scegli();
+    fireEvent.change(campoImporto(), { target: { value: '4' } });
+    fireEvent.change(campoTicket(), { target: { value: n } });
+    ricarica();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Inserisci un numero intero di ticket, almeno 1');
+    expect(corpi(fn)).toEqual([]);
+  });
+
+  it('listino non caricato: importo vuoto, e «Riprova» porta la proposta', async () => {
+    let stato = 403;
+    installFetch({ listino: GIUGLIANO, statoListino: () => stato });
+    render(<TicketMensaPanel userId="u1" scuolaId="sc-1" />);
+    await scegli();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Non è stato possibile caricare/);
+    expect(campoImporto()).toHaveValue(null);
+    stato = 200;
+    fireEvent.click(screen.getByRole('button', { name: 'Riprova' }));
+    await waitFor(() => expect(campoImporto()).toHaveValue(4));
   });
 });
