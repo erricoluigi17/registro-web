@@ -18,7 +18,6 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 const ADESSO = new Date('2026-11-20T10:30:00.000Z') // venerdì 20/11, 11:30 a Roma
 const ANNA2 = '20000000-0000-4000-8000-0000000000a1'
 const creato = '2026-01-01T00:00:00.000Z'
-const U = (n: string) => `82000000-0000-4000-8000-${n.padStart(12, '0')}`
 
 function scenario(): DBFinto {
   const db = dbTimbrature()

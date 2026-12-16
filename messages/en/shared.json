@@ -784,7 +784,7 @@
   "timbraturaFuoriSequenza": "That day would have two entries or two exits in a row: correct the existing clock-in instead of adding another.",
   "timbratureEntrataGiaRegistrata": "The person has already clocked in today: for a late arrival use “Notified”, not an agreed entry.",
   "timbratureConflittoConcorrente": "Another identical change arrived at the same moment: reload the page and try again.",
-  "timbratureTurnoGiaIniziato": "This schedule exception has already started: it cannot be removed, only closed. From tomorrow the standard schedule applies again.",
+  "timbratureTurnoGiaIniziato": "This schedule exception has already started: it cannot be removed, only closed. From tomorrow the location’s standard schedule applies again.",
   "timbratureNonTrovato": "Item not found for this location.",
   "erroreInterno": "An unexpected error occurred. Please try again shortly.",
   "erroreCrmSlotOccupato": "That time slot is already taken for the selected person. Please choose another time.",
