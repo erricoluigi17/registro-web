@@ -4,11 +4,15 @@
 -- Progetto: docs/superpowers/specs/2026-12-16-timbrature-insegnanti-design.md
 --
 -- COSA FA:
---   · SEZIONE 1: le nove tabelle. Tutte con RLS attiva e SENZA policy, tutti i privilegi tolti ad `anon` e
---     `authenticated`: ci arriva solo il server (service_role). Ogni chiave esterna ha il suo indice.
---   · SEZIONE 2: `timbrature_personale` e `ritardi_decisioni` non si modificano (un trigger rifiuta ogni UPDATE) e
---     si cancellano solo oltre i 12 mesi, o se sono della sede di prova (uuid che comincia per `e2e00000`, la stessa
---     convenzione di `demo_i_guardia`). Nessun interruttore di sessione per scavalcarlo.
+--   · SEZIONE 1: le nove tabelle. Tutte con RLS attiva e SENZA policy. I privilegi sono tolti ad `anon`,
+--     `authenticated` e anche a `service_role` (i permessi di default di Supabase danno tutto, TRUNCATE compreso), poi
+--     ridati a `service_role` uno per uno: SELECT, INSERT, UPDATE, DELETE. Ogni chiave esterna ha il suo indice.
+--   · SEZIONE 2: `timbrature_personale` e `ritardi_decisioni` non si modificano (un trigger rifiuta ogni UPDATE), non
+--     si svuotano (un trigger per istruzione rifiuta TRUNCATE, che i trigger di riga non vedono) e si cancellano solo
+--     oltre i 12 mesi, o se sono della sede di prova (uuid che comincia per `e2e00000`, la stessa convenzione di
+--     `demo_i_guardia`). Nessun interruttore di sessione per scavalcarlo. Una correzione riguarda la stessa persona
+--     (chiave composta) e lo stesso giorno di Roma (trigger `CORREZIONE_ALTRO_GIORNO`) della riga che sostituisce; un
+--     annullo senza sostituzione (`solo_annulla`) prende l'ora dell'originale.
 --   · SEZIONE 3: `timbratura_registra`, l'UNICO modo in cui nasce una timbratura da QR o da codice.
 --   · SEZIONE 4: `timbrature_pulizia`, la conservazione a 12 mesi (la programmazione sta nel Task 7).
 --
@@ -44,7 +48,9 @@
 --   Nel repo: __tests__/db/timbrature.test.ts (PGlite).
 --
 -- ROLLBACK (solo dentro una PR di revert, come migrazione nuova)
---   Si tolgono le due funzioni, i quattro trigger e le nove tabelle (prima `timbrature_personale`: ha la chiave su sé
+--   Si tolgono le sei funzioni (`timbratura_registra`, `timbrature_pulizia`, `timbrature_non_si_modifica`,
+--   `timbrature_cancella_solo_vecchie`, `timbrature_non_si_svuota`, `timbrature_correzione_stesso_giorno`), i sette
+--   trigger e le nove tabelle (prima `timbrature_personale`: ha la chiave su sé
 --   stessa). Prima, conta le righe: sono presenze di persone, e togliere una tabella con dati è una scelta del titolare.
 -- ════════════════════════════════════════════════════════════════════════════════════════════════
 
@@ -299,7 +305,7 @@ END;
 $$;
 
 -- Una correzione riguarda lo stesso giorno di Roma della riga che annulla (la stessa persona la garantisce la chiave
--- composta): spostare una timbratura da un giorno all'altro cambierebbe i conteggi senza lasciare traccia.
+-- composta; vale anche per l'annullo, che prende l'ora dell'originale): spostare una timbratura da un giorno all'altro cambierebbe i conteggi senza lasciare traccia.
 CREATE OR REPLACE FUNCTION public.timbrature_correzione_stesso_giorno()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -312,6 +318,11 @@ BEGIN
     RETURN new;
   END IF;
   SELECT t.avvenuta_il INTO v_originale FROM public.timbrature_personale t WHERE t.id = new.annulla_id;
+  -- Un annullo senza sostituzione non ha un'ora sua: prende quella dell'originale (la segreteria può annullare anche
+  -- una timbratura di ieri). Il trigger è BEFORE: scatta prima dei CHECK della tabella.
+  IF new.solo_annulla AND FOUND THEN
+    new.avvenuta_il := v_originale;
+  END IF;
   IF FOUND AND (v_originale AT TIME ZONE 'Europe/Rome')::date <> (new.avvenuta_il AT TIME ZONE 'Europe/Rome')::date THEN
     RAISE EXCEPTION 'CORREZIONE_ALTRO_GIORNO: una correzione riguarda lo stesso giorno della timbratura che sostituisce'
       USING ERRCODE = '23000';

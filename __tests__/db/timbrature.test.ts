@@ -163,15 +163,35 @@ describe('timbratura_registra', () => {
     expect(r[0].gia_registrata).toBe(false)
   })
 
-  it('una riga manuale con l\'ora nel futuro è rifiutata, e comunque non nasconde la timbratura vera', async () => {
-    expect(await errore(inserisci(MARIA, 'entrata', `now() + interval '3 hours'`))).toContain('timbrature_personale_ora_non_futura_chk')
+  it('una riga manuale con l\'ora nel futuro è rifiutata, e comunque non nasconde la timbratura vera', async (ctx) => {
+    if ((await minutiDaMezzanotte()) > 24 * 60 - 10) ctx.skip() // negli ultimi minuti del giorno «+5 minuti» è domani
+    expect(await errore(inserisci(MARIA, 'entrata', `now() + interval '5 minutes'`))).toContain('timbrature_personale_ora_non_futura_chk')
     // anche una riga già nel registro con l'ora avanti (scritta prima del vincolo) non conta: ricerca solo fino a `now()`
     await db.exec('ALTER TABLE public.timbrature_personale DROP CONSTRAINT timbrature_personale_ora_non_futura_chk')
-    await inserisci(MARIA, 'entrata', `now() + interval '3 hours'`)
+    await inserisci(MARIA, 'entrata', `now() + interval '5 minutes'`)
     const r = await registra(MARIA, 'entrata')
     expect(r[0].gia_registrata).toBe(false)
     await db.exec(`ALTER TABLE public.timbrature_personale ADD CONSTRAINT timbrature_personale_ora_non_futura_chk
       CHECK (avvenuta_il <= registrata_il + interval '1 minute') NOT VALID`)
+  })
+
+  it('un annullo senza sostituzione, senza ora, prende quella dell\'originale (anche di ieri)', async () => {
+    const ieri = await inserisci(MARIA, 'entrata', `${INIZIO} - interval '1 hour'`)
+    const r = await righe<{ id: string, avvenuta_il: string }>(
+      `INSERT INTO public.timbrature_personale (utente_id, scuola_id, verso, metodo, registrata_da, motivo, annulla_id, solo_annulla)
+       VALUES ($1, $2, 'entrata', 'manuale', $3, 'errore_di_timbratura', $4, true) RETURNING id, avvenuta_il`,
+      [MARIA, SEDE, SEGRETERIA, ieri])
+    const orig = await righe<{ avvenuta_il: string }>('SELECT avvenuta_il FROM public.timbrature_personale WHERE id = $1', [ieri])
+    expect(r[0].avvenuta_il).toEqual(orig[0].avvenuta_il)
+  })
+
+  it('l\'annullo di una timbratura di oggi la toglie dalle valide', async (ctx) => {
+    if ((await minutiDaMezzanotte()) < 8) ctx.skip()
+    const a = await inserisci(MARIA, 'entrata', minuti(2))
+    await db.query(
+      `INSERT INTO public.timbrature_personale (utente_id, scuola_id, verso, metodo, registrata_da, motivo, annulla_id, solo_annulla)
+       VALUES ($1, $2, 'entrata', 'manuale', $3, 'errore_di_timbratura', $4, true)`, [MARIA, SEDE, SEGRETERIA, a])
+    expect((await registra(MARIA, 'entrata'))[0].gia_registrata).toBe(false)
   })
 
   it('la correzione ha un orario PRECEDENTE e un verso diverso: vale la riga che nessuno ha sostituito', async (ctx) => {
