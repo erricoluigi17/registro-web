@@ -321,8 +321,9 @@ describe('Scheda Giorno', () => {
       const { unmount } = render(<TimbratureShell scuolaId={SEDE} link={{ giorno: giornoRoma(n), n: 0 }} />)
       await screen.findByText(/Ritardataria/)
       const riga = righe().find((r) => r.querySelector('span')?.textContent?.startsWith('Assente'))!
-      fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
-      const nomi = within(riga).getAllByRole('button').map((b) => b.textContent)
+      const altre = within(riga).queryByRole('button', { name: 'Altre azioni' })
+      if (altre) fireEvent.click(altre)
+      const nomi = within(riga).queryAllByRole('button').map((b) => b.textContent)
       unmount()
       return nomi
     }
@@ -337,6 +338,8 @@ describe('Scheda Giorno', () => {
     // Oltre i 60 giorni: niente a mano.
     const lontano = await menu(-70)
     expect(lontano).not.toContain('Inserisci a mano')
+    // E «Assente» non si offre oltre i 60 giorni, dove la route rifiuta (né come pulsante principale né nel menu).
+    expect(lontano).not.toContain('Assente')
   })
 
   it('il fuoco entra nel pannello che si apre e, alla chiusura, torna a «Altre azioni»', async () => {
@@ -393,5 +396,101 @@ describe('Scheda Giorno', () => {
     giorno = { ...giorno, attiva: false }
     await monta()
     expect(screen.getByText(/spente: stai guardando un giorno registrato/)).toBeInTheDocument()
+  })
+
+  const giornoRoma = (n: number) => {
+    const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
+    const [a, m, g] = oggi.split('-').map(Number)
+    return new Date(Date.UTC(a, m - 1, g + n, 12)).toISOString().slice(0, 10)
+  }
+  const conAssenza = (dal: number, al: number) => {
+    giorno = { ...giorno, persone: [persona('u8', 'Assenta', 'assente', { variazione: { id: 'v9', tipo: 'assenza', dal: giornoRoma(dal), al: giornoRoma(al), ora: null } })] }
+  }
+
+  it('«È rientrata» per un’assenza in corso: conferma, poi PATCH variazioni con al = ieri', async () => {
+    conAssenza(-3, 2)
+    render(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
+    const riga = (await screen.findAllByRole('listitem')).find((li) => li.hasAttribute('data-stato'))!
+    fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+    fireEvent.click(within(riga).getByRole('button', { name: 'È rientrata' }))
+    expect(within(riga).getByText(/giorni già passati restano assenti/)).toBeInTheDocument()
+    expect(richieste.some((r) => r.metodo === 'PATCH')).toBe(false)
+    fireEvent.click(within(riga).getByRole('button', { name: 'Sì, è rientrata' }))
+    await waitFor(() => expect(richieste.find((r) => r.metodo === 'PATCH')?.corpo).toMatchObject({ id: 'v9', al: giornoRoma(-1) }))
+  })
+
+  it('«È rientrata» non c’è se l’assenza comincia oggi o è già finita; «Annulla assenza» non c’è oltre i 60 giorni', async () => {
+    const menu = async (dal: number, al: number) => {
+      conAssenza(dal, al)
+      const { unmount } = render(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
+      const riga = (await screen.findAllByRole('listitem')).find((li) => li.hasAttribute('data-stato'))!
+      const altre = within(riga).queryByRole('button', { name: 'Altre azioni' })
+      if (altre) fireEvent.click(altre)
+      const nomi = within(riga).queryAllByRole('button').map((b) => b.textContent)
+      unmount()
+      return nomi
+    }
+    const iniziaOggi = await menu(0, 3)
+    expect(iniziaOggi).not.toContain('È rientrata')
+    expect(iniziaOggi).toContain('Annulla assenza')
+    const finita = await menu(-5, -1)
+    expect(finita).not.toContain('È rientrata')
+    const vecchia = await menu(-70, 3)
+    expect(vecchia).toContain('È rientrata')
+    expect(vecchia).not.toContain('Annulla assenza')
+  })
+
+  it('l’uscita a mano non si offre a chi non ha nessuna timbratura', async () => {
+    await monta()
+    const riga = righe().find((r) => r.getAttribute('data-stato') === 'non_timbrato')!
+    fireEvent.click(within(riga).getByRole('button', { name: 'Inserisci a mano' }))
+    const verso = within(riga).getByLabelText('Cosa registri') as HTMLSelectElement
+    expect([...verso.options].map((o) => o.value)).toEqual(['entrata'])
+    // Chi ha già l'entrata può registrare l'uscita.
+    const conEntrata = righe().find((r) => r.getAttribute('data-stato') === 'ritardo_da_decidere')!
+    fireEvent.click(within(conEntrata).getByRole('button', { name: 'Altre azioni' }))
+    fireEvent.click(within(conEntrata).getByRole('button', { name: 'Inserisci a mano' }))
+    expect([...(within(conEntrata).getByLabelText('Cosa registri') as HTMLSelectElement).options].map((o) => o.value)).toEqual(['entrata', 'uscita'])
+  })
+
+  it('con un pannello aperto, un rifiuto non sposta il fuoco; su un pulsante diretto resta sul pulsante', async () => {
+    await monta()
+    const riga = righe().find((r) => r.getAttribute('data-stato') === 'non_timbrato')!
+    fireEvent.click(within(riga).getByRole('button', { name: 'Inserisci a mano' }))
+    const ora = within(riga).getByLabelText('Ora') as HTMLInputElement
+    fireEvent.change(ora, { target: { value: '08:30' } })
+    const verso = within(riga).getByLabelText('Cosa registri')
+    verso.focus()
+    rispostaScrittura = () => json({ error: 'x', codice: 'ERRORE_INTERNO' }, 500)
+    const salva = within(riga).getByRole('button', { name: 'Salva' })
+    salva.focus()
+    fireEvent.click(salva)
+    await screen.findByRole('alert')
+    expect(riga.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement).not.toBe(within(riga).getByLabelText('Cosa registri'))
+    // Pulsante diretto: dopo un rifiuto il fuoco non salta a «Altre azioni».
+    const diretto = within(righe()[0]).getByRole('button', { name: 'Comunicato' })
+    diretto.focus()
+    fireEvent.click(diretto)
+    await waitFor(() => expect(within(righe()[0]).getByRole('button', { name: 'Comunicato' })).toBeInTheDocument())
+    expect(document.activeElement).not.toBe(within(righe()[0]).queryByRole('button', { name: 'Altre azioni' }))
+  })
+
+  it('se la chiusura dell’assenza resta a metà (500) si vede il testo, la riga si rilegge e «È rientrata» resta disponibile', async () => {
+    conAssenza(-3, 2)
+    render(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
+    const riga = (await screen.findAllByRole('listitem')).find((li) => li.hasAttribute('data-stato'))!
+    fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+    fireEvent.click(within(riga).getByRole('button', { name: 'È rientrata' }))
+    const letture = richieste.filter((r) => r.url.includes('/giorno')).length
+    rispostaScrittura = () => json({ error: 'x', codice: 'ASSENZA_ACCORCIATA_A_META' }, 500)
+    fireEvent.click(within(riga).getByRole('button', { name: 'Sì, è rientrata' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(richieste.filter((r) => r.url.includes('/giorno')).length).toBe(letture + 1))
+    await waitFor(() => expect(within(riga).getByRole('button', { name: 'Altre azioni' })).toBeInTheDocument())
+    // Il pannello della conferma è ancora aperto: si chiude e si riapre il menu.
+    fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+    fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+    expect(within(riga).getByRole('button', { name: 'È rientrata' })).toBeInTheDocument()
   })
 })

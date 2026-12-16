@@ -199,7 +199,7 @@
   "adminStato_ritardo_da_decidere": "{minuti, plural, one {# minute} other {# minutes}} late · to decide",
   "adminStato_ritardo_comunicato": "{minuti, plural, one {# minute} other {# minutes}} late · notified",
   "adminStato_ritardo_non_comunicato": "{minuti, plural, one {# minute} other {# minutes}} late · not notified",
-  "insegnanteInformativaCorreggere": "If a clock-in is wrong or missing, the office corrects it by hand, within 60 days: who did it and when is kept. Whether a delay was reported is decided by a person, with name and time; with an agreed late start it counts as reported automatically. The system makes no deductions.",
+  "insegnanteInformativaCorreggere": "If a clock-in is wrong or missing, the office corrects it by hand, within 60 days: who did it and when is kept. Whether a delay was reported is decided by a person, with name and time; with an agreed late start it counts as reported automatically, but only if you arrive by the agreed time. The system makes no deductions.",
   "insegnanteInformativaAvviso": "If your clock-in is missing at the expected time plus 10 minutes (the location can change this), a notice goes to the office and the location manager. You also get a reminder.",
   "insegnanteInformativaTraccia": "Attempts with a wrong code leave a trace.",
   "insegnanteInformativaRileggi": "Read the notice again",

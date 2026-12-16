@@ -415,6 +415,17 @@ describe('Correzioni 1', () => {
   })
 })
 
+describe('Correzioni 3', () => {
+  it('«Salvato.» sparisce alla prima modifica del modulo', async () => {
+    await monta()
+    await vaiA('Orari e chiusure')
+    fireEvent.click(await screen.findByRole('button', { name: 'Aggiungi chiusura' }))
+    expect(await screen.findByText('Salvato.')).toBeInTheDocument()
+    fireEvent.change(screen.getAllByLabelText('A')[0], { target: { value: giornoRoma(3) } })
+    expect(screen.queryByText('Salvato.')).not.toBeInTheDocument()
+  })
+})
+
 describe('Link della notifica con le sedi che arrivano dopo il montaggio', () => {
   const sedi = [{ id: 'sede-uno', nome: 'Uno' }, { id: 'sede-due', nome: 'Due' }]
   const ric = () => richieste.filter((q) => q.url.startsWith('/api/admin/timbrature'))

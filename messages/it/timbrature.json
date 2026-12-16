@@ -199,7 +199,7 @@
   "adminStato_ritardo_da_decidere": "{minuti, plural, one {# minuto} other {# minuti}} di ritardo · da decidere",
   "adminStato_ritardo_comunicato": "{minuti, plural, one {# minuto} other {# minuti}} di ritardo · comunicato",
   "adminStato_ritardo_non_comunicato": "{minuti, plural, one {# minuto} other {# minuti}} di ritardo · non comunicato",
-  "insegnanteInformativaCorreggere": "Se una timbratura è sbagliata o manca, la segreteria la corregge a mano, entro 60 giorni: resta il segno di chi e quando. «Ritardo comunicato» o no lo decide una persona, con nome e ora; con un’entrata concordata risulta comunicato da solo. Il sistema non fa trattenute.",
+  "insegnanteInformativaCorreggere": "Se una timbratura è sbagliata o manca, la segreteria la corregge a mano, entro 60 giorni: resta il segno di chi e quando. «Ritardo comunicato» o no lo decide una persona, con nome e ora; con un’entrata concordata risulta comunicato da solo, ma solo se entri entro l’ora concordata. Il sistema non fa trattenute.",
   "insegnanteInformativaAvviso": "Se manca la tua timbratura all’ora attesa più 10 minuti (la sede può cambiarli), l’avviso arriva a segreteria e responsabile. Il promemoria arriva anche a te.",
   "insegnanteInformativaTraccia": "I tentativi con un codice sbagliato lasciano una traccia.",
   "insegnanteInformativaRileggi": "Rileggi l’informativa",
