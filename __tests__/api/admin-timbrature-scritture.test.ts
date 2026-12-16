@@ -262,10 +262,14 @@ describe('manuale', () => {
   })
 
   it('non nel futuro, non oltre 60 giorni fa', async () => {
-    for (const v of [{ ora: '11:45' }, { giorno: DOMANI }, { giorno: '2026-09-10' }]) {
+    for (const [v, codice] of [
+      [{ ora: '11:45' }, 'DATA_ORA_NON_AMMESSA'],
+      [{ giorno: DOMANI }, 'DATA_ORA_NON_AMMESSA'],
+      [{ giorno: '2026-09-10' }, 'DATA_TROPPO_INDIETRO'],
+    ] as const) {
       const res = await MANUALE(invia('manuale', 'POST', { ...nuova, ...v }))
       expect(res.status).toBe(400)
-      expect((await res.json()).codice).toBe('DATA_ORA_NON_AMMESSA')
+      expect((await res.json()).codice).toBe(codice)
     }
     // Il sessantesimo giorno indietro è ancora ammesso.
     expect((await MANUALE(invia('manuale', 'POST', { ...nuova, giorno: '2026-09-11' }))).status).toBe(201)
@@ -416,7 +420,7 @@ describe('turni', () => {
   it('il passato non si riscrive; una persona di un altra sede: 403', async () => {
     const res = await TURNI_POST(invia('turni', 'POST', { ...turno, dal: IERI }))
     expect(res.status).toBe(400)
-    expect((await res.json()).codice).toBe('DATA_ORA_NON_AMMESSA')
+    expect((await res.json()).codice).toBe('DATA_NON_MODIFICABILE')
     expect((await TURNI_POST(invia('turni', 'POST', { ...turno, utente_id: CARLA_ALTRA_SEDE }))).status).toBe(403)
     expect(h.db.turni_personale).toHaveLength(0)
   })
@@ -446,7 +450,10 @@ describe('chiusure', () => {
     expect(giorno.chiusura).toBe(true)
     expect(giorno.persone).toEqual([])
     expect((await CHIUSURE_DEL(invia(`chiusure?id=${id}`, 'DELETE'))).status).toBe(200)
-    expect(h.db.timbrature_chiusure).toHaveLength(0)
+    // Non si cancella: si annulla, e da quel momento la giornata torna a contare.
+    expect(h.db.timbrature_chiusure).toHaveLength(1)
+    expect(h.db.timbrature_chiusure[0].annullata_il).toBeTruthy()
+    expect((await (await GIORNO(invia('giorno', 'GET'))).json()).chiusura).toBe(false)
   })
 
   it('la fine prima dell inizio: 400; una chiusura di un altra sede non si toglie', async () => {

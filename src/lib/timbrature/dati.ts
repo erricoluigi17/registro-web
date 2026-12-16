@@ -4,6 +4,7 @@ import { istanteCivile } from '@/lib/format/confini-giorno'
 import { logErrore } from '@/lib/logging/logger'
 import { leggiABlocchi, type QueryABlocchi } from '@/lib/db/leggi-a-blocchi'
 import {
+  decisioneInVigore,
   statoGiornata,
   timbratureValide,
   turnoDelGiorno,
@@ -64,6 +65,8 @@ export interface RegoleSede {
   qrSecondi: number
   cifreSecondi: number
   responsabileId: string | null
+  /** Il giorno in cui la sede è stata spenta (solo a sede spenta): fin lì il quadro e le decisioni restano disponibili. */
+  spentaDal?: string | null
 }
 
 /** I giorni di prova si vedono ma restano fuori dai totali. Nessuna data di fine = ancora in prova. */
@@ -81,13 +84,14 @@ interface RigaRegole {
   qr_secondi: number
   cifre_secondi: number
   responsabile_id: string | null
+  spenta_dal?: string | null
 }
 
 export async function leggiRegole(db: SupabaseClient, scuolaIds?: string[]): Promise<Esito<RegoleSede[]>> {
   if (scuolaIds && scuolaIds.length === 0) return ok([])
   let q = db
     .from('timbrature_regole')
-    .select('scuola_id, attiva, attiva_dal, prova_fino_al, qr_secondi, cifre_secondi, responsabile_id')
+    .select('scuola_id, attiva, attiva_dal, prova_fino_al, qr_secondi, cifre_secondi, responsabile_id, spenta_dal')
   if (scuolaIds) q = q.in('scuola_id', scuolaIds)
   const { data, error } = await q
   if (error) return fallimento(error)
@@ -100,6 +104,7 @@ export async function leggiRegole(db: SupabaseClient, scuolaIds?: string[]): Pro
       qrSecondi: Number(r.qr_secondi),
       cifreSecondi: Number(r.cifre_secondi),
       responsabileId: r.responsabile_id,
+      spentaDal: r.spenta_dal ?? null,
     })),
   )
 }
@@ -204,6 +209,23 @@ export async function personaleSede(
   return ok(persone)
 }
 
+/**
+ * I giorni in cui una persona conta in un periodo: dal più tardi fra inizio del periodo, prima accensione e creazione
+ * dell'account, al più presto fra fine del periodo, archiviazione/cessazione e spegnimento della sede (il giorno in
+ * cui è stata spenta conta ancora). Una sede mai accesa non ha limite superiore particolare.
+ */
+export function intervalloConteggio(
+  regole: RegoleSede,
+  persona: { dal: string; al: string | null },
+  dal: string,
+  al: string,
+): { primo: string; ultimo: string } {
+  const primo = [dal, regole.attivaDal ?? dal, persona.dal].sort().pop() as string
+  const fini = [al, persona.al ?? al]
+  if (!regole.attiva && regole.spentaDal) fini.push(regole.spentaDal)
+  return { primo, ultimo: fini.sort()[0] }
+}
+
 // ─── giornate ──────────────────────────────────────────────────────────────
 
 export interface GiornataPersona extends EsitoGiornata {
@@ -282,6 +304,7 @@ export async function leggiGiornate(
     .from('timbrature_chiusure')
     .select('dal, al')
     .eq('scuola_id', regole.scuolaId)
+    .is('annullata_il', null)
     .lte('dal', al)
     .gte('al', dal)
   if (chiusureQ.error) return fallimento(chiusureQ.error)
@@ -322,7 +345,7 @@ export async function leggiGiornate(
     const timb = await aBlocchi(() =>
       db
         .from('timbrature_personale')
-        .select('id, utente_id, scuola_id, verso, avvenuta_il, metodo, annulla_id, solo_annulla')
+        .select('id, utente_id, scuola_id, verso, avvenuta_il, metodo, annulla_id, solo_annulla, registrata_il')
         .in('utente_id', gruppo)
         .gte('avvenuta_il', da)
         .lt('avvenuta_il', a),
@@ -340,6 +363,7 @@ export async function leggiGiornate(
         scuolaId: String(r.scuola_id),
         annullaId: (r.annulla_id as string | null) ?? null,
         soloAnnulla: r.solo_annulla === true,
+        ...(typeof r.registrata_il === 'string' ? { registrataIl: new Date(r.registrata_il).toISOString() } : {}),
       }
       tutte.set(String(r.utente_id), [...(tutte.get(String(r.utente_id)) ?? []), t])
     }
@@ -396,11 +420,9 @@ export async function leggiGiornate(
 
   // ── il calcolo, giorno per giorno ──
   try {
-    const inizioConto = regole.attivaDal ?? dal
     const risultato: GiornataPersona[] = []
     for (const persona of persone) {
-      const primo = [dal, inizioConto, persona.dal].sort().pop() as string
-      const ultimo = [al, persona.al ?? al].sort()[0]
+      const { primo, ultimo } = intervalloConteggio(regole, persona, dal, al)
       for (const giorno of giorniDa(primo, ultimo)) {
         const chiusura = chiusure.some((c) => c.dal <= giorno && c.al >= giorno)
         const turno = chiusura ? null : turnoDelGiorno(orari, turniPer.get(persona.utenteId) ?? [], giorno)
@@ -408,7 +430,7 @@ export async function leggiGiornate(
         const variazioni = (varPer.get(persona.utenteId) ?? []).filter((v) => v.dal <= giorno && v.al >= giorno)
         const decisioni = decPer.get(persona.utenteId)?.get(giorno) ?? []
         const esito = statoGiornata({ giorno, turno, timbrature, variazioni, decisioni, adesso: p.adesso })
-        const ultima = [...decisioni].sort((x, y) => Date.parse(y.decisaIl) - Date.parse(x.decisaIl))[0] ?? null
+        const ultima = decisioneInVigore(decisioni, timbrature.find((t) => t.verso === 'entrata')?.registrataIl)
         risultato.push({
           ...esito,
           utenteId: persona.utenteId,

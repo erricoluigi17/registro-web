@@ -33,6 +33,7 @@ export const GET = withRoute('admin/timbrature/giorno:GET', async (request: Next
     .from('timbrature_chiusure')
     .select('id')
     .eq('scuola_id', scuolaId)
+    .is('annullata_il', null)
     .lte('dal', giorno)
     .gte('al', giorno)
   if (chiusure.error) return guastoDb('admin/timbrature/giorno:GET', chiusure.error)
@@ -45,8 +46,8 @@ export const GET = withRoute('admin/timbrature/giorno:GET', async (request: Next
     daDecidere: 0,
     persone: [] as unknown[],
   }
-  // Sede spenta: nessuna giornata conta, si vede solo lo stato dello schermo.
-  if (!regole.attiva) return rispostaOk(base)
+  // Sede spenta: si vedono le giornate fino a quella dello spegnimento (incluso); dopo, solo lo stato dello schermo.
+  if (!regole.attiva && !(regole.spentaDal && giorno <= regole.spentaDal)) return rispostaOk(base)
 
   const giornate = await leggiGiornate(db, { regole, dal: giorno, al: giorno, adesso })
   if (!giornate.ok) return guasto('admin/timbrature/giorno:GET', giornate)

@@ -132,6 +132,35 @@ describe('leggiGiornate', () => {
     expect(r.ok && r.data.at(-1)?.giorno).toBe('2026-11-04')
   })
 
+  it('una chiusura ANNULLATA non toglie il turno: la giornata conta', async () => {
+    const db = base()
+    db.timbrature_chiusure = [
+      { scuola_id: SEDE_A, dal: '2026-11-10', al: '2026-11-10', annullata_da: uid(9), annullata_il: '2026-11-10T09:00:00Z' },
+      { scuola_id: SEDE_A, dal: '2026-11-11', al: '2026-11-11', annullata_da: null, annullata_il: null },
+    ]
+    const r = await leggiGiornate(cliente(db), { regole: REGOLE, dal: '2026-11-10', al: '2026-11-11', adesso: ADESSO })
+    expect(r.ok && r.data.map((g) => [g.giorno, g.chiusura, g.stato])).toEqual([
+      ['2026-11-10', false, 'non_timbrato'],
+      ['2026-11-11', true, 'riposo'],
+    ])
+  })
+
+  it('a sede spenta i giorni si leggono fino a spenta_dal incluso, e non oltre', async () => {
+    const regole = { ...REGOLE, attiva: false, spentaDal: '2026-11-12' }
+    const r = await leggiGiornate(cliente(base()), { regole, dal: '2026-11-10', al: '2026-11-16', adesso: ADESSO })
+    expect(r.ok && r.data.map((g) => g.giorno)).toEqual(['2026-11-10', '2026-11-11', '2026-11-12'])
+  })
+
+  it('una decisione presa prima della registrazione dell\u2019entrata valida non conta', async () => {
+    const db = base()
+    db.timbrature_personale.push(timbra(uid(1), '2026-11-10T07:20:00Z', { registrata_il: '2026-11-10T09:00:00Z' }))
+    db.ritardi_decisioni = [
+      { id: 'd1', utente_id: uid(1), giorno: '2026-11-10', esito: 'non_comunicato', decisa_da: uid(9), decisa_il: '2026-11-10T08:00:00Z' },
+    ]
+    const r = await leggiGiornate(cliente(db), { regole: REGOLE, dal: '2026-11-10', al: '2026-11-10', adesso: ADESSO })
+    expect(r.ok && r.data[0]).toMatchObject({ stato: 'ritardo_da_decidere', decisione: null })
+  })
+
   it('una chiusura toglie il turno: giorno di riposo, mai «non timbrato»', async () => {
     const db = base()
     db.timbrature_chiusure = [{ scuola_id: SEDE_A, dal: '2026-11-10', al: '2026-11-11' }]

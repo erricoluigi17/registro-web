@@ -44,6 +44,24 @@ const calcola = (
   })
 
 describe('statoGiornata', () => {
+  it('una decisione presa PRIMA della registrazione dell\u2019entrata valida non conta: torna da decidere', () => {
+    const entrata = ent('2027-03-26T07:17:00Z', { registrataIl: '2027-03-26T09:00:00Z' })
+    const prima = dec('non_comunicato', '2027-03-26T08:00:00Z')
+    expect(calcola([entrata], { decisioni: [prima] }).stato).toBe('ritardo_da_decidere')
+    // Una decisione presa dopo la registrazione conta, e tra più decisioni valide vale l\u2019ultima.
+    const dopo = dec('comunicato', '2027-03-26T09:30:00Z')
+    expect(calcola([entrata], { decisioni: [prima, dopo] }).stato).toBe('ritardo_comunicato')
+    // Senza registrazione nota (righe vecchie) vale come prima.
+    expect(calcola([ent('2027-03-26T07:17:00Z')], { decisioni: [prima] }).stato).toBe('ritardo_non_comunicato')
+  })
+
+  it('una correzione dell\u2019entrata (riga nuova, registrata dopo) supera la decisione già presa', () => {
+    const vecchia = ent('2027-03-26T07:17:00Z', { registrataIl: '2027-03-26T07:17:00Z' })
+    const nuova = ent('2027-03-26T07:20:00Z', { annullaId: vecchia.id, registrataIl: '2027-03-26T10:00:00Z', metodo: 'manuale' })
+    const d = dec('non_comunicato', '2027-03-26T09:00:00Z')
+    expect(calcola([vecchia, nuova], { decisioni: [d] }).stato).toBe('ritardo_da_decidere')
+  })
+
   it('08:09:59 è puntuale, 08:10:00 è ritardo da decidere di 10 minuti', () => {
     expect(calcola([ent('2027-03-26T07:09:59Z')]).stato).toBe('puntuale')
     const r = calcola([ent('2027-03-26T07:10:00Z')])

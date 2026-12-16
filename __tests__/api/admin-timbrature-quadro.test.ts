@@ -205,7 +205,7 @@ describe('regole', () => {
   it('PUT: il responsabile deve essere una persona della direzione', async () => {
     const res = await REGOLE_PUT(put({ responsabile_id: SEGRETERIA }))
     expect(res.status).toBe(403)
-    expect((await res.json()).codice).toBe('INSEGNANTE_NON_DELLA_SEDE')
+    expect((await res.json()).codice).toBe('RESPONSABILE_NON_DELLA_DIREZIONE')
   })
 
   it('PUT: la tolleranza va da 1 a 60 minuti', async () => {
@@ -217,10 +217,10 @@ describe('regole', () => {
     expect(ok.status).toBe(200)
   })
 
-  it('PUT: l’orario cambia solo da oggi in poi, e una riga per data', async () => {
-    const passato = await REGOLE_PUT(put({ orario: { dal: '2026-11-09', inizio: '09:00', fine: '16:00', giorni: [1], tolleranza_min: 5 } }))
+  it('PUT: l’orario cambia solo da domani in poi, e una riga per data', async () => {
+    const passato = await REGOLE_PUT(put({ orario: { dal: '2026-11-10', inizio: '09:00', fine: '16:00', giorni: [1], tolleranza_min: 5 } }))
     expect(passato.status).toBe(400)
-    expect((await passato.json()).codice).toBe('DATA_ORA_NON_AMMESSA')
+    expect((await passato.json()).codice).toBe('DATA_NON_MODIFICABILE')
     const nuovo = { dal: '2026-11-20', inizio: '09:00', fine: '17:00', giorni: [1, 2], tolleranza_min: 5 }
     expect((await REGOLE_PUT(put({ orario: nuovo }))).status).toBe(200)
     expect((await REGOLE_PUT(put({ orario: { ...nuovo, tolleranza_min: 7 } }))).status).toBe(200)

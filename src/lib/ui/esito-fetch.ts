@@ -3453,7 +3453,7 @@ export const CODICI_ERRORE = {
      *  · 403 `SOLO_RESPONSABILE` — il quadro mensile e il cambio di responsabile sono di chi lo è;
      *  · 403 `INSEGNANTE_NON_DELLA_SEDE` — la persona indicata non è un'insegnante di quella sede (non è `PERSONA_NON_DELLA_SEDE` del CRM);
      *  · 409 `TIMBRATURA_GIA_SOSTITUITA` — quella timbratura è già stata corretta o annullata;
-     *  · 400 `DATA_ORA_NON_AMMESSA` — nel futuro, troppo indietro, o fuori dal turno di quel giorno;
+     *  · 400 `DATA_ORA_NON_AMMESSA` — la timbratura a mano è nel futuro o la correzione cambia giorno;
      *  · 404 `TIMBRATURE_NON_TROVATO` — la riga indicata non esiste in questa sede.
      */
     GIORNATA_NON_IN_RITARDO: 'timbratureGiornataNonInRitardo',
@@ -3464,6 +3464,23 @@ export const CODICI_ERRORE = {
     TIMBRATURA_GIA_SOSTITUITA: 'timbraturaGiaSostituita',
     DATA_ORA_NON_AMMESSA: 'timbratureDataOraNonAmmessa',
     TIMBRATURE_NON_TROVATO: 'timbratureNonTrovato',
+    /**
+     * Correzioni 1 della segreteria: il passato non si cambia senza traccia.
+     *  · 400 `DATA_NON_MODIFICABILE` — orari, turni, variazioni e prova si cambiano solo da oggi o da domani in poi;
+     *  · 400 `DATA_TROPPO_INDIETRO` — chiusure e timbrature a mano al massimo 60 giorni indietro;
+     *  · 400 `ORA_CONCORDATA_FUORI_TURNO` — l'ora concordata sta dentro il turno di quel giorno;
+     *  · 403 `RESPONSABILE_NON_DELLA_DIREZIONE` — il responsabile deve essere della direzione della sede;
+     *  · 409 `TIMBRATURA_FUORI_SEQUENZA` — due entrate o due uscite di fila nello stesso giorno;
+     *  · 409 `ENTRATA_GIA_REGISTRATA` — la persona è già entrata: si usa «Comunicato», non un'entrata concordata;
+     *  · 409 `CONFLITTO_CONCORRENTE` — un'altra modifica uguale è arrivata nello stesso momento.
+     */
+    DATA_NON_MODIFICABILE: 'timbratureDataNonModificabile',
+    DATA_TROPPO_INDIETRO: 'timbratureDataTroppoIndietro',
+    ORA_CONCORDATA_FUORI_TURNO: 'timbratureOraConcordataFuoriTurno',
+    RESPONSABILE_NON_DELLA_DIREZIONE: 'timbratureResponsabileNonDellaDirezione',
+    TIMBRATURA_FUORI_SEQUENZA: 'timbraturaFuoriSequenza',
+    ENTRATA_GIA_REGISTRATA: 'timbratureEntrataGiaRegistrata',
+    CONFLITTO_CONCORRENTE: 'timbratureConflittoConcorrente',
     /**
      * Timbrature dell'insegnante, correzioni 1: 409 `VERSO_NON_ATTESO` (la scheda era rimasta aperta: ora tocca all'altro
      * verso) e 429 `TROPPI_CODICI_SBAGLIATI` (venti codici rifiutati in 24 ore: ci si fa segnare dalla segreteria).

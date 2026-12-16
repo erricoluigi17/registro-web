@@ -7,12 +7,13 @@ import { personaleSede } from '@/lib/timbrature/dati'
 import { leggiTutte } from '@/lib/timbrature/lettura-admin'
 import {
   contestoSede,
-  dataOraNonAmmessa,
+  dataNonModificabile,
   gate,
   guasto,
   guastoDb,
   logRiga,
   nonTrovato,
+  rifiuta,
   rispostaOk,
   verificaPersona,
 } from '@/lib/timbrature/route-sede'
@@ -21,8 +22,8 @@ import { dataZ, oraZ, sedeZ, sommaGiorni, uuidZ } from '@/lib/timbrature/schemi'
 /**
  * `GET/POST/PATCH /api/admin/timbrature/turni` — le eccezioni all'orario di sede, per persona e giorno della settimana
  * (1 lunedì … 6 sabato). Inizio e fine nulli = quel giorno non lavora. Una riga nuova con la stessa data di inizio vince
- * su quella vecchia (`creato_il` più recente). Si cambia solo da oggi in poi: cambiare il passato ricalcolerebbe i
- * giorni già conteggiati. `PATCH { id, al }` chiude un'eccezione (mai oltre ieri).
+ * su quella vecchia (`creato_il` più recente). Si cambia solo da domani in poi (da oggi finché la sede non è mai stata accesa): cambiare il passato
+ * ricalcolerebbe i giorni già conteggiati. `PATCH { id, al }` chiude un'eccezione da oggi in poi, mai allungandola.
  */
 const queryGet = z.object({ scuola_id: sedeZ, utente_id: uuidZ.optional() })
 const postSchema = z
@@ -109,7 +110,11 @@ export const POST = withRoute('admin/timbrature/turni:POST', async (request: Nex
 
   const rifiuto = await verificaPersona(c.ctx, OP_POST, v.utente_id)
   if (rifiuto) return rifiuto
-  if (v.dal < dataCivile(adesso)) return dataOraNonAmmessa()
+  // Un turno vale da domani (da oggi finché la sede non è mai stata accesa: nessun giorno è ancora contato).
+  const oggi = dataCivile(adesso)
+  if (v.dal < (c.ctx.regole.attivaDal === null ? oggi : sommaGiorni(oggi, 1))) {
+    return rifiuta(OP_POST, 'data-passata', scuolaId, dataNonModificabile(), { utente_id: v.utente_id })
+  }
 
   const { data, error } = await db
     .from('turni_personale')
@@ -125,7 +130,7 @@ export const POST = withRoute('admin/timbrature/turni:POST', async (request: Nex
     })
     .select('id')
     .single()
-  if (error) return guastoDb(OP_POST, error)
+  if (error) return guastoDb(OP_POST, error, scuolaId)
   logRiga(OP_POST, 'turno-registrato', scuolaId, 1)
   return rispostaOk({ success: true, id: (data as { id: string } | null)?.id ?? null }, 201)
 })
@@ -143,12 +148,14 @@ export const PATCH = withRoute('admin/timbrature/turni:PATCH', async (request: N
   if (letto.error) return guastoDb(OP_PATCH, letto.error)
   const riga = ((letto.data ?? []) as Array<{ dal: string; al: string | null }>)[0]
   if (!riga) return nonTrovato()
-  // Si chiude da ieri in poi (i giorni già passati restano com'erano) e mai si allunga.
-  const prima = sommaGiorni(dataCivile(adesso), -1)
-  if (b.data.al < riga.dal || b.data.al < prima || (riga.al !== null && b.data.al > riga.al)) return dataOraNonAmmessa()
+  // Si chiude da oggi in poi (i giorni già passati restano com'erano), mai prima dell'inizio e mai allungando.
+  const oggi = dataCivile(adesso)
+  if (b.data.al < riga.dal || b.data.al < oggi || (riga.al !== null && b.data.al > riga.al)) {
+    return rifiuta(OP_PATCH, 'data-passata', scuolaId, dataNonModificabile())
+  }
 
   const { error } = await db.from('turni_personale').update({ al: b.data.al }).eq('id', b.data.id).eq('scuola_id', scuolaId)
-  if (error) return guastoDb(OP_PATCH, error)
+  if (error) return guastoDb(OP_PATCH, error, scuolaId)
   logRiga(OP_PATCH, 'turno-chiuso', scuolaId, 1)
   return rispostaOk({ success: true })
 })

@@ -12,6 +12,7 @@ import { fallimento, type Esito, type RegoleSede } from './dati'
 const ok = <T>(data: T): Esito<T> => ({ ok: true, data })
 const GRUPPO = 100
 const RUOLO_DOCENTE = 'educator'
+const RUOLO_ADMIN = 'admin'
 
 function aGruppi<T>(v: T[], n = GRUPPO): T[][] {
   const r: T[][] = []
@@ -125,6 +126,8 @@ export async function direzioneDellaSede(
   const persone = new Map<string, PersonaDirezione>()
   for (const r of madre.data) persone.set(r.id, r)
 
+  // Le sedi aggiuntive (`utenti_scuole`) contano solo per l'admin, come in `scuoleDiUtente`: un coordinator vede la sua
+  // sede madre e basta, e non può essere nominato responsabile di un'altra.
   const extra = await db.from('utenti_scuole').select('utente_id').eq('scuola_id', scuolaId)
   if (extra.error) return fallimento(extra.error)
   const ids = ((extra.data ?? []) as Array<{ utente_id: string }>).map((r) => r.utente_id).filter((id) => !persone.has(id))
@@ -133,10 +136,22 @@ export async function direzioneDellaSede(
       .from('utenti')
       .select('id, nome, cognome')
       .in('id', gruppo)
-      .in('ruolo', ruoli)
+      .eq('ruolo', RUOLO_ADMIN)
       .is('archiviato_il', null)
     if (error) return fallimento(error)
     for (const r of (data ?? []) as Array<{ id: string; nome: string; cognome: string }>) persone.set(r.id, r)
   }
   return ok([...persone.values()].sort((a, b) => a.cognome.localeCompare(b.cognome, 'it') || a.nome.localeCompare(b.nome, 'it')))
+}
+
+/**
+ * Il responsabile indicato nelle regole, se è ANCORA della direzione della sede (non archiviato, ruolo ancora di
+ * direzione); altrimenti `null`: il posto è vacante e la direzione può nominarne un altro. Il quadro dei ritardi non si
+ * apre a una persona che non dovrebbe più vederlo.
+ */
+export async function responsabileInCarica(db: SupabaseClient, regole: RegoleSede): Promise<Esito<string | null>> {
+  if (regole.responsabileId === null) return ok(null)
+  const direzione = await direzioneDellaSede(db, regole.scuolaId)
+  if (!direzione.ok) return direzione
+  return ok(direzione.data.some((p) => p.id === regole.responsabileId) ? regole.responsabileId : null)
 }

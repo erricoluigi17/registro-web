@@ -46,6 +46,7 @@ export function dbTimbrature(): DBFinto {
         qr_secondi: 10,
         cifre_secondi: 20,
         responsabile_id: RESPONSABILE,
+        spenta_dal: null,
       },
     ],
     timbrature_orari_sede: [

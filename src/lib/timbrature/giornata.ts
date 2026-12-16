@@ -37,6 +37,8 @@ export interface Timbratura {
   scuolaId: string
   annullaId: string | null
   soloAnnulla: boolean
+  /** ISO: quando la riga è stata scritta nel registro (può essere dopo l'ora in cui è avvenuta). Assente nelle righe vecchie. */
+  registrataIl?: string
 }
 export interface Variazione {
   id: string
@@ -134,6 +136,20 @@ export function turnoDelGiorno(
   return { inizio: hhmm(orario.inizio), fine: hhmm(orario.fine), tolleranzaMin: orario.tolleranzaMin }
 }
 
+/**
+ * La decisione che vale per una giornata: l'ultima presa DOPO la registrazione dell'entrata valida. Una decisione
+ * anteriore riguardava un'entrata che nel registro non c'era ancora (o che poi è stata corretta): non conta, e la
+ * giornata torna «da decidere». Senza `registrataIl` (righe vecchie) valgono tutte.
+ */
+export function decisioneInVigore(decisioni: Decisione[], registrataIl?: string): Decisione | null {
+  const limite = registrataIl ? ms(registrataIl) : Number.NEGATIVE_INFINITY
+  return (
+    [...decisioni]
+      .filter((d) => ms(d.decisaIl) > limite)
+      .sort((a, b) => ms(b.decisaIl) - ms(a.decisaIl))[0] ?? null
+  )
+}
+
 function copre(v: Variazione, giorno: string): boolean {
   return v.dal <= giorno && v.al >= giorno
 }
@@ -192,7 +208,7 @@ export function statoGiornata(p: {
   const minuti = Math.floor((ms(entrata) - istanteDi(turno.inizio)) / 60_000)
   if (minuti < sogliaMin) return { ...base, stato: 'puntuale', minutiRitardo: 0, oraAttesa }
 
-  const ultima = [...p.decisioni].sort((a, b) => ms(b.decisaIl) - ms(a.decisaIl))[0]
+  const ultima = decisioneInVigore(p.decisioni, entrate[0]?.registrataIl)
   if (ultima) {
     const stato = ultima.esito === 'comunicato' ? 'ritardo_comunicato' : 'ritardo_non_comunicato'
     return { ...base, stato, minutiRitardo: minuti, oraAttesa }

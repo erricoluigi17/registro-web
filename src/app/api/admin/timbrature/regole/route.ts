@@ -5,14 +5,16 @@ import { RUOLI_DIREZIONE } from '@/lib/auth/predicati-ruolo'
 import { withRoute } from '@/lib/logging/with-route'
 import { parseBody, parseQuery } from '@/lib/validation/http'
 import { direzioneDellaSede, leggiTutte } from '@/lib/timbrature/lettura-admin'
+import type { RegoleSede } from '@/lib/timbrature/dati'
 import {
   contestoSede,
-  dataOraNonAmmessa,
+  dataNonModificabile,
   gate,
   guasto,
   guastoDb,
   logRiga,
-  personaNonDellaSede,
+  rifiuta,
+  responsabileNonDellaDirezione,
   responsabileNonNominato,
   soloResponsabile,
   rispostaOk,
@@ -67,7 +69,9 @@ export const GET = withRoute('admin/timbrature/regole:GET', async (request: Next
   if (!orari.ok) return guasto(OP_GET, orari)
   const direzione = await direzioneDellaSede(db, scuolaId)
   if (!direzione.ok) return guasto(OP_GET, direzione)
+  // Un responsabile archiviato o non più della direzione non c'è più: il posto è vacante e si può nominarne un altro.
   const responsabile = direzione.data.find((p) => p.id === regole.responsabileId) ?? null
+  const responsabileId = responsabile?.id ?? null
 
   return rispostaOk({
     regole: {
@@ -77,7 +81,8 @@ export const GET = withRoute('admin/timbrature/regole:GET', async (request: Next
       provaFinoAl: regole.provaFinoAl,
       qrSecondi: regole.qrSecondi,
       cifreSecondi: regole.cifreSecondi,
-      responsabileId: regole.responsabileId,
+      responsabileId,
+      spentaDal: regole.spentaDal ?? null,
     },
     orari: orari.data
       .map((r) => ({
@@ -91,10 +96,22 @@ export const GET = withRoute('admin/timbrature/regole:GET', async (request: Next
       .sort((a, b) => (a.dal < b.dal ? 1 : a.dal > b.dal ? -1 : 0)),
     responsabile,
     direzione: direzione.data,
-    sonoResponsabile: regole.responsabileId === user.id,
+    sonoResponsabile: responsabileId === user.id,
     puoModificare: (RUOLI_DIREZIONE as readonly string[]).includes(String(g.user.role)),
   })
 })
+
+/**
+ * L'UNICO punto che scrive `attiva`: sempre insieme a `spenta_dal` (e a `attiva_dal` alla prima accensione), perché il
+ * database accetta ancora una sede spenta senza data e la regola la garantisce solo la route. Un secondo spegnimento
+ * non sposta la data; riaccendere non riscrive `attiva_dal`.
+ */
+function campiAttivazione(attiva: boolean, regole: RegoleSede, oggi: string): Record<string, unknown> {
+  if (attiva) {
+    return { attiva: true, spenta_dal: null, ...(regole.attivaDal === null ? { attiva_dal: oggi } : {}) }
+  }
+  return { attiva: false, spenta_dal: regole.attiva ? oggi : (regole.spentaDal ?? oggi) }
+}
 
 export const PUT = withRoute('admin/timbrature/regole:PUT', async (request: NextRequest) => {
   const g = await gate(request, { soloDirezione: true })
@@ -106,43 +123,43 @@ export const PUT = withRoute('admin/timbrature/regole:PUT', async (request: Next
   const { db, scuolaId, regole, adesso, user } = c.ctx
   const v = b.data
   const oggi = dataCivile(adesso)
+  const domani = sommaGiorni(oggi, 1)
 
-  // ── responsabile: lo cambia solo chi lo è, o la direzione se è vuoto ──
-  if (v.responsabile_id !== undefined && v.responsabile_id !== regole.responsabileId) {
-    if (regole.responsabileId !== null && regole.responsabileId !== user.id) {
-      logRiga(OP_PUT, 'rifiutato-non-responsabile', scuolaId)
-      return soloResponsabile()
+  // ── responsabile: lo cambia solo chi lo è in carica, o la direzione se il posto è vuoto o vacante ──
+  const direzione = await direzioneDellaSede(db, scuolaId)
+  if (!direzione.ok) return guasto(OP_PUT, direzione)
+  const inCarica = direzione.data.some((p) => p.id === regole.responsabileId) ? regole.responsabileId : null
+  if (v.responsabile_id !== undefined && v.responsabile_id !== inCarica) {
+    if (inCarica !== null && inCarica !== user.id) {
+      return rifiuta(OP_PUT, 'non-responsabile', scuolaId, soloResponsabile())
     }
-    if (v.responsabile_id !== null) {
-      const direzione = await direzioneDellaSede(db, scuolaId)
-      if (!direzione.ok) return guasto(OP_PUT, direzione)
-      if (!direzione.data.some((p) => p.id === v.responsabile_id)) {
-        logRiga(OP_PUT, 'rifiutato-responsabile-non-direzione', scuolaId)
-        return personaNonDellaSede()
-      }
+    if (v.responsabile_id !== null && !direzione.data.some((p) => p.id === v.responsabile_id)) {
+      return rifiuta(OP_PUT, 'responsabile-non-direzione', scuolaId, responsabileNonDellaDirezione())
     }
   }
-  const responsabileFinale = v.responsabile_id !== undefined ? v.responsabile_id : regole.responsabileId
+  const responsabileFinale = v.responsabile_id !== undefined ? v.responsabile_id : inCarica
   const accensione = v.attiva === true && !regole.attiva
   if ((v.attiva === true || v.responsabile_id === null) && (v.attiva ?? regole.attiva) && responsabileFinale === null) {
-    logRiga(OP_PUT, 'rifiutato-senza-responsabile', scuolaId)
-    return responsabileNonNominato(409)
+    return rifiuta(OP_PUT, 'senza-responsabile', scuolaId, responsabileNonNominato(409))
   }
 
   // ── date: il passato non si riscrive ──
-  if (v.orario && v.orario.dal < oggi) return dataOraNonAmmessa()
-  if (
-    v.prova_fino_al !== undefined &&
-    v.prova_fino_al !== null &&
-    v.prova_fino_al < sommaGiorni(oggi, -1) &&
-    v.prova_fino_al !== regole.provaFinoAl
-  ) {
-    return dataOraNonAmmessa()
+  // L'orario vale da domani (da oggi finché la sede non è mai stata accesa: nessun giorno è ancora contato).
+  const maiAccesa = regole.attivaDal === null
+  if (v.orario && v.orario.dal < (maiAccesa ? oggi : domani)) {
+    return rifiuta(OP_PUT, 'data-passata', scuolaId, dataNonModificabile())
+  }
+  // Una prova già finita non si cambia; una in corso si accorcia o si allunga, ma da oggi in poi (o si toglie).
+  if (v.prova_fino_al !== undefined && v.prova_fino_al !== regole.provaFinoAl) {
+    const finita = regole.provaFinoAl !== null && regole.provaFinoAl < oggi
+    if (finita || (v.prova_fino_al !== null && v.prova_fino_al < oggi)) {
+      return rifiuta(OP_PUT, 'data-passata', scuolaId, dataNonModificabile())
+    }
   }
 
   // ── orari ──
   const esistenti = await db.from('timbrature_orari_sede').select('id, dal').eq('scuola_id', scuolaId)
-  if (esistenti.error) return guastoDb(OP_PUT, esistenti.error)
+  if (esistenti.error) return guastoDb(OP_PUT, esistenti.error, scuolaId)
   const orari = (esistenti.data ?? []) as Array<{ id: string; dal: string }>
   const daScrivere: NonNullable<typeof v.orario>[] = []
   if (accensione && orari.length === 0 && v.orario?.dal !== oggi) {
@@ -157,28 +174,55 @@ export const PUT = withRoute('admin/timbrature/regole:PUT', async (request: Next
       tolleranza_min: o.tolleranza_min,
     }
     const presente = orari.find((r) => r.dal === o.dal)
+    // Riscrivere una riga futura la firma di nuovo: chi l'ha toccata per ultimo e quando.
     const r = presente
-      ? await db.from('timbrature_orari_sede').update(campi).eq('id', presente.id).eq('scuola_id', scuolaId)
+      ? await db
+          .from('timbrature_orari_sede')
+          .update({ ...campi, creato_da: user.id, creato_il: adesso.toISOString() })
+          .eq('id', presente.id)
+          .eq('scuola_id', scuolaId)
       : await db.from('timbrature_orari_sede').insert({ ...campi, scuola_id: scuolaId, dal: o.dal, creato_da: user.id })
-    if (r.error) return guastoDb(OP_PUT, r.error)
+    if (r.error) return guastoDb(OP_PUT, r.error, scuolaId)
+  }
+
+  // ── riaccensione dopo una pausa: i giorni interi in cui era spenta non sono «non timbrato» ──
+  let chiusureAutomatiche = 0
+  if (accensione && regole.attivaDal !== null && regole.spentaDal) {
+    const primo = sommaGiorni(regole.spentaDal, 1)
+    const ultimo = sommaGiorni(oggi, -1)
+    // Spenta e riaccesa lo stesso giorno o il giorno dopo: nessun giorno intero, quindi nessuna chiusura (dal > al il
+    // database la rifiuterebbe).
+    if (primo <= ultimo) {
+      const ch = await db.from('timbrature_chiusure').insert({ scuola_id: scuolaId, dal: primo, al: ultimo, creata_da: user.id })
+      if (ch.error) return guastoDb(OP_PUT, ch.error, scuolaId)
+      chiusureAutomatiche = 1
+    }
   }
 
   // ── regole ──
   const campi: Record<string, unknown> = { aggiornata_da: user.id, aggiornata_il: adesso.toISOString() }
-  if (v.attiva !== undefined) campi.attiva = v.attiva
-  if (accensione) campi.attiva_dal = oggi
+  if (v.attiva !== undefined) Object.assign(campi, campiAttivazione(v.attiva, regole, oggi))
   if (v.prova_fino_al !== undefined) campi.prova_fino_al = v.prova_fino_al
   if (v.qr_secondi !== undefined) campi.qr_secondi = v.qr_secondi
   if (v.cifre_secondi !== undefined) campi.cifre_secondi = v.cifre_secondi
   if (v.responsabile_id !== undefined) campi.responsabile_id = v.responsabile_id
   const riga = await db.from('timbrature_regole').select('scuola_id').eq('scuola_id', scuolaId)
-  if (riga.error) return guastoDb(OP_PUT, riga.error)
+  if (riga.error) return guastoDb(OP_PUT, riga.error, scuolaId)
   const scrittura =
     ((riga.data ?? []) as unknown[]).length > 0
       ? await db.from('timbrature_regole').update(campi).eq('scuola_id', scuolaId)
       : await db.from('timbrature_regole').insert({ ...campi, scuola_id: scuolaId })
-  if (scrittura.error) return guastoDb(OP_PUT, scrittura.error)
+  if (scrittura.error) return guastoDb(OP_PUT, scrittura.error, scuolaId)
 
-  logRiga(OP_PUT, accensione ? 'sede-accesa' : v.attiva === false ? 'sede-spenta' : 'regole-aggiornate', scuolaId, 1)
+  const esito = accensione
+    ? regole.attivaDal === null ? 'sede-accesa' : 'sede-riaccesa'
+    : v.attiva === false ? 'sede-spenta' : 'regole-aggiornate'
+  logRiga(OP_PUT, esito, scuolaId, 1, chiusureAutomatiche ? { chiusure_automatiche: chiusureAutomatiche } : {})
+  if (v.responsabile_id !== undefined && v.responsabile_id !== regole.responsabileId) {
+    logRiga(OP_PUT, 'responsabile-cambiato', scuolaId, undefined, {
+      responsabile_prima: regole.responsabileId,
+      responsabile_dopo: v.responsabile_id,
+    })
+  }
   return rispostaOk({ success: true })
 })

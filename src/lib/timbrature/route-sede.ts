@@ -6,8 +6,8 @@ import { resolveScuolaScrittura } from '@/lib/auth/scope'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { createAdminClient } from '@/lib/supabase/server-client'
 import { eResponsabile } from './accesso'
-import { leggiRegole, type Esito, type RegoleSede } from './dati'
-import { personaDellaSede, regoleDiDefault } from './lettura-admin'
+import { leggiRegole, personaleSede, type Esito, type RegoleSede } from './dati'
+import { personaDellaSede, regoleDiDefault, responsabileInCarica } from './lettura-admin'
 
 /**
  * Il codice comune alle route della segreteria e del responsabile: gate, sede, regole, persona della sede,
@@ -32,6 +32,20 @@ export const nonTrovato = () => risposta(404, { error: 'Elemento non trovato', c
 export const personaNonDellaSede = () =>
   risposta(403, { error: 'La persona non appartiene alla sede', codice: 'INSEGNANTE_NON_DELLA_SEDE' })
 export const dataOraNonAmmessa = () => risposta(400, { error: 'Data o ora non ammessa', codice: 'DATA_ORA_NON_AMMESSA' })
+export const dataNonModificabile = () =>
+  risposta(400, { error: 'Il passato non si cambia', codice: 'DATA_NON_MODIFICABILE' })
+export const dataTroppoIndietro = () =>
+  risposta(400, { error: 'Al massimo 60 giorni indietro', codice: 'DATA_TROPPO_INDIETRO' })
+export const oraConcordataFuoriTurno = () =>
+  risposta(400, { error: 'L’ora concordata sta fuori dal turno', codice: 'ORA_CONCORDATA_FUORI_TURNO' })
+export const responsabileNonDellaDirezione = () =>
+  risposta(403, { error: 'Il responsabile deve essere della direzione', codice: 'RESPONSABILE_NON_DELLA_DIREZIONE' })
+export const timbraturaFuoriSequenza = () =>
+  risposta(409, { error: 'Due entrate o due uscite di fila', codice: 'TIMBRATURA_FUORI_SEQUENZA' })
+export const entrataGiaRegistrata = () =>
+  risposta(409, { error: 'La persona è già entrata', codice: 'ENTRATA_GIA_REGISTRATA' })
+export const conflittoConcorrente = () =>
+  risposta(409, { error: 'Modifica concorrente', codice: 'CONFLITTO_CONCORRENTE' })
 export const giornataNonInRitardo = () =>
   risposta(409, { error: 'La giornata non è in ritardo', codice: 'GIORNATA_NON_IN_RITARDO' })
 export const variazioneGiaPresente = () =>
@@ -52,23 +66,47 @@ export function guasto(operazione: string, r: Extract<Esito<unknown>, { ok: fals
 }
 
 /** Come `guasto`, per l'`{ error }` di una scrittura PostgREST. */
-export function guastoDb(operazione: string, error: unknown): NextResponse {
+export function guastoDb(operazione: string, error: unknown, scuolaId?: string): NextResponse {
   const codice = (error as { code?: unknown } | null)?.code
   if (typeof codice === 'string' && ['PGRST205', 'PGRST202', '42P01', '42883', '42703', 'PGRST204'].includes(codice)) {
     return spente()
+  }
+  // Due richieste uguali nello stesso istante: la seconda trova il vincolo unico. Non è un guasto, e si riprova.
+  if (codice === '23505') {
+    if (scuolaId) logRiga(operazione, 'rifiutato-conflitto-concorrente', scuolaId)
+    return conflittoConcorrente()
   }
   logErrore({ operazione, stato: 500 }, error)
   return interno()
 }
 
 /** Una riga di log di una scrittura o di una lettura del quadro: solo uuid, numeri e un esito da elenco. */
-export function logRiga(operazione: string, esito: string, scuolaId: string, n?: number): void {
+export function logRiga(
+  operazione: string,
+  esito: string,
+  scuolaId: string,
+  n?: number,
+  extra: Record<string, string | number | boolean | null> = {},
+): void {
   logEvento('timbrature', 'info', {
     operazione,
     esito,
     scuola_id: scuolaId,
     ...(n === undefined ? {} : { n }),
+    ...extra,
   })
+}
+
+/** Un rifiuto lascia sempre una riga di log col motivo (e, se serve, la persona): «perché ha detto di no» si legge dopo. */
+export function rifiuta(
+  operazione: string,
+  motivo: string,
+  scuolaId: string,
+  risposta: NextResponse,
+  extra: Record<string, string | number | boolean | null> = {},
+): NextResponse {
+  logRiga(operazione, `rifiutato-${motivo}`, scuolaId, undefined, extra)
+  return risposta
 }
 
 export interface ContestoSede {
@@ -111,11 +149,14 @@ export async function contestoSede(
   const regole = r.data[0] ?? regoleDiDefault(scuolaId)
 
   if (opzioni.soloResponsabile) {
-    if (regole.responsabileId === null) {
+    // Il responsabile deve essere ANCORA della direzione: se è stato archiviato o ha cambiato ruolo, il posto è vacante.
+    const inCarica = await responsabileInCarica(db, regole)
+    if (!inCarica.ok) return { response: guasto(operazione, inCarica) }
+    if (inCarica.data === null) {
       logRiga(operazione, 'rifiutato-senza-responsabile', scuolaId)
       return { response: responsabileNonNominato(403) }
     }
-    if (!eResponsabile(regole, user.id)) {
+    if (!eResponsabile({ ...regole, responsabileId: inCarica.data }, user.id)) {
       logRiga(operazione, 'rifiutato-non-responsabile', scuolaId)
       return { response: soloResponsabile() }
     }
@@ -128,12 +169,22 @@ export async function verificaPersona(
   ctx: ContestoSede,
   operazione: string,
   utenteId: string,
+  giorno?: string,
 ): Promise<NextResponse | null> {
-  const r = await personaDellaSede(ctx.db, ctx.scuolaId, utenteId)
-  if (!r.ok) return guasto(operazione, r)
-  if (!r.data) {
-    logRiga(operazione, 'rifiutato-persona-altra-sede', ctx.scuolaId)
-    return personaNonDellaSede()
+  let dellaSede: boolean
+  if (giorno) {
+    // Per un giorno già passato basta che fosse un'insegnante della sede QUEL giorno: se poi è stata archiviata o ha
+    // cessato, i suoi ritardi non devono restare «da decidere» per sempre.
+    const p = await personaleSede(ctx.db, ctx.scuolaId, { dal: giorno, al: giorno }, ctx.adesso)
+    if (!p.ok) return guasto(operazione, p)
+    dellaSede = p.data.some((x) => x.utenteId === utenteId && x.dal <= giorno)
+  } else {
+    const r = await personaDellaSede(ctx.db, ctx.scuolaId, utenteId)
+    if (!r.ok) return guasto(operazione, r)
+    dellaSede = r.data
+  }
+  if (!dellaSede) {
+    return rifiuta(operazione, 'persona-altra-sede', ctx.scuolaId, personaNonDellaSede(), { utente_id: utenteId })
   }
   return null
 }

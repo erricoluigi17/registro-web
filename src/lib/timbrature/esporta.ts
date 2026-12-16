@@ -62,9 +62,12 @@ export async function leggiQuadroMese(
   p: { regole: RegoleSede; mese: string; adesso: Date },
 ): Promise<Esito<QuadroMese>> {
   const dal = `${p.mese}-01`
-  const al = [ultimoDelMese(p.mese), dataCivile(p.adesso)].sort()[0]
+  // A sede spenta il quadro resta consultabile fino al giorno dello spegnimento incluso; una sede mai accesa non ha quadro.
+  const limiti = [ultimoDelMese(p.mese), dataCivile(p.adesso)]
+  if (!p.regole.attiva && p.regole.spentaDal) limiti.push(p.regole.spentaDal)
+  const al = limiti.sort()[0]
   const vuoto: QuadroMese = { mese: p.mese, dal, al, persone: [] }
-  if (al < dal || !p.regole.attiva) return ok(vuoto)
+  if (al < dal || (!p.regole.attiva && !p.regole.spentaDal)) return ok(vuoto)
 
   const giornate = await leggiGiornate(db, { regole: p.regole, dal, al, adesso: p.adesso })
   if (!giornate.ok) return giornate

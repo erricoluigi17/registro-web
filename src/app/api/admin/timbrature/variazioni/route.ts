@@ -6,7 +6,10 @@ import { parseBody, parseQuery } from '@/lib/validation/http'
 import { leggiGiornate } from '@/lib/timbrature/dati'
 import {
   contestoSede,
-  dataOraNonAmmessa,
+  dataNonModificabile,
+  entrataGiaRegistrata,
+  oraConcordataFuoriTurno,
+  rifiuta,
   gate,
   guasto,
   guastoDb,
@@ -20,7 +23,7 @@ import { dataZ, oraZ, sedeZ, uuidZ } from '@/lib/timbrature/schemi'
 
 /**
  * `POST /api/admin/timbrature/variazioni` — un'entrata concordata (un giorno solo, da oggi in poi, dopo l'inizio del
- * turno) o un'assenza (da oggi indietro o avanti, senza motivo né testo libero). `DELETE ?id=` non toglie la riga:
+ * turno, e solo se la persona non è già entrata) o un'assenza (da oggi indietro o avanti, senza motivo né testo libero). `DELETE ?id=` non toglie la riga:
  * scrive `annullata_il` e chi l'ha annullata, perché il registro non perde niente.
  */
 const corpo = z
@@ -56,17 +59,25 @@ export const POST = withRoute('admin/timbrature/variazioni:POST', async (request
   const { db, scuolaId, regole, adesso, user } = c.ctx
   const v = b.data
 
-  const rifiuto = await verificaPersona(c.ctx, OP_POST, v.utente_id)
+  const rifiuto = await verificaPersona(c.ctx, OP_POST, v.utente_id, v.dal)
   if (rifiuto) return rifiuto
 
   if (v.tipo === 'entrata_concordata') {
     // Solo da oggi in poi: concordare «a posteriori» un ritardo già avvenuto cambierebbe il passato.
-    if (v.dal < dataCivile(adesso)) return dataOraNonAmmessa()
+    const oggi = dataCivile(adesso)
+    if (v.dal < oggi) return rifiuta(OP_POST, 'data-passata', scuolaId, dataNonModificabile(), { utente_id: v.utente_id })
     // L'ora concordata sta dentro il turno di quel giorno: dopo l'inizio e prima della fine.
     const giornate = await leggiGiornate(db, { regole, dal: v.dal, al: v.dal, utenteIds: [v.utente_id], adesso })
     if (!giornate.ok) return guasto(OP_POST, giornate)
-    const turno = giornate.data.find((x) => x.giorno === v.dal)?.turno ?? null
-    if (!turno || (v.ora as string) <= turno.inizio || (v.ora as string) >= turno.fine) return dataOraNonAmmessa()
+    const giornata = giornate.data.find((x) => x.giorno === v.dal)
+    const turno = giornata?.turno ?? null
+    if (!turno || (v.ora as string) <= turno.inizio || (v.ora as string) >= turno.fine) {
+      return rifiuta(OP_POST, 'ora-fuori-turno', scuolaId, oraConcordataFuoriTurno(), { utente_id: v.utente_id })
+    }
+    // Chi è già entrata oggi non ha un'entrata da concordare: il ritardo si decide con «Comunicato».
+    if (v.dal === oggi && giornata?.entrata) {
+      return rifiuta(OP_POST, 'entrata-gia-registrata', scuolaId, entrataGiaRegistrata(), { utente_id: v.utente_id })
+    }
   }
 
   // Niente seconda entrata concordata lo stesso giorno, e niente entrata concordata insieme a un'assenza.
@@ -77,13 +88,12 @@ export const POST = withRoute('admin/timbrature/variazioni:POST', async (request
     .is('annullata_il', null)
     .lte('dal', v.al)
     .gte('al', v.dal)
-  if (esistenti.error) return guastoDb(OP_POST, esistenti.error)
+  if (esistenti.error) return guastoDb(OP_POST, esistenti.error, scuolaId)
   const conflitto = ((esistenti.data ?? []) as Array<{ tipo: string }>).some(
     (e) => !(e.tipo === 'assenza' && v.tipo === 'assenza'),
   )
   if (conflitto) {
-    logRiga(OP_POST, 'rifiutato-variazione-presente', scuolaId)
-    return variazioneGiaPresente()
+    return rifiuta(OP_POST, 'variazione-presente', scuolaId, variazioneGiaPresente(), { utente_id: v.utente_id })
   }
 
   const { data, error } = await db
@@ -99,7 +109,13 @@ export const POST = withRoute('admin/timbrature/variazioni:POST', async (request
     })
     .select('id')
     .single()
-  if (error) return guastoDb(OP_POST, error)
+  if (error) {
+    // L'indice unico delle entrate concordate: due richieste insieme, la seconda trova la prima.
+    if ((error as { code?: string }).code === '23505') {
+      return rifiuta(OP_POST, 'variazione-presente', scuolaId, variazioneGiaPresente(), { utente_id: v.utente_id })
+    }
+    return guastoDb(OP_POST, error, scuolaId)
+  }
   logRiga(OP_POST, v.tipo === 'assenza' ? 'assenza-registrata' : 'entrata-concordata-registrata', scuolaId, 1)
   return rispostaOk({ success: true, id: (data as { id: string } | null)?.id ?? null }, 201)
 })
@@ -120,7 +136,7 @@ export const DELETE = withRoute('admin/timbrature/variazioni:DELETE', async (req
     .eq('scuola_id', scuolaId)
     .is('annullata_il', null)
     .select('id')
-  if (error) return guastoDb(OP_DELETE, error)
+  if (error) return guastoDb(OP_DELETE, error, scuolaId)
   if (((data ?? []) as unknown[]).length === 0) return nonTrovato()
   logRiga(OP_DELETE, 'variazione-annullata', scuolaId, 1)
   return rispostaOk({ success: true })

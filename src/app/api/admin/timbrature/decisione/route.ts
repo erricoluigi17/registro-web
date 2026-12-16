@@ -9,6 +9,7 @@ import {
   guasto,
   guastoDb,
   logRiga,
+  rifiuta,
   giornataNonInRitardo,
   rispostaOk,
   spente,
@@ -39,9 +40,11 @@ export const POST = withRoute('admin/timbrature/decisione:POST', async (request:
   const c = await contestoSede(request, g.user, b.data.scuola_id, OP)
   if ('response' in c) return c.response
   const { db, scuolaId, regole, adesso, user } = c.ctx
-  if (!regole.attiva) return spente()
+  // A sede spenta le decisioni restano possibili per i giorni fino a quello dello spegnimento (incluso).
+  const consultabile = regole.attiva || (!!regole.spentaDal && b.data.giorno <= regole.spentaDal)
+  if (!consultabile) return rifiuta(OP, 'sede-spenta', scuolaId, spente())
 
-  const rifiuto = await verificaPersona(c.ctx, OP, b.data.utente_id)
+  const rifiuto = await verificaPersona(c.ctx, OP, b.data.utente_id, b.data.giorno)
   if (rifiuto) return rifiuto
 
   const giornate = await leggiGiornate(db, {
@@ -54,8 +57,7 @@ export const POST = withRoute('admin/timbrature/decisione:POST', async (request:
   if (!giornate.ok) return guasto(OP, giornate)
   const giornata = giornate.data.find((x) => x.giorno === b.data.giorno)
   if (!giornata || !STATI_IN_RITARDO.has(giornata.stato)) {
-    logRiga(OP, 'rifiutato-non-in-ritardo', scuolaId)
-    return giornataNonInRitardo()
+    return rifiuta(OP, 'non-in-ritardo', scuolaId, giornataNonInRitardo(), { utente_id: b.data.utente_id })
   }
 
   const { data, error } = await db
