@@ -273,17 +273,24 @@ async function chiaviEsistenti(db: SupabaseClient, chiavi: string[]): Promise<Se
 /** Fra due avvisi di «schermo spento» della stessa sede e dello stesso giorno passano almeno 30 minuti. */
 const PAUSA_AVVISI_SCHERMO_MS = 30 * 60 * 1000
 
-/** Una stringa per un `like`: `%`, `_` e `\` perdono il loro significato (nel tipo della chiave c'è un `_`, che altrimenti è un jolly). */
-const comeLetterale = (testo: string) => testo.replace(/[\\%_]/g, (c) => `\\${c}`)
-
 /**
- * C'è già un avviso di schermo spento di questa sede, di oggi, partito negli ultimi 30 minuti? Il tempo si confronta con
- * l'orologio passato alla funzione (non con quello del database). Lettura fallita = no, si manda: meglio un avviso in più.
+ * C'è già un avviso di schermo spento di questa sede partito negli ultimi 30 minuti? La lettura passa dall'indice sull'utente
+ * (`idx_notifiche_utente`): destinatari = lo staff della sede, quello stesso a cui va l'avviso (responsabile compreso), e righe con
+ * `tipo` e `entita_id` (= la sede) dell'avviso. Niente `like` sulla chiave: non usa nessun indice e scorrerebbe tutta la tabella.
+ * Il tempo si confronta con l'orologio passato alla funzione, non con quello del database. Elenco vuoto = non si legge niente.
+ * Lettura fallita = no, si manda: meglio un avviso in più.
  */
-async function avvisoSchermoRecente(db: SupabaseClient, scuolaId: string, giorno: string, adesso: Date): Promise<boolean> {
-  const pattern = `timbrature:${comeLetterale('timbrature_schermo_spento')}:${scuolaId}:${giorno}:%`
+async function avvisoSchermoRecente(db: SupabaseClient, scuolaId: string, staff: string[], adesso: Date): Promise<boolean> {
+  if (staff.length === 0) return false
   const da = new Date(adesso.getTime() - PAUSA_AVVISI_SCHERMO_MS).toISOString()
-  const { data, error } = await db.from('notifiche').select('chiave_dedup').like('chiave_dedup', pattern).gte('creato_il', da).limit(1)
+  const { data, error } = await db
+    .from('notifiche')
+    .select('chiave_dedup')
+    .in('utente_id', staff)
+    .eq('tipo', 'timbrature_schermo_spento')
+    .eq('entita_id', scuolaId)
+    .gte('creato_il', da)
+    .limit(1)
   if (error) {
     if (fallimento(error).motivo !== 'funzione-assente') {
       logEvento('cron', 'warn', { operazione: OPERAZIONE_CONTROLLO_TIMBRATURE, esito: 'avviso-schermo-non-letto', msg: `${OPERAZIONE_CONTROLLO_TIMBRATURE}: avvisi di schermo spento recenti non letti, si manda` }, error)
@@ -380,7 +387,7 @@ export async function eseguiControlloTimbrature(db: SupabaseClient, adesso: Date
       // Schermo spento: se per questa sede e questo giorno ne è già partito uno negli ultimi 30 minuti si salta SENZA creare la chiave,
       // così al giro dopo si riprova e uno spegnimento lungo arriva sempre (al più 30 minuti dopo).
       const haSchermo = abilitatiOra.some((x) => x.m.tipo === 'timbrature_schermo_spento')
-      const schermoZittito = haSchermo && (await avvisoSchermoRecente(db, r.scuolaId, giorno, adesso))
+      const schermoZittito = haSchermo && (await avvisoSchermoRecente(db, r.scuolaId, staff, adesso))
       const daMandare = abilitatiOra.filter((x) => !(schermoZittito && x.m.tipo === 'timbrature_schermo_spento'))
 
       // Nuovo = almeno un destinatario senza la sua chiave. Un messaggio già in coda non si conta e non fa partire la push.

@@ -311,22 +311,10 @@ interface Fondale {
   inviati?: Array<{ chiave: string; creatoIl: string }>
   /** Errore della lettura «c'è già un avviso di schermo spento recente?». */
   recenteErrore?: unknown
-  /** Le ricerche `like` fatte: pattern e limite inferiore dell'istante. */
-  ricerche?: Array<{ pattern: string; da: string; limite: number | null }>
+  /** Le ricerche «avviso recente» fatte: filtri applicati, limite inferiore dell'istante e limite di righe. */
+  ricerche?: Array<{ utenti: string[]; tipo: string | null; entita: string | null; da: string; limite: number | null }>
 }
 
-/** Un `like` di Postgres: `%` = qualunque cosa, `_` = un carattere, `\\` toglie il significato al carattere dopo. */
-function comeLike(pattern: string): RegExp {
-  let re = ''
-  for (let i = 0; i < pattern.length; i++) {
-    const c = pattern[i]
-    if (c === '\\') re += (pattern[++i] ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    else if (c === '%') re += '.*'
-    else if (c === '_') re += '.'
-    else re += c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  }
-  return new RegExp(`^${re}$`)
-}
 
 function dbFinto(o: Fondale = {}) {
   const catena = (esito: { data?: unknown; error?: unknown }) => ({
@@ -334,30 +322,44 @@ function dbFinto(o: Fondale = {}) {
   })
   return {
     from: (t: string) => {
+      const ricercaChiavi = (chiavi: string[]) => {
+        o.blocchi?.push(chiavi.length)
+        return Promise.resolve({
+          data: o.notificheErrore ? null : [...(o.esistenti ?? []), ...(o.inviati ?? []).map((x) => x.chiave)].filter((k) => chiavi.includes(k)).map((k) => ({ chiave_dedup: k })),
+          error: o.notificheErrore ?? null,
+        })
+      }
       if (t === 'schools') return catena({ data: o.sedi ?? [{ id: SEDE, nome: 'Kidville Aversa' }] })
       if (t === 'timbrature_schermi') return catena(o.schermi ?? { data: [{ scuola_id: SEDE, visto_il: istante('08:09') }] })
       if (t === 'timbrature_regole') return catena(o.aggiornata ?? { data: [{ scuola_id: SEDE, aggiornata_il: '2026-12-01T10:00:00Z' }] })
       if (t === 'notifiche') {
         return {
           select: () => ({
-            like: (_c: string, pattern: string) => ({
-              gte: (_d: string, da: string) => ({
-                limit: (n: number) => {
-                  o.ricerche?.push({ pattern, da, limite: n })
-                  const righe = (o.inviati ?? []).filter((x) => comeLike(pattern).test(x.chiave) && x.creatoIl >= da).slice(0, n)
-                  return Promise.resolve({
-                    data: o.recenteErrore ? null : righe.map((x) => ({ chiave_dedup: x.chiave })),
-                    error: o.recenteErrore ?? null,
-                  })
+            // `.in('utente_id', …).eq('tipo', …).eq('entita_id', …).gte('creato_il', …).limit(1)`: i filtri si applicano davvero
+            in: (colonna: string, valori: string[]) => {
+              if (colonna !== 'utente_id') return ricercaChiavi(valori)
+              const f = { utenti: valori, tipo: null as string | null, entita: null as string | null }
+              const dopo = {
+                eq: (c: string, v: string) => {
+                  if (c === 'tipo') f.tipo = v
+                  if (c === 'entita_id') f.entita = v
+                  return dopo
                 },
-              }),
-            }),
-            in: (_c: string, chiavi: string[]) => {
-              o.blocchi?.push(chiavi.length)
-              return Promise.resolve({
-                data: o.notificheErrore ? null : [...(o.esistenti ?? []), ...(o.inviati ?? []).map((x) => x.chiave)].filter((k) => chiavi.includes(k)).map((k) => ({ chiave_dedup: k })),
-                error: o.notificheErrore ?? null,
-              })
+                gte: (_d: string, da: string) => ({
+                  limit: (n: number) => {
+                    o.ricerche?.push({ ...f, da, limite: n })
+                    // chiave = timbrature:<tipo>:<sede>:<giorno>:<momento, con i due punti>:<utente>
+                    const righe = (o.inviati ?? [])
+                      .filter((x) => {
+                        const pezzi = x.chiave.split(':')
+                        return f.utenti.includes(pezzi[pezzi.length - 1]) && pezzi[1] === f.tipo && pezzi[2] === f.entita && x.creatoIl >= da
+                      })
+                      .slice(0, n)
+                    return Promise.resolve({ data: o.recenteErrore ? null : righe.map((x) => ({ chiave_dedup: x.chiave })), error: o.recenteErrore ?? null })
+                  },
+                }),
+              }
+              return dopo
             },
           }),
         }
@@ -447,14 +449,12 @@ describe('eseguiControlloTimbrature · schermo spento che cade e torna', () => {
     expect(spenti).toBe(1)
   })
 
-  it('il tipo della chiave ha un `_` e il `like` lo prende per jolly: il pattern lo protegge (un avviso di altro tipo non zittisce)', async () => {
+  it('la lettura passa dall’indice sull’utente: staff della sede, tipo, sede (entita_id), istante e limit 1; niente filtro sul giorno', async () => {
     const ricerche: NonNullable<Fondale['ricerche']> = []
-    // stessa lunghezza di `timbrature_schermo_spento` ma con un carattere diverso al posto di ogni `_`: con il `_` jolly combacerebbe
-    const finto = [{ chiave: `timbrature:timbratureXschermoXspento:${SEDE}:${GIORNO}:s${istante('08:05')}:${RESP}`, creatoIl: ora('08:08').toISOString() }]
-    const { spenti } = await giro(finto, '08:10', '08:05', { ricerche })
-    expect(spenti).toBe(1)
-    expect(ricerche[0].pattern).toBe(`timbrature:timbrature\\_schermo\\_spento:${SEDE}:${GIORNO}:%`)
-    expect(ricerche[0].limite).toBe(1)
+    await giro([], '08:10', '08:05', { ricerche })
+    expect(ricerche).toHaveLength(1)
+    expect(ricerche[0]).toMatchObject({ tipo: 'timbrature_schermo_spento', entita: SEDE, limite: 1 })
+    expect([...ricerche[0].utenti].sort()).toEqual([RESP, SEGR].sort())
   })
 
   it('il tempo si confronta con l’orologio passato, non con quello del database: l’ultimo avviso è di 30 minuti prima di `adesso`', async () => {
