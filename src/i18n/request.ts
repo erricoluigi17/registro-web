@@ -102,6 +102,8 @@ export default getRequestConfig(async () => {
     // chiudendo». Nascono vuoti nel compito 4.9.0; li riempiono 4.9.3 e 4.9.4. I codici d'errore stanno in `shared`, non qui.
     annoCorrezione: (await import(`../../messages/${locale}/annoCorrezione.json`)).default,
     annoChiusura: (await import(`../../messages/${locale}/annoChiusura.json`)).default,
+    // Timbrature degli insegnanti (QR e codice all'ingresso). Ogni compito aggiunge le sue chiavi in fondo al file.
+    timbrature: (await import(`../../messages/${locale}/timbrature.json`)).default,
   };
 
   // `timeZone` è la rete di sicurezza di next-intl: senza, i formattatori del

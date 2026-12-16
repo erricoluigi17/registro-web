@@ -150,4 +150,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+
+    <!-- Fotocamera (app 1.3): serve SOLO al lettore del QR delle timbrature degli insegnanti (getUserMedia nella WebView).
+         `required="false"`: l'app si installa anche su un telefono senza fotocamera, e lì il lettore dice che non c'è e
+         lascia scrivere il codice. Non entra nella policy «Foto e video»: è la fotocamera, non la lettura dei media.
+         ⚠️ Con CAMERA dichiarato Capacitor cambia strada (`BridgeWebChromeClient.isMediaCaptureSupported`, `LegacyCameraFlow`):
+         lo scatto del plugin Camera chiede il permesso a runtime e, se negato, rifiuta con «User denied access to camera».
+         Il messaggio che spiega come riattivarla sta in `ScattaFotoButton` / `AvvisoFotocameraNegata`. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 </manifest>

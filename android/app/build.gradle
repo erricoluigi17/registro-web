@@ -35,8 +35,10 @@ android {
         // 4 = la 1.2 (caricamenti nativi in background, 03/10/2026): il primo libero SECONDO IL REPO (3 = la 1.1 pubblicata).
         // Da confermare su Play Console, in sola lettura, prima di costruire il bundle per l'invio: se Play dicesse che il 4 è già
         // usato, si alza in un branch di correzione e si ricostruisce, mai forzare.
-        versionCode 4
-        versionName "1.2"
+        // 5 = la 1.3 (timbrature degli insegnanti: manifest con CAMERA per leggere il QR, 16/12/2026). Da confermare su Play Console in sola
+        // lettura prima di costruire il bundle; se il 5 fosse già usato si alza in un branch di correzione.
+        versionCode 5
+        versionName "1.3"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

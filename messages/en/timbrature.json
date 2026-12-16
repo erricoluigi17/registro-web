@@ -1,0 +1,8 @@
+{
+  "lettoreIstruzione": "Point the camera at the QR code on the screen at the entrance.",
+  "lettoreVideoEtichetta": "Camera preview for reading the QR code",
+  "lettoreNegato": "Camera access is not allowed. To use it, open your phone settings, go to the app permissions and turn the camera on. Meanwhile you can type the code.",
+  "lettoreAssente": "No camera was found on this phone. You can type the code.",
+  "lettoreNonSupportato": "This phone cannot read the code with the camera. You can type the code.",
+  "lettoreErrore": "The camera could not be opened. You can try again or type the code."
+}

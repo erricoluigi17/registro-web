@@ -45,7 +45,7 @@ import {
  *     nel manifest né nei sorgenti Java; nessun `UIBackgroundModes` in `Info.plist`; ogni Service/Receiver/Activity del pacchetto
  *     dei caricamenti è dichiarato nel manifest;
  *  8. le VERSIONI: `MARKETING_VERSION` 1.2 e `CURRENT_PROJECT_VERSION` 6 in tutte le configurazioni dell'app; `versionName`
- *     1.2 e `versionCode` 4; la dipendenza di WorkManager e la sua versione in `variables.gradle`, `BuildConfig` acceso;
+ *     1.3 e `versionCode` 5 (Android; iOS resta 1.2 (6)); la dipendenza di WorkManager e la sua versione in `variables.gradle`, `BuildConfig` acceso;
  *  9. nessun `x-upsert`, `apikey`, `authorization`, `localizedDescription`, `absoluteString`, `suggestedName` o
  *     `lastPathComponent` (e, in Java, `getMessage`, `getLocalizedMessage`, `getLastPathSegment`) DENTRO una chiamata di log
  *     nativa: le funzioni di log si trovano nel codice (la «API di log» di `KVRegistroNativo`, i metodi `UUID` di
@@ -125,7 +125,9 @@ const FILE = {
  * aggiorna NELLO STESSO COMMIT, con la ragione scritta accanto al numero: un numero che cambia qui senza una riga di spiegazione è
  * un lock che si è arreso, non uno che si è aggiornato.
  */
-const VERSIONE = { marketing: '1.2', buildIos: '6', nome: '1.2', codice: '4' } as const
+// Android è passato alla 1.3 / versionCode 5 (timbrature degli insegnanti: il manifest dichiara CAMERA per leggere il QR). iOS resta 1.2 (6):
+// non ha cambiato niente. Il `4` della 1.2 Android è già nei fatti di Play, non si riusa.
+const VERSIONE = { marketing: '1.2', buildIos: '6', nome: '1.3', codice: '5' } as const
 
 function esiste(rel: string): boolean {
   return fs.existsSync(path.join(RADICE, rel))
@@ -998,7 +1000,7 @@ function problemiGradle(file: string, gradle: string): Problemi {
   const problemi: Problemi = []
   const codice = /\bversionCode\s+(\d+)/.exec(netto)?.[1]
   const nome = /\bversionName\s+["']([^"']+)["']/.exec(netto)?.[1]
-  if (codice !== VERSIONE.codice) problemi.push(`${file}: versionCode ${codice ?? '(assente)'}, deve essere ${VERSIONE.codice} (la 1.2: il 3 è la 1.1 già pubblicata)`)
+  if (codice !== VERSIONE.codice) problemi.push(`${file}: versionCode ${codice ?? '(assente)'}, deve essere ${VERSIONE.codice} (la 1.3: il 4 è la 1.2)`)
   if (nome !== VERSIONE.nome) problemi.push(`${file}: versionName "${nome ?? '(assente)'}", deve essere "${VERSIONE.nome}"`)
   if (!/\bandroidx\.work:work-runtime:/.test(netto)) {
     problemi.push(`${file}: manca \`implementation "androidx.work:work-runtime:…"\`: è il motore di API 24-33 e porta il \`SystemForegroundService\` che il manifest dichiara`)
@@ -1453,7 +1455,7 @@ describe('caricamenti nativi agganciati — 8: le versioni', () => {
     expect(problemiVersioniIos(FILE.pbxproj, leggi(FILE.pbxproj))).toEqual([])
   })
 
-  it('Android · versionName 1.2, versionCode 4, la dipendenza di WorkManager (e la sua versione) e `BuildConfig` acceso', () => {
+  it('Android · versionName 1.3, versionCode 5, la dipendenza di WorkManager (e la sua versione) e `BuildConfig` acceso', () => {
     expect(problemiGradle(FILE.gradle, leggi(FILE.gradle))).toEqual([])
     expect(problemiVariabiliGradle(FILE.variabiliGradle, leggi(FILE.variabiliGradle))).toEqual([])
   })
@@ -1843,10 +1845,10 @@ const CASI_ROSSI_SU_FIXTURE: Caso[] = [
     muta: (m) => ({ ...m, pbxproj: muta(m.pbxproj, '\t\t\t\tF00000000000000000000312 /* Release */,\n', '') }) },
   { regola: '8 versioni', caso: 'iOS: una configurazione FUORI dal target App con la 1.1 (un altro target, o il progetto)', atteso: /in una configurazione o un target che non è l'app: MARKETING_VERSION = 1.1/,
     muta: (m) => ({ ...m, pbxproj: muta(m.pbxproj, '/* End XCBuildConfiguration section */', '\t\tF00000000000000000000313 /* Debug */ = {\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {\n\t\t\t\tMARKETING_VERSION = 1.1;\n\t\t\t};\n\t\t\tname = Debug;\n\t\t};\n/* End XCBuildConfiguration section */') }) },
-  { regola: '8 versioni', caso: 'Android: versionCode 3', atteso: /versionCode 3, deve essere 4/,
-    muta: (m) => ({ ...m, gradle: muta(m.gradle, /^( {8})versionCode 4$/m, (_t, rientro) => `${rientro}versionCode 3`) }) },
-  { regola: '8 versioni', caso: 'Android: versionName 1.1', atteso: /versionName "1.1", deve essere "1.2"/,
-    muta: (m) => ({ ...m, gradle: muta(m.gradle, 'versionName "1.2"', 'versionName "1.1"') }) },
+  { regola: '8 versioni', caso: 'Android: versionCode 4', atteso: /versionCode 4, deve essere 5/,
+    muta: (m) => ({ ...m, gradle: muta(m.gradle, /^( {8})versionCode 5$/m, (_t, rientro) => `${rientro}versionCode 4`) }) },
+  { regola: '8 versioni', caso: 'Android: versionName 1.2', atteso: /versionName "1.2", deve essere "1.3"/,
+    muta: (m) => ({ ...m, gradle: muta(m.gradle, 'versionName "1.3"', 'versionName "1.2"') }) },
   { regola: '8 versioni', caso: 'Android: manca la dipendenza di WorkManager', atteso: /manca `implementation "androidx.work:work-runtime/,
     muta: (m) => ({ ...m, gradle: muta(m.gradle, '    implementation "androidx.work:work-runtime:$androidxWorkVersion"\n', '') }) },
   { regola: '8 versioni', caso: 'Android: variables.gradle non definisce androidxWorkVersion', atteso: /manca `androidxWorkVersion = /,
@@ -1967,10 +1969,10 @@ const CASI_ROSSI_SUI_FILE_VERI: Caso[] = [
     muta: (m) => ({ ...m, pbxproj: muta(m.pbxproj, /CURRENT_PROJECT_VERSION = 6;/, 'CURRENT_PROJECT_VERSION = 5;') }) },
   { regola: '8 versioni', caso: 'iOS: la Release definisce DEBUG', atteso: /la configurazione Release definisce DEBUG/,
     muta: (m) => ({ ...m, pbxproj: muta(m.pbxproj, /SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";/, 'SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;') }) },
-  { regola: '8 versioni', caso: 'Android: versionCode 3', atteso: /versionCode 3, deve essere 4/,
-    muta: (m) => ({ ...m, gradle: muta(m.gradle, /^( +)versionCode 4$/m, (_x, rientro) => `${rientro}versionCode 3`) }) },
-  { regola: '8 versioni', caso: 'Android: versionName 1.1', atteso: /versionName "1.1", deve essere "1.2"/,
-    muta: (m) => ({ ...m, gradle: muta(m.gradle, /versionName "1\.2"/, 'versionName "1.1"') }) },
+  { regola: '8 versioni', caso: 'Android: versionCode 4', atteso: /versionCode 4, deve essere 5/,
+    muta: (m) => ({ ...m, gradle: muta(m.gradle, /^( +)versionCode 5$/m, (_x, rientro) => `${rientro}versionCode 4`) }) },
+  { regola: '8 versioni', caso: 'Android: versionName 1.2', atteso: /versionName "1.2", deve essere "1.3"/,
+    muta: (m) => ({ ...m, gradle: muta(m.gradle, /versionName "1\.3"/, 'versionName "1.2"') }) },
   { regola: '8 versioni', caso: 'Android: variables.gradle senza androidxWorkVersion', atteso: /manca `androidxWorkVersion = /,
     muta: (m) => ({ ...m, variabili: muta(m.variabili, /^\s*androidxWorkVersion = [^\n]*\n/m, '') }) },
   { regola: '9 log', caso: 'Swift: absoluteString in un Logger del motore', atteso: /`absoluteString` dentro una chiamata di log \(`diagnostica.error`\)/,

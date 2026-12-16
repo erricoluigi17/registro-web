@@ -942,5 +942,7 @@
   "galleriaProgrammateErroreAzione": "Non è stato possibile completare l’operazione sui contenuti programmati. Riprova fra poco.",
   "galleriaProgrammateVuoto": "Nessun contenuto programmato.",
   "galleriaProgrammateTroncate": "{n, plural, one {È mostrato solo il primo contenuto programmato. Gli altri compaiono man mano che questo esce.} other {Sono mostrati i primi # contenuti programmati. Gli altri compaiono man mano che questi escono.}}",
-  "galleriaProgrammateSenzaRete": "Sei senza rete: i contenuti programmati si vedono quando torni in linea."
+  "galleriaProgrammateSenzaRete": "Sei senza rete: i contenuti programmati si vedono quando torni in linea.",
+  "fotocameraNegata": "La fotocamera non è consentita all’app. Per scattare una foto apri le impostazioni del telefono, vai nelle autorizzazioni dell’app e attiva la fotocamera. Puoi sempre scegliere una foto dalla galleria.",
+  "fotocameraNegataChiudi": "Chiudi"
 }

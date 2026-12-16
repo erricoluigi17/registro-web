@@ -16,6 +16,7 @@ import { useTranslations } from 'next-intl';
 import { Modal } from '@/components/ui/Modal';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { useImagePicker } from '@/lib/native/use-image-picker';
+import { useAvvisoFotocameraNegata } from '@/components/features/native/AvvisoFotocameraNegata';
 import { MODAL_CARD, MODAL_SHADOW, BTN_PRIMARY_AA, BTN_SECONDARY } from '@/components/features/admin/pagamenti/ui';
 
 interface Props {
@@ -103,8 +104,10 @@ export function NewsMediaUploader({
   };
 
   // Nativo: apre la fotocamera Capacitor; web: click sull'input nascosto.
+  const { segnala, azzera, avviso } = useAvvisoFotocameraNegata();
   const { apri } = useImagePicker({
     inputRef,
+    onErrore: segnala,
     onFiles: (files) => { const f = files[0]; if (f) processaFile(f); },
     multiplo: false,
   });
@@ -129,7 +132,7 @@ export function NewsMediaUploader({
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => { void apri(); }}
+        onClick={() => { azzera(); void apri(); }}
         disabled={disabled || busy}
         className="inline-flex items-center gap-2 rounded-pill border-[1.5px] border-dashed border-kidville-line bg-kidville-white px-4 py-2.5 font-maven text-sm font-bold text-kidville-green transition-colors hover:border-kidville-green disabled:opacity-50"
       >
@@ -177,6 +180,7 @@ export function NewsMediaUploader({
           </button>
         </div>
       </Modal>
+      {avviso}
     </div>
   );
 }

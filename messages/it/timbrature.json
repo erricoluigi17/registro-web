@@ -1,0 +1,8 @@
+{
+  "lettoreIstruzione": "Inquadra il codice QR sullo schermo all’ingresso.",
+  "lettoreVideoEtichetta": "Anteprima della fotocamera per leggere il codice QR",
+  "lettoreNegato": "La fotocamera non è consentita. Per usarla vai nelle impostazioni del telefono, apri le autorizzazioni dell’app e attiva la fotocamera. Nel frattempo puoi scrivere il codice.",
+  "lettoreAssente": "Su questo telefono non trovo una fotocamera. Puoi scrivere il codice.",
+  "lettoreNonSupportato": "Questo telefono non permette di leggere il codice con la fotocamera. Puoi scrivere il codice.",
+  "lettoreErrore": "Non riesco ad aprire la fotocamera. Puoi riprovare o scrivere il codice."
+}
