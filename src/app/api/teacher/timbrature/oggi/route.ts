@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
 import { requireDocente } from '@/lib/auth/require-staff'
 import { dataCivile } from '@/i18n/config'
 import { logErrore } from '@/lib/logging/logger'
 import { withRoute } from '@/lib/logging/with-route'
 import { nomeSede } from '@/lib/scuole/reali'
 import { createAdminClient } from '@/lib/supabase/server-client'
+import { parseQuery } from '@/lib/validation/http'
 import { inProva, leggiGiornate } from '@/lib/timbrature/dati'
 import { informativaVista, VERSIONE_INFORMATIVA } from '@/lib/timbrature/informativa'
 import { prossimoVerso } from '@/lib/timbrature/prossimo'
@@ -15,10 +17,15 @@ import { regoleSeAccese } from '@/lib/timbrature/sede-insegnante'
  * l'informativa, il turno di oggi, cosa può timbrare ora e cosa ha già timbrato. Funzione spenta o tabelle assenti
  * = `{ attiva: false }` (la scheda non compare), mai un errore.
  */
+// Nessun parametro è atteso: quelli in più (es. `userId` che le pagine docente propagano) si ignorano, la sessione decide.
+const querySchema = z.object({}).passthrough()
+
 export const GET = withRoute('teacher/timbrature/oggi:GET', async (request: Request) => {
   const OP = 'teacher/timbrature/oggi:GET'
   const auth = await requireDocente(request, ['educator'])
   if (auth.response) return auth.response
+  const q = parseQuery(request, querySchema)
+  if ('response' in q) return q.response
   const nonAttiva = NextResponse.json({ attiva: false })
 
   const db = await createAdminClient()

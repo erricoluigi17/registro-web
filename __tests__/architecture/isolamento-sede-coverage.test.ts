@@ -2719,7 +2719,10 @@ describe('coverage-lock isolamento fra sedi', () => {
             // Le note sopra vengono da due rami (galleria programmata su `main`, pagina delle visite su `landing-visita`), partiti
             // tutti e due da 426: unendoli il numero è 426 + 2 + 1. Misurato rieseguendo il lock sul ramo unito l'11/12/2026: 429.
             // 429 → 431 il 2026-12-16 (timbrature, Task 3): i due file route nuovi usano il service role. Misurato: 429 → 431.
-            routeConServiceRole: 431,
+            // 431 → 435 il 2026-12-16 (timbrature insegnanti): le tre route `teacher/timbrature` (+ `oggi` e `informativa`) leggono e scrivono
+            // SOLO le righe della persona in sessione (`auth.user.id`), mai una sede scelta dal chiamante; il resto del delta è delle route admin
+            // della stessa funzione. Misurato rieseguendo il lock.
+            routeConServiceRole: 435,
             // 441 → 440 il 2026-08-11: è USCITO `admin/adults:POST`, cancellato perché
             // irraggiungibile (nessuna pagina montava la sua scheda) e rotto (scriveva le
             // colonne generate di `utenti`: `428C9` a ogni tentativo, dopo aver già invitato
@@ -3100,7 +3103,8 @@ describe('coverage-lock isolamento fra sedi', () => {
             // 650 → 653 il 2026-12-16 (timbrature, Task 3): `schermo/codice:GET` e `admin/timbrature/schermo:POST`/`:DELETE`, tutti
             // CONTROLLATI (il primo dal cookie dell'abbinamento, che porta UNA sede; gli altri da `resolveScuolaScrittura`).
             // `handlerEsentati` non cambia (107). Misurato rieseguendo il lock: 650 → 653.
-            handlerControllati: 653,
+            // 653 → 658 il 2026-12-16 (timbrature insegnanti): `teacher/timbrature` GET e POST, `oggi` GET, `informativa` POST, più le route admin. Misurato.
+            handlerControllati: 658,
             // 111 → 109 il 2026-07-31: `tasks:GET` e `tasks:POST` non sono più
             // esentati. Questo numero CALA solo quando un debito viene pagato;
             // se sale, qualcuno ha appena tolto un pezzo di questo lock.

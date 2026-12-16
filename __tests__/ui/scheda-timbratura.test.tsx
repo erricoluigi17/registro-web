@@ -93,7 +93,7 @@ describe('SchedaTimbratura', () => {
     await monta()
     expect(await screen.findByRole('button', { name: 'Timbra l’entrata' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Timbra l’uscita' })).not.toBeInTheDocument()
-    expect(screen.getByText('Oggi lavori dalle 08:00 alle 16:00')).toBeInTheDocument()
+    expect(screen.getByText('Turno di oggi: 08:00–16:00')).toBeInTheDocument()
   })
 
   it('dopo l’entrata tocca all’uscita, e si vede cosa è già stato timbrato', async () => {

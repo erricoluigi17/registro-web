@@ -120,7 +120,7 @@ export function SchedaTimbratura() {
         const chiave = r.verso === 'entrata'
           ? (r.giaRegistrata ? 'insegnanteEntrataGiaRegistrata' : 'insegnanteEntrataRegistrata')
           : (r.giaRegistrata ? 'insegnanteUscitaGiaRegistrata' : 'insegnanteUscitaRegistrata')
-        setEsito({ tipo: 'ok', testo: t(chiave, { ora: ora(r.avvenutaIl), sede: suffissoSede(r.sedeNome) }) })
+        setEsito({ tipo: 'ok', testo: t(chiave, { ora: ora(r.avvenutaIl), luogo: suffissoSede(r.sedeNome) }) })
         chiudi()
         carica()
         return

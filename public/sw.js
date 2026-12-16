@@ -231,8 +231,8 @@
 // `messages/{it,en}/offline.json`, per la nuova pagina `/admin/crm` (il CRM della segreteria).
 // Senza, l'elenco di /offline avrebbe reso «Crm» capitalizzando l'URL, e la copia vecchia della
 // pagina sarebbe rimasta nella CacheStorage dei dispositivi che l'hanno già salvata.
-const VERSIONE = 'v21';
-// IMPRONTA-PAGINA-OFFLINE: d1d4add9b322441fa5fb75f88e0a3f5fd75ee836674ee347d2ab76a29bf28d86
+const VERSIONE = 'v22';
+// IMPRONTA-PAGINA-OFFLINE: 2fed4a64363862a4b41774d54649a2f174d83604e22ffdbbe36884775105928f
 const CACHE_SHELL = 'kidville-shell-' + VERSIONE;
 
 /** Pagina di ripiego, pre-cachata in `install`. Pubblica: vedi PUBLIC_PREFIXES. */
