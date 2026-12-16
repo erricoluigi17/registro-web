@@ -17,7 +17,7 @@ const querySchema = z.object({ mese: meseZ.optional(), scuola_id: sedeZ })
 const OP = 'admin/timbrature/esporta:GET'
 const TIPO = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
-export const GET = withRoute(OP, async (request: NextRequest) => {
+export const GET = withRoute('admin/timbrature/esporta:GET', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const q = parseQuery(request, querySchema)

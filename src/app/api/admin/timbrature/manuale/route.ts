@@ -12,7 +12,7 @@ import {
   logRiga,
   nonTrovato,
   personaNonDellaSede,
-  rispondi,
+  timbraturaGiaSostituita,
   rispostaOk,
   verificaPersona,
   type ContestoSede,
@@ -61,7 +61,7 @@ interface Originale {
 /** Gli errori che il database può restituire su questa scrittura sono rifiuti dell'utente, mai un 500. */
 function traduciErrore(error: unknown): NextResponse | null {
   const e = error as { code?: string; message?: string } | null
-  if (e?.code === '23505') return rispondi(409, 'Timbratura già sostituita', 'TIMBRATURA_GIA_SOSTITUITA')
+  if (e?.code === '23505') return timbraturaGiaSostituita()
   if (e?.code === '23514') return dataOraNonAmmessa()
   if (e?.code === '23000' && (e.message ?? '').includes('CORREZIONE_ALTRO_GIORNO')) return dataOraNonAmmessa()
   // Chiave composta (id, utente_id): la riga da correggere è di un'altra persona.
@@ -87,7 +87,7 @@ async function leggiOriginale(
   // timbratura già corretta. Per rimettere una timbratura annullata per sbaglio se ne inserisce una nuova a mano.
   if (originale.solo_annulla) {
     logRiga(OP, 'rifiutato-gia-sostituita', ctx.scuolaId)
-    return { response: rispondi(409, 'Timbratura già sostituita', 'TIMBRATURA_GIA_SOSTITUITA') }
+    return { response: timbraturaGiaSostituita() }
   }
   return { originale }
 }
@@ -97,12 +97,12 @@ async function giaSostituita(ctx: ContestoSede, id: string): Promise<{ response:
   if (error) return { response: guastoDb(OP, error) }
   if (((data ?? []) as unknown[]).length > 0) {
     logRiga(OP, 'rifiutato-gia-sostituita', ctx.scuolaId)
-    return { response: rispondi(409, 'Timbratura già sostituita', 'TIMBRATURA_GIA_SOSTITUITA') }
+    return { response: timbraturaGiaSostituita() }
   }
   return null
 }
 
-export const POST = withRoute(OP, async (request: NextRequest) => {
+export const POST = withRoute('admin/timbrature/manuale:POST', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const b = await parseBody(request, schema)

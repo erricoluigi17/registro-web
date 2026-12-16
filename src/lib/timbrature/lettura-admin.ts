@@ -80,34 +80,44 @@ export async function leggiSchermo(
   return ok({ abbinato: !!riga, vistoIl: riga?.visto_il ?? null })
 }
 
+/**
+ * Le persone non archiviate con uno dei `ruoli` la cui SEDE MADRE (`utenti.scuola_id`) è questa. Sta in un punto solo
+ * perché il lock `destinatari-con-ponte` ammette quella query per funzione: chi vuole il ponte lo aggiunge sopra.
+ */
+async function utentiDellaSedeMadre(
+  db: SupabaseClient,
+  scuolaId: string,
+  ruoli: string[],
+  utenteId?: string,
+): Promise<Esito<PersonaDirezione[]>> {
+  let q = db
+    .from('utenti')
+    .select('id, nome, cognome')
+    .eq('scuola_id', scuolaId)
+    .in('ruolo', ruoli)
+    .is('archiviato_il', null)
+  if (utenteId) q = q.eq('id', utenteId)
+  const { data, error } = await q
+  if (error) return fallimento(error)
+  return ok((data ?? []) as PersonaDirezione[])
+}
+
 /** La persona è un'insegnante della sede (sede madre), non archiviata. */
 export async function personaDellaSede(db: SupabaseClient, scuolaId: string, utenteId: string): Promise<Esito<boolean>> {
-  const { data, error } = await db
-    .from('utenti')
-    .select('id, scuola_id, ruolo, archiviato_il')
-    .eq('id', utenteId)
-    .eq('scuola_id', scuolaId)
-    .eq('ruolo', RUOLO_DOCENTE)
-    .is('archiviato_il', null)
-  if (error) return fallimento(error)
-  return ok(((data ?? []) as unknown[]).length > 0)
+  const r = await utentiDellaSedeMadre(db, scuolaId, [RUOLO_DOCENTE], utenteId)
+  return r.ok ? ok(r.data.length > 0) : r
 }
 
 /** Le persone della direzione che possono essere nominate responsabili della sede (sede madre o aggiuntiva). */
 export async function direzioneDellaSede(
   db: SupabaseClient,
   scuolaId: string,
-): Promise<Esito<Array<{ id: string; nome: string; cognome: string }>>> {
+): Promise<Esito<PersonaDirezione[]>> {
   const ruoli = [...RUOLI_DIREZIONE] as string[]
-  const madre = await db
-    .from('utenti')
-    .select('id, nome, cognome')
-    .eq('scuola_id', scuolaId)
-    .in('ruolo', ruoli)
-    .is('archiviato_il', null)
-  if (madre.error) return fallimento(madre.error)
-  const persone = new Map<string, { id: string; nome: string; cognome: string }>()
-  for (const r of (madre.data ?? []) as Array<{ id: string; nome: string; cognome: string }>) persone.set(r.id, r)
+  const madre = await utentiDellaSedeMadre(db, scuolaId, ruoli)
+  if (!madre.ok) return madre
+  const persone = new Map<string, PersonaDirezione>()
+  for (const r of madre.data) persone.set(r.id, r)
 
   const extra = await db.from('utenti_scuole').select('utente_id').eq('scuola_id', scuolaId)
   if (extra.error) return fallimento(extra.error)

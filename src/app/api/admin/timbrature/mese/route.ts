@@ -15,7 +15,7 @@ import { meseZ, sedeZ } from '@/lib/timbrature/schemi'
 const querySchema = z.object({ mese: meseZ.optional(), scuola_id: sedeZ })
 const OP = 'admin/timbrature/mese:GET'
 
-export const GET = withRoute(OP, async (request: NextRequest) => {
+export const GET = withRoute('admin/timbrature/mese:GET', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const q = parseQuery(request, querySchema)

@@ -52,7 +52,7 @@ const OP_PATCH = 'admin/timbrature/turni:PATCH'
 
 const hhmm = (v: unknown): string | null => (typeof v === 'string' ? v.slice(0, 5) : null)
 
-export const GET = withRoute(OP_GET, async (request: NextRequest) => {
+export const GET = withRoute('admin/timbrature/turni:GET', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const q = parseQuery(request, queryGet)
@@ -93,7 +93,7 @@ export const GET = withRoute(OP_GET, async (request: NextRequest) => {
   return rispostaOk({ turni })
 })
 
-export const POST = withRoute(OP_POST, async (request: NextRequest) => {
+export const POST = withRoute('admin/timbrature/turni:POST', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const b = await parseBody(request, postSchema)
@@ -126,7 +126,7 @@ export const POST = withRoute(OP_POST, async (request: NextRequest) => {
   return rispostaOk({ success: true, id: (data as { id: string } | null)?.id ?? null }, 201)
 })
 
-export const PATCH = withRoute(OP_PATCH, async (request: NextRequest) => {
+export const PATCH = withRoute('admin/timbrature/turni:PATCH', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const b = await parseBody(request, patchSchema)

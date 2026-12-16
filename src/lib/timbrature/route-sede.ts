@@ -21,16 +21,26 @@ import { personaDellaSede, regoleDiDefault } from './lettura-admin'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
-export function rispondi(status: number, error: string, codice: string): NextResponse {
-  return NextResponse.json({ error, codice }, { status, headers: NO_STORE })
-}
+// Ogni risposta d'errore ha il suo `codice` scritto per intero: il lock `errori-con-codice` non sa leggere un codice
+// che arriva da un parametro, e a schermo un codice non dichiarato ricadrebbe sulla prosa italiana.
+const risposta = (status: number, corpo: { error: string; codice: string }): NextResponse =>
+  NextResponse.json(corpo, { status, headers: NO_STORE })
 
-export const spente = () => rispondi(409, 'Timbrature non attive', 'TIMBRATURE_SPENTE')
-export const interno = () => rispondi(500, 'Errore interno', 'ERRORE_INTERNO')
-export const nonTrovato = () => rispondi(404, 'Elemento non trovato', 'TIMBRATURE_NON_TROVATO')
+export const spente = () => risposta(409, { error: 'Timbrature non attive', codice: 'TIMBRATURE_SPENTE' })
+export const interno = () => risposta(500, { error: 'Errore interno', codice: 'ERRORE_INTERNO' })
+export const nonTrovato = () => risposta(404, { error: 'Elemento non trovato', codice: 'TIMBRATURE_NON_TROVATO' })
 export const personaNonDellaSede = () =>
-  rispondi(403, 'La persona non appartiene alla sede', 'INSEGNANTE_NON_DELLA_SEDE')
-export const dataOraNonAmmessa = () => rispondi(400, 'Data o ora non ammessa', 'DATA_ORA_NON_AMMESSA')
+  risposta(403, { error: 'La persona non appartiene alla sede', codice: 'INSEGNANTE_NON_DELLA_SEDE' })
+export const dataOraNonAmmessa = () => risposta(400, { error: 'Data o ora non ammessa', codice: 'DATA_ORA_NON_AMMESSA' })
+export const giornataNonInRitardo = () =>
+  risposta(409, { error: 'La giornata non è in ritardo', codice: 'GIORNATA_NON_IN_RITARDO' })
+export const variazioneGiaPresente = () =>
+  risposta(409, { error: 'C’è già una variazione per quel giorno', codice: 'VARIAZIONE_GIA_PRESENTE' })
+export const responsabileNonNominato = (status: 403 | 409) =>
+  risposta(status, { error: 'Nessun responsabile nominato', codice: 'RESPONSABILE_NON_NOMINATO' })
+export const soloResponsabile = () => risposta(403, { error: 'Solo il responsabile', codice: 'SOLO_RESPONSABILE' })
+export const timbraturaGiaSostituita = () =>
+  risposta(409, { error: 'Timbratura già sostituita', codice: 'TIMBRATURA_GIA_SOSTITUITA' })
 export const rispostaOk = (corpo: Record<string, unknown> = { success: true }, status = 200) =>
   NextResponse.json(corpo, { status, headers: NO_STORE })
 
@@ -103,11 +113,11 @@ export async function contestoSede(
   if (opzioni.soloResponsabile) {
     if (regole.responsabileId === null) {
       logRiga(operazione, 'rifiutato-senza-responsabile', scuolaId)
-      return { response: rispondi(403, 'Nessun responsabile nominato', 'RESPONSABILE_NON_NOMINATO') }
+      return { response: responsabileNonNominato(403) }
     }
     if (!eResponsabile(regole, user.id)) {
       logRiga(operazione, 'rifiutato-non-responsabile', scuolaId)
-      return { response: rispondi(403, 'Solo il responsabile', 'SOLO_RESPONSABILE') }
+      return { response: soloResponsabile() }
     }
   }
   return { ctx: { user, db, scuolaId, regole, adesso: new Date() } }

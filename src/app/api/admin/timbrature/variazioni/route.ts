@@ -12,7 +12,7 @@ import {
   guastoDb,
   logRiga,
   nonTrovato,
-  rispondi,
+  variazioneGiaPresente,
   rispostaOk,
   verificaPersona,
 } from '@/lib/timbrature/route-sede'
@@ -46,7 +46,7 @@ const queryElimina = z.object({ id: uuidZ, scuola_id: sedeZ })
 const OP_POST = 'admin/timbrature/variazioni:POST'
 const OP_DELETE = 'admin/timbrature/variazioni:DELETE'
 
-export const POST = withRoute(OP_POST, async (request: NextRequest) => {
+export const POST = withRoute('admin/timbrature/variazioni:POST', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const b = await parseBody(request, corpo)
@@ -83,7 +83,7 @@ export const POST = withRoute(OP_POST, async (request: NextRequest) => {
   )
   if (conflitto) {
     logRiga(OP_POST, 'rifiutato-variazione-presente', scuolaId)
-    return rispondi(409, 'C’è già una variazione per quel giorno', 'VARIAZIONE_GIA_PRESENTE')
+    return variazioneGiaPresente()
   }
 
   const { data, error } = await db
@@ -104,7 +104,7 @@ export const POST = withRoute(OP_POST, async (request: NextRequest) => {
   return rispostaOk({ success: true, id: (data as { id: string } | null)?.id ?? null }, 201)
 })
 
-export const DELETE = withRoute(OP_DELETE, async (request: NextRequest) => {
+export const DELETE = withRoute('admin/timbrature/variazioni:DELETE', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const q = parseQuery(request, queryElimina)

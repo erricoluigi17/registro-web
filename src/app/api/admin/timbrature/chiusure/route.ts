@@ -29,7 +29,7 @@ const OP_GET = 'admin/timbrature/chiusure:GET'
 const OP_POST = 'admin/timbrature/chiusure:POST'
 const OP_DELETE = 'admin/timbrature/chiusure:DELETE'
 
-export const GET = withRoute(OP_GET, async (request: NextRequest) => {
+export const GET = withRoute('admin/timbrature/chiusure:GET', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const q = parseQuery(request, queryGet)
@@ -45,7 +45,7 @@ export const GET = withRoute(OP_GET, async (request: NextRequest) => {
   return rispostaOk({ chiusure })
 })
 
-export const POST = withRoute(OP_POST, async (request: NextRequest) => {
+export const POST = withRoute('admin/timbrature/chiusure:POST', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const b = await parseBody(request, postSchema)
@@ -63,7 +63,7 @@ export const POST = withRoute(OP_POST, async (request: NextRequest) => {
   return rispostaOk({ success: true, id: (data as { id: string } | null)?.id ?? null }, 201)
 })
 
-export const DELETE = withRoute(OP_DELETE, async (request: NextRequest) => {
+export const DELETE = withRoute('admin/timbrature/chiusure:DELETE', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const q = parseQuery(request, queryDelete)

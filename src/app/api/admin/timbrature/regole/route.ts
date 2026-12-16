@@ -12,7 +12,8 @@ import {
   guastoDb,
   logRiga,
   personaNonDellaSede,
-  rispondi,
+  responsabileNonNominato,
+  soloResponsabile,
   rispostaOk,
 } from '@/lib/timbrature/route-sede'
 import { dataZ, oraZ, sedeZ, sommaGiorni, uuidZ } from '@/lib/timbrature/schemi'
@@ -50,7 +51,7 @@ const OP_PUT = 'admin/timbrature/regole:PUT'
 const hhmm = (v: unknown): string => String(v).slice(0, 5)
 const conSecondi = (ora: string) => `${ora}:00`
 
-export const GET = withRoute(OP_GET, async (request: NextRequest) => {
+export const GET = withRoute('admin/timbrature/regole:GET', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const q = parseQuery(request, queryGet)
@@ -93,7 +94,7 @@ export const GET = withRoute(OP_GET, async (request: NextRequest) => {
   })
 })
 
-export const PUT = withRoute(OP_PUT, async (request: NextRequest) => {
+export const PUT = withRoute('admin/timbrature/regole:PUT', async (request: NextRequest) => {
   const g = await gate(request, { soloDirezione: true })
   if ('response' in g) return g.response
   const b = await parseBody(request, putSchema)
@@ -108,7 +109,7 @@ export const PUT = withRoute(OP_PUT, async (request: NextRequest) => {
   if (v.responsabile_id !== undefined && v.responsabile_id !== regole.responsabileId) {
     if (regole.responsabileId !== null && regole.responsabileId !== user.id) {
       logRiga(OP_PUT, 'rifiutato-non-responsabile', scuolaId)
-      return rispondi(403, 'Solo il responsabile', 'SOLO_RESPONSABILE')
+      return soloResponsabile()
     }
     if (v.responsabile_id !== null) {
       const direzione = await direzioneDellaSede(db, scuolaId)
@@ -123,7 +124,7 @@ export const PUT = withRoute(OP_PUT, async (request: NextRequest) => {
   const accensione = v.attiva === true && !regole.attiva
   if ((v.attiva === true || v.responsabile_id === null) && (v.attiva ?? regole.attiva) && responsabileFinale === null) {
     logRiga(OP_PUT, 'rifiutato-senza-responsabile', scuolaId)
-    return rispondi(409, 'Nessun responsabile nominato', 'RESPONSABILE_NON_NOMINATO')
+    return responsabileNonNominato(409)
   }
 
   // ── date: il passato non si riscrive ──

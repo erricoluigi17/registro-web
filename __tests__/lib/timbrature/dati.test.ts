@@ -1,8 +1,14 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { creaFintoSupabase, type DBFinto } from '../../fixtures/finto-supabase'
 import { SEDE_A, SEDE_B } from '../../fixtures/sedi'
+
+const h = vi.hoisted(() => ({ errori: [] as Array<{ operazione: string }> }))
+vi.mock('@/lib/logging/logger', async (originale) => {
+  const vero = await originale<typeof import('@/lib/logging/logger')>()
+  return { ...vero, logErrore: (campi: { operazione: string }) => { h.errori.push(campi) } }
+})
 import { inProva, leggiGiornate, leggiRegole, personaleSede, type RegoleSede } from '@/lib/timbrature/dati'
 import { eResponsabile } from '@/lib/timbrature/accesso'
 
@@ -50,7 +56,12 @@ function base(): DBFinto {
     timbrature_chiusure: [],
   }
 }
-const cliente = (db: DBFinto, errori = {}) => creaFintoSupabase(db, [], { errori }) as unknown as SupabaseClient
+// `maxRighe: 1000` è il `max_rows` di PostgREST: una lettura semplice perde in silenzio ciò che sta oltre.
+const cliente = (db: DBFinto, errori = {}) =>
+  creaFintoSupabase(db, [], { errori, maxRighe: 1000 }) as unknown as SupabaseClient
+beforeEach(() => {
+  h.errori = []
+})
 let seq = 0
 const timbra = (utente: string, iso: string, extra: Record<string, unknown> = {}) => ({
   id: `t-${++seq}`,
@@ -214,5 +225,105 @@ describe('leggiRegole e accesso', () => {
     expect(eResponsabile(REGOLE, 'resp-1')).toBe(true)
     expect(eResponsabile(REGOLE, 'altro')).toBe(false)
     expect(eResponsabile({ ...REGOLE, responsabileId: null }, 'resp-1')).toBe(false)
+  })
+})
+
+describe('correzioni del controllo (1)', () => {
+  it('turni_personale si legge a blocchi: un turno oltre la millesima riga conta ancora', async () => {
+    const db = base()
+    db.utenti = Array.from({ length: 38 }, (_, i) => docente(i + 1))
+    // 1.140 righe di riempimento (sabato, che non entra nel giorno provato) e UNA riga decisiva, ultima per id.
+    for (let i = 0; i < 1140; i++) {
+      db.turni_personale.push({
+        id: `a-${String(i).padStart(5, '0')}`, utente_id: uid((i % 37) + 1), scuola_id: SEDE_A, giorno_settimana: 6,
+        inizio: '09:00:00', fine: '12:00:00', dal: '2026-01-01', al: null, creato_il: '2026-01-01T00:00:00Z',
+      })
+    }
+    db.turni_personale.push({
+      id: 'z-ultima', utente_id: uid(38), scuola_id: SEDE_A, giorno_settimana: 2,
+      inizio: null, fine: null, dal: '2026-01-01', al: null, creato_il: '2026-01-02T00:00:00Z',
+    })
+    const r = await leggiGiornate(cliente(db), {
+      regole: REGOLE, dal: '2026-11-10', al: '2026-11-10', utenteIds: [uid(38)], adesso: ADESSO,
+    })
+    // Martedì a riposo per eccezione personale: non «non timbrato».
+    expect(r.ok && r.data[0]).toMatchObject({ stato: 'riposo', turno: null })
+  })
+
+  it('un turno già finito prima dell\'intervallo non si applica', async () => {
+    const db = base()
+    db.turni_personale.push({
+      id: 'v1', utente_id: uid(1), scuola_id: SEDE_A, giorno_settimana: 2, inizio: null, fine: null,
+      dal: '2026-01-01', al: '2026-10-31', creato_il: '2026-01-01T00:00:00Z',
+    })
+    const r = await leggiGiornate(cliente(db), { regole: REGOLE, dal: '2026-11-10', al: '2026-11-10', adesso: ADESSO })
+    expect(r.ok && r.data[0].stato).toBe('non_timbrato')
+  })
+
+  it('una colonna o tabella mancante su tabelle già esistenti è un guasto: errore e log, mai «funzione assente»', async () => {
+    for (const tabella of ['utenti', 'anagrafica_personale']) {
+      h.errori = []
+      const r = await personaleSede(cliente(base(), { [tabella]: { code: tabella === 'utenti' ? '42703' : 'PGRST205', message: 'x' } }), SEDE_A, {
+        dal: '2026-11-01', al: '2026-11-30',
+      })
+      expect(r).toMatchObject({ ok: false, motivo: 'errore' })
+      expect(h.errori.map((e) => e.operazione)).toContain(`timbrature/personaleSede:${tabella}`)
+    }
+  })
+
+  it('attivaDal nullo: nessun giorno conta nei totali', async () => {
+    const r = await leggiGiornate(cliente(base()), {
+      regole: { ...REGOLE, attivaDal: null, provaFinoAl: '2026-01-01' }, dal: '2026-11-10', al: '2026-11-11', adesso: ADESSO,
+    })
+    expect(r.ok && r.data.map((g) => g.inProva)).toEqual([true, true])
+    expect(inProva({ ...REGOLE, attivaDal: null, provaFinoAl: '2026-01-01' }, '2030-01-01')).toBe(true)
+  })
+
+  it('un intervallo troppo lungo è un errore, non una lista troncata in silenzio', async () => {
+    const r = await leggiGiornate(cliente(base()), {
+      regole: { ...REGOLE, attivaDal: '2024-01-01' }, dal: '2024-01-01', al: '2026-11-30', adesso: ADESSO,
+    })
+    expect(r).toMatchObject({ ok: false, motivo: 'errore' })
+  })
+
+  it('senza periodo, personaleSede esclude chi ha già cessato', async () => {
+    const db = base()
+    db.utenti = [docente(1), docente(2)]
+    db.anagrafica_personale = [{ utente_id: uid(1), cessato_il: '2026-10-01' }]
+    const r = await personaleSede(cliente(db), SEDE_A)
+    expect(r.ok && r.data.map((x) => x.utenteId)).toEqual([uid(2)])
+  })
+
+  it('a mezzanotte di Roma ogni timbratura va nel suo giorno', async () => {
+    const db = base()
+    db.timbrature_personale.push(
+      timbra(uid(1), '2026-11-10T22:59:59.000Z', { verso: 'uscita' }), // 23:59:59 del 10 a Roma
+      timbra(uid(1), '2026-11-10T23:00:00.000Z'), // 00:00:00 dell'11 a Roma
+    )
+    const r = await leggiGiornate(cliente(db), { regole: REGOLE, dal: '2026-11-10', al: '2026-11-11', adesso: ADESSO })
+    expect(r.ok && r.data.map((g) => [g.giorno, g.timbrature.map((t) => t.verso)])).toEqual([
+      ['2026-11-10', ['uscita']],
+      ['2026-11-11', ['entrata']],
+    ])
+  })
+
+  it('il 28/03/2027 (cambio all\'ora legale) 00:30 e 23:30 stanno nel giorno 28, non nei vicini', async () => {
+    const db = base()
+    db.timbrature_orari_sede[0].dal = '2027-01-01'
+    db.timbrature_personale.push(
+      timbra(uid(1), '2027-03-27T23:30:00.000Z'), // 00:30 del 28 (CET, UTC+1)
+      timbra(uid(1), '2027-03-28T21:30:00.000Z', { verso: 'uscita' }), // 23:30 del 28 (CEST, UTC+2)
+      timbra(uid(1), '2027-03-27T22:30:00.000Z', { verso: 'uscita' }), // 23:30 del 27
+      timbra(uid(1), '2027-03-28T22:30:00.000Z'), // 00:30 del 29
+    )
+    const r = await leggiGiornate(cliente(db), {
+      regole: { ...REGOLE, attivaDal: '2027-01-01' }, dal: '2027-03-27', al: '2027-03-29', adesso: new Date('2027-04-05T12:00:00Z'),
+    })
+    expect(r.ok && r.data.map((g) => [g.giorno, g.timbrature.length])).toEqual([
+      ['2027-03-27', 1],
+      ['2027-03-28', 2],
+      ['2027-03-29', 1],
+    ])
+    expect(r.ok && r.data[1].timbrature.map((t) => t.verso)).toEqual(['entrata', 'uscita'])
   })
 })

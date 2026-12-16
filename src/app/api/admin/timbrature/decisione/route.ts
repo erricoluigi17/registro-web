@@ -9,7 +9,7 @@ import {
   guasto,
   guastoDb,
   logRiga,
-  rispondi,
+  giornataNonInRitardo,
   rispostaOk,
   spente,
   verificaPersona,
@@ -31,7 +31,7 @@ const schema = z.object({
 const STATI_IN_RITARDO = new Set(['ritardo_da_decidere', 'ritardo_comunicato', 'ritardo_non_comunicato'])
 const OP = 'admin/timbrature/decisione:POST'
 
-export const POST = withRoute(OP, async (request: NextRequest) => {
+export const POST = withRoute('admin/timbrature/decisione:POST', async (request: NextRequest) => {
   const g = await gate(request)
   if ('response' in g) return g.response
   const b = await parseBody(request, schema)
@@ -55,7 +55,7 @@ export const POST = withRoute(OP, async (request: NextRequest) => {
   const giornata = giornate.data.find((x) => x.giorno === b.data.giorno)
   if (!giornata || !STATI_IN_RITARDO.has(giornata.stato)) {
     logRiga(OP, 'rifiutato-non-in-ritardo', scuolaId)
-    return rispondi(409, 'La giornata non è in ritardo', 'GIORNATA_NON_IN_RITARDO')
+    return giornataNonInRitardo()
   }
 
   const { data, error } = await db
