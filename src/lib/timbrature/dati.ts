@@ -312,6 +312,8 @@ export async function leggiGiornate(
 
   const turniPer = new Map<string, TurnoPersonale[]>()
   const timbPer = new Map<string, Map<string, Timbratura[]>>()
+  // Tutte le righe della persona, annullate comprese: dicono se una decisione riguarda ancora l'entrata di adesso.
+  const storicoPer = new Map<string, Timbratura[]>()
   const varPer = new Map<string, Variazione[]>()
   const decPer = new Map<string, Map<string, Decisione[]>>()
 
@@ -368,6 +370,7 @@ export async function leggiGiornate(
       tutte.set(String(r.utente_id), [...(tutte.get(String(r.utente_id)) ?? []), t])
     }
     for (const [utente, righe] of tutte) {
+      storicoPer.set(utente, righe)
       const perGiorno = new Map<string, Timbratura[]>()
       for (const t of timbratureValide(righe)) {
         const giorno = dataCivile(new Date(t.avvenutaIl))
@@ -429,8 +432,9 @@ export async function leggiGiornate(
         const timbrature = timbPer.get(persona.utenteId)?.get(giorno) ?? []
         const variazioni = (varPer.get(persona.utenteId) ?? []).filter((v) => v.dal <= giorno && v.al >= giorno)
         const decisioni = decPer.get(persona.utenteId)?.get(giorno) ?? []
-        const esito = statoGiornata({ giorno, turno, timbrature, variazioni, decisioni, adesso: p.adesso })
-        const ultima = decisioneInVigore(decisioni, timbrature.find((t) => t.verso === 'entrata')?.registrataIl)
+        const storico = storicoPer.get(persona.utenteId) ?? timbrature
+        const esito = statoGiornata({ giorno, turno, timbrature, variazioni, decisioni, adesso: p.adesso, storico })
+        const ultima = decisioneInVigore(decisioni, storico, giorno)
         risultato.push({
           ...esito,
           utenteId: persona.utenteId,

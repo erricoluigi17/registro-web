@@ -3484,6 +3484,12 @@ export const CODICI_ERRORE = {
     /** 409 — un'eccezione d'orario già iniziata non si toglie: si chiude (`al` = oggi) e da domani torna l'orario di sede. */
     TURNO_GIA_INIZIATO: 'timbratureTurnoGiaIniziato',
     /**
+     * Correzioni 2 della segreteria: 409 `VERSO_NON_MODIFICABILE` (una correzione a mano non cambia entrata in uscita
+     * o viceversa: si annulla e si registra l'altra) e 400 `INTERVALLO_NON_VALIDO` (la data di fine viene prima dell'inizio).
+     */
+    VERSO_NON_MODIFICABILE: 'timbratureVersoNonModificabile',
+    INTERVALLO_NON_VALIDO: 'timbratureIntervalloNonValido',
+    /**
      * Timbrature dell'insegnante, correzioni 1: 409 `VERSO_NON_ATTESO` (la scheda era rimasta aperta: ora tocca all'altro
      * verso) e 429 `TROPPI_CODICI_SBAGLIATI` (venti codici rifiutati in 24 ore: ci si fa segnare dalla segreteria).
      */

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import { meseCivile } from '@/i18n/config'
 import { logClient, nomeErrore } from '@/lib/logging/client'
@@ -22,7 +23,7 @@ const TOTALI: Array<[keyof PersonaMese['riepilogo'], string]> = [
 ]
 
 /** Il quadro del mese, solo per il responsabile: una scheda per persona su telefono, righe di tabella su schermo largo. */
-export function SchedaQuadro({ scuolaId }: { scuolaId: string }) {
+export function SchedaQuadro({ scuolaId, eraAccesa = false }: { scuolaId: string; eraAccesa?: boolean }) {
   const t = useTranslations('timbrature')
   const [mese, setMese] = useState(meseCivile())
   const [erroreExcel, setErroreExcel] = useState<string | null>(null)
@@ -55,10 +56,10 @@ export function SchedaQuadro({ scuolaId }: { scuolaId: string }) {
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Bottone size="sm" variant="secondary" onClick={() => setMese(sommaMesi(mese, -1))}>{t('adminMesePrima')}</Bottone>
+        <Bottone size="sm" variant="secondary" aria-label={t('adminMesePrima')} onClick={() => setMese(sommaMesi(mese, -1))}><ChevronLeft aria-hidden className="h-5 w-5" /></Bottone>
         <input type="month" aria-label={t('adminMese')} value={mese} onChange={(e) => e.target.value && setMese(e.target.value)}
           className="min-h-[44px] rounded-xl border border-kidville-line bg-kidville-white px-3 font-maven text-[15px]" />
-        <Bottone size="sm" variant="secondary" onClick={() => setMese(sommaMesi(mese, 1))}>{t('adminMeseDopo')}</Bottone>
+        <Bottone size="sm" variant="secondary" aria-label={t('adminMeseDopo')} onClick={() => setMese(sommaMesi(mese, 1))}><ChevronRight aria-hidden className="h-5 w-5" /></Bottone>
         <Bottone aria-disabled={scarico} onClick={() => void scarica()}>{scarico ? t('adminAttendi') : t('adminScaricaExcel')}</Bottone>
       </div>
       {erroreExcel && <p role="alert" className="font-maven text-[14px] font-bold text-kidville-error">{erroreExcel}</p>}
@@ -66,7 +67,7 @@ export function SchedaQuadro({ scuolaId }: { scuolaId: string }) {
       {esito && !esito.ok && (
         <div className="grid gap-2"><p role="alert" className="font-maven text-[14px] font-bold text-kidville-error">{esito.testo}</p><Bottone size="sm" onClick={() => void ricarica()}>{t('adminRiprova')}</Bottone></div>
       )}
-      {esito?.ok && !esito.dati.attiva && <p className="font-maven text-[15px]">{t('adminSedeSpenta')}</p>}
+      {esito?.ok && !esito.dati.attiva && <p className="font-maven text-[15px]">{t(eraAccesa ? 'adminSedeSpentaDopoAccesa' : 'adminSedeSpenta')}</p>}
       {esito?.ok && esito.dati.attiva && esito.dati.persone.length === 0 && <p className="font-maven text-[15px]">{t('adminQuadroVuoto')}</p>}
       {esito?.ok && esito.dati.persone.length > 0 && (
         <table className="block w-full border-separate border-spacing-y-2 md:table">

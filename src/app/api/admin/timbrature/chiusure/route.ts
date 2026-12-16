@@ -91,7 +91,7 @@ export const DELETE = withRoute('admin/timbrature/chiusure:DELETE', async (reque
     .is('annullata_il', null)
   if (trovata.error) return guastoDb(OP_DELETE, trovata.error, scuolaId)
   const riga = ((trovata.data ?? []) as Array<{ id: string; dal: string; al: string }>)[0]
-  if (!riga) return nonTrovato()
+  if (!riga) return rifiuta(OP_DELETE, 'non-trovata', scuolaId, nonTrovato(), { id: q.data.id })
   if (riga.dal < limite) return rifiuta(OP_DELETE, 'troppo-indietro', scuolaId, dataTroppoIndietro(), { id: riga.id })
 
   // Non si cancella: si annulla con la firma, perché il registro non perde niente.
@@ -103,7 +103,7 @@ export const DELETE = withRoute('admin/timbrature/chiusure:DELETE', async (reque
     .is('annullata_il', null)
     .select('id')
   if (error) return guastoDb(OP_DELETE, error, scuolaId)
-  if (((data ?? []) as unknown[]).length === 0) return nonTrovato()
+  if (((data ?? []) as unknown[]).length === 0) return rifiuta(OP_DELETE, 'non-trovata', scuolaId, nonTrovato(), { id: riga.id })
   logRiga(OP_DELETE, 'chiusura-annullata', scuolaId, 1, { id: riga.id, dal: String(riga.dal), al: String(riga.al) })
   return rispostaOk({ success: true })
 })

@@ -6,6 +6,7 @@ import { logErrore, logEvento } from '@/lib/logging/logger'
 import { isNotificaAbilitata } from '@/lib/notifiche/config'
 import { staffScuola } from '@/lib/notifiche/destinatari'
 import { notificaEvento } from '@/lib/notifiche/triggers'
+import { responsabileInCarica } from './lettura-admin'
 import { fallimento, leggiGiornate, leggiRegole, type GiornataPersona, type RegoleSede } from './dati'
 
 /**
@@ -419,8 +420,18 @@ export async function eseguiControlloTimbrature(db: SupabaseClient, adesso: Date
   }
 }
 
-/** Responsabile della sede + segreteria, una sola volta ciascuno. */
+/**
+ * Responsabile della sede (solo se è ancora in direzione: stessa regola del «posto vacante» del quadro) + segreteria,
+ * una sola volta ciascuno. Se la verifica del responsabile fallisce si avvisa comunque lui: meglio un avviso in più.
+ */
 async function destinatariStaff(db: SupabaseClient, regole: RegoleSede): Promise<string[]> {
   const segreteria = await staffScuola(db, regole.scuolaId, ['segreteria'])
-  return [...new Set([...(regole.responsabileId ? [regole.responsabileId] : []), ...segreteria])]
+  const incarica = await responsabileInCarica(db, regole)
+  let responsabile: string | null
+  if (incarica.ok) responsabile = incarica.data
+  else {
+    logErrore({ operazione: 'timbrature/destinatariStaff', stato: 500 }, incarica.error)
+    responsabile = regole.responsabileId
+  }
+  return [...new Set([...(responsabile ? [responsabile] : []), ...segreteria])]
 }

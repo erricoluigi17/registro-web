@@ -60,12 +60,28 @@ function scenario(): DBFinto {
   t(BRUNO, 'entrata', '2026-11-17T08:03:00Z')
   // ── la omonima ──
   t(ANNA2, 'entrata', '2026-11-04T07:00:00Z')
+  // 5/11 · 08:20, uscita 12:00, rientro 13:00; alle 14:00 «comunicato»; poi l'entrata delle 08:20 è annullata: la decisione
+  // non copre più i 300 minuti del rientro.
+  const prima = timbratura(ANNA2, 'entrata', '2026-11-05T07:20:00Z')
+  db.timbrature_personale.push(prima)
+  t(ANNA2, 'uscita', '2026-11-05T11:00:00Z')
+  t(ANNA2, 'entrata', '2026-11-05T12:00:00Z')
+  t(ANNA2, 'entrata', '2026-11-05T07:20:00Z', {
+    metodo: 'manuale', registrata_da: RESPONSABILE, motivo: 'errore_di_timbratura', annulla_id: prima.id, solo_annulla: true, registrata_il: '2026-11-05T14:00:00Z',
+  })
+  // 13/11 · giorno di chiusura della sede, ma c'è un'entrata: il giorno è lavorato (nessun ritardo, nessuna assenza).
+  t(ANNA2, 'entrata', '2026-11-13T07:00:00Z')
+  // Bruno: 08:20, decisione «comunicato», poi un'uscita registrata DOPO la decisione: la decisione resta valida.
+  t(BRUNO, 'entrata', '2026-11-05T07:20:00Z')
+  t(BRUNO, 'uscita', '2026-11-05T15:00:00Z')
 
   db.ritardi_decisioni.push(
     { id: 'd1', utente_id: ANNA, scuola_id: SEDE_A, giorno: '2026-11-05', esito: 'non_comunicato', decisa_da: RESPONSABILE, decisa_il: '2026-11-05T09:00:00Z' },
     { id: 'd2', utente_id: ANNA, scuola_id: SEDE_A, giorno: '2026-11-06', esito: 'comunicato', decisa_da: RESPONSABILE, decisa_il: '2026-11-06T09:00:00Z' },
     { id: 'd3', utente_id: ANNA, scuola_id: SEDE_A, giorno: '2026-11-09', esito: 'non_comunicato', decisa_da: RESPONSABILE, decisa_il: '2026-11-09T09:00:00Z' },
     { id: 'd4', utente_id: ANNA, scuola_id: SEDE_A, giorno: '2026-11-09', esito: 'comunicato', decisa_da: RESPONSABILE, decisa_il: '2026-11-09T13:00:00Z' },
+    { id: 'd5', utente_id: ANNA2, scuola_id: SEDE_A, giorno: '2026-11-05', esito: 'comunicato', decisa_da: RESPONSABILE, decisa_il: '2026-11-05T13:00:00Z' },
+    { id: 'd6', utente_id: BRUNO, scuola_id: SEDE_A, giorno: '2026-11-05', esito: 'comunicato', decisa_da: RESPONSABILE, decisa_il: '2026-11-05T09:00:00Z' },
   )
   db.variazioni_personale.push(
     { id: 'v1', utente_id: ANNA, scuola_id: SEDE_A, tipo: 'entrata_concordata', dal: '2026-11-11', al: '2026-11-11', ora: '09:00:00', registrata_da: RESPONSABILE, registrata_il: '2026-11-10T09:00:00Z', annullata_da: null, annullata_il: null },
@@ -143,10 +159,16 @@ function ricalcola(libro: ExcelJS.Workbook) {
   const uscita = new Map<string, Map<string, Atteso>>()
   for (const p of persone) {
     const mio = (r: Riga) => r[1] === p.codice
-    const sostituite = new Set(grezze.filter((r) => r[0] === p.codice && r[10] !== '').map((r) => String(r[10])))
-    const valide = grezze
-      .filter((r) => r[0] === p.codice && !sostituite.has(String(r[12])) && r[11] !== 'sì')
-      .sort((a, b) => `${a[2]} ${a[3]}`.localeCompare(`${b[2]} ${b[3]}`))
+    // Le righe valide della persona come risultavano al momento `quando` (senza: adesso): contano le righe con «Registrata il»
+    // non dopo quel momento; le righe sostituite e quelle «Solo annullo» non contano.
+    const validiAl = (quando?: string): Riga[] => {
+      const righeAl = grezze.filter((r) => r[0] === p.codice && (quando === undefined || r[8] === '' || String(r[8]) <= quando))
+      const sostituite = new Set(righeAl.filter((r) => r[10] !== '').map((r) => String(r[10])))
+      return righeAl
+        .filter((r) => !sostituite.has(String(r[12])) && r[11] !== 'sì')
+        .sort((a, b) => `${a[2]} ${a[3]}`.localeCompare(`${b[2]} ${b[3]}`))
+    }
+    const valide = validiAl()
     const perGiorno = new Map<string, Atteso>()
     for (let g = p.dal; g <= p.al; g = giornoDopo(g)) {
       // turno: l'orario di sede più recente fino a quel giorno; l'eccezione personale più recente la scavalca
@@ -189,10 +211,11 @@ function ricalcola(libro: ExcelJS.Workbook) {
             stato = 'Puntuale'
             minuti = 0
           } else {
-            // vale l'ultima decisione presa DOPO la registrazione dell'entrata valida
-            const registrata = String(entrate[0][8])
+            // vale l'ultima decisione presa quando la prima entrata valida del giorno era la stessa di adesso
+            const idEntrata = entrate[0][12]
             const decisioni = regole
-              .filter((r) => r[0] === 'Decisione ritardo' && mio(r) && r[3] === g && String(r[12]) > registrata)
+              .filter((r) => r[0] === 'Decisione ritardo' && mio(r) && r[3] === g)
+              .filter((r) => validiAl(String(r[12])).find((x) => x[2] === g && x[4] === 'entrata')?.[12] === idEntrata)
               .sort((a, b) => String(b[12]).localeCompare(String(a[12])))
             if (decisioni.length) {
               decisione = String(decisioni[0][10])
@@ -312,13 +335,20 @@ describe('l’Excel basta a rifare i conti senza il programma', () => {
     expect(giorni.get('2026-11-19')?.stato).toBe('Non timbrato')
     expect(giorni.get('2026-11-20')?.stato).toBe('Non timbrato')
     expect(giorni.get('2026-11-02')).toMatchObject({ prova: 'sì', stato: 'Ritardo da decidere' })
+    // Annullata l'entrata delle 8:20 la decisione delle 14:00 non copre i 300 minuti del rientro delle 13:00.
+    const omonima = uscita.get('P0000a1') as Map<string, Atteso>
+    expect(omonima.get('2026-11-05')).toMatchObject({ stato: 'Ritardo da decidere', minuti: 300, decisione: '' })
+    // Un'uscita registrata dopo la decisione non la tocca.
+    expect((uscita.get('P000002') as Map<string, Atteso>).get('2026-11-05')).toMatchObject({ stato: 'Ritardo comunicato', minuti: 20, decisione: 'comunicato' })
+    // Giorno di chiusura con un'entrata: nessun ritardo, ma il giorno è lavorato.
+    expect(omonima.get('2026-11-13')).toMatchObject({ stato: 'Riposo', chiusura: 'sì', entrata: '08:00:00' })
   })
 
   it('«Come si calcola» dice le regole in parole semplici e i confini del conteggio', async () => {
     const libro = await costruisci(scenario())
     const guida = righe(libro, 'Come si calcola')
     const testo = guida.map((r) => r.join(' ')).join('\n')
-    for (const frase of ['prima entrata valida', 'ultima uscita', 'sostituite', 'annullate', 'arrotondati per difetto', 'tolleranza', 'concordata', 'ultima decisione', 'assenza', 'prova', 'chiusur']) {
+    for (const frase of ['prima entrata valida', 'ultima uscita', 'sostituite', 'annullate', 'arrotondati per difetto', 'tolleranza', 'concordata', 'ultima decisione', 'assenza', 'prova', 'chiusur', 'lavorato', 'ancora valida']) {
       expect(testo.toLowerCase(), frase).toContain(frase)
     }
     const etichette = guida.map((r) => r[0])
@@ -337,7 +367,8 @@ describe('l’Excel basta a rifare i conti senza il programma', () => {
     const iSuperata = regole[0].indexOf('Superata')
     const decisioni = regole.filter((r) => r[0] === 'Decisione ritardo')
     // d2 (6/11) e d3 (9/11) sono precedenti alla registrazione dell'entrata valida: superate.
-    expect(decisioni.filter((r) => r[iSuperata] === 'sì').map((r) => r[3]).sort()).toEqual(['2026-11-06', '2026-11-09'])
+    // + la decisione della omonima il 5/11: l'entrata su cui era stata presa è stata annullata.
+    expect(decisioni.filter((r) => r[iSuperata] === 'sì').map((r) => `${r[1]}|${r[3]}`).sort()).toEqual(['P000001|2026-11-06', 'P000001|2026-11-09', 'P0000a1|2026-11-05'])
     const chiusure = regole.filter((r) => r[0] === 'Chiusura sede')
     expect(chiusure).toHaveLength(2)
     const annullata = chiusure.find((r) => r[3] === '2026-11-17') as Riga

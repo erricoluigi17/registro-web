@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import { oraCivile } from '@/lib/format/confini-giorno'
 import { Bottone } from './Bottone'
@@ -53,7 +54,7 @@ export function SchedaGiorno({
 
   const navigazione = (
     <div className="flex flex-wrap items-center gap-3">
-      <Bottone size="sm" variant="secondary" onClick={() => onGiorno(sommaGiorniCivili(giorno, -1))}>{t('adminGiornoPrima')}</Bottone>
+      <Bottone size="sm" variant="secondary" aria-label={t('adminGiornoPrima')} onClick={() => onGiorno(sommaGiorniCivili(giorno, -1))}><ChevronLeft aria-hidden className="h-5 w-5" /></Bottone>
       <input
         type="date"
         aria-label={t('adminGiornoData')}
@@ -61,7 +62,7 @@ export function SchedaGiorno({
         onChange={(e) => e.target.value && onGiorno(e.target.value)}
         className="min-h-[44px] rounded-xl border border-kidville-line bg-kidville-white px-3 font-maven text-[15px]"
       />
-      <Bottone size="sm" variant="secondary" onClick={() => onGiorno(sommaGiorniCivili(giorno, 1))}>{t('adminGiornoDopo')}</Bottone>
+      <Bottone size="sm" variant="secondary" aria-label={t('adminGiornoDopo')} onClick={() => onGiorno(sommaGiorniCivili(giorno, 1))}><ChevronRight aria-hidden className="h-5 w-5" /></Bottone>
       {giorno !== oggi && <Bottone size="sm" onClick={() => onGiorno(oggi)}>{t('adminOggi')}</Bottone>}
     </div>
   )
@@ -95,6 +96,7 @@ export function SchedaGiorno({
   return (
     <div className="grid gap-3">
       {navigazione}
+      {!d.attiva && <p role="note" className="rounded-xl bg-kidville-neutral-soft px-3 py-2 font-maven text-[14px]">{t('adminGiorniFinoSpegnimento')}</p>}
       {d.inProva && <p role="note" className="rounded-xl bg-kidville-yellow-soft px-3 py-2 font-maven text-[14px] text-kidville-ink">{t('adminProvaAvviso')}</p>}
       {d.chiusura && <p role="note" className="rounded-xl bg-kidville-neutral-soft px-3 py-2 font-maven text-[14px]">{t('adminChiusuraAvviso', { dal: dataLunga(d.chiusura.dal, locale), al: dataLunga(d.chiusura.al, locale) })}</p>}
       <div className="grid grid-cols-2 gap-3" aria-live="polite">

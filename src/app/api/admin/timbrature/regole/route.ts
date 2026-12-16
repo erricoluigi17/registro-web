@@ -110,6 +110,8 @@ function campiAttivazione(attiva: boolean, regole: RegoleSede, oggi: string): Re
   if (attiva) {
     return { attiva: true, spenta_dal: null, ...(regole.attivaDal === null ? { attiva_dal: oggi } : {}) }
   }
+  // Una sede mai accesa non ha giorni contati: spegnerla non scrive nessuna data.
+  if (regole.attivaDal === null) return { attiva: false }
   return { attiva: false, spenta_dal: regole.attiva ? oggi : (regole.spentaDal ?? oggi) }
 }
 
@@ -193,9 +195,20 @@ export const PUT = withRoute('admin/timbrature/regole:PUT', async (request: Next
     // Spenta e riaccesa lo stesso giorno o il giorno dopo: nessun giorno intero, quindi nessuna chiusura (dal > al il
     // database la rifiuterebbe).
     if (primo <= ultimo) {
-      const ch = await db.from('timbrature_chiusure').insert({ scuola_id: scuolaId, dal: primo, al: ultimo, creata_da: user.id })
-      if (ch.error) return guastoDb(OP_PUT, ch.error, scuolaId)
-      chiusureAutomatiche = 1
+      // Se una chiusura valida copre già quei giorni (un tentativo precedente interrotto da un errore) non se ne aggiunge una seconda.
+      const gia = await db
+        .from('timbrature_chiusure')
+        .select('id')
+        .eq('scuola_id', scuolaId)
+        .is('annullata_il', null)
+        .lte('dal', primo)
+        .gte('al', ultimo)
+      if (gia.error) return guastoDb(OP_PUT, gia.error, scuolaId)
+      if (((gia.data ?? []) as unknown[]).length === 0) {
+        const ch = await db.from('timbrature_chiusure').insert({ scuola_id: scuolaId, dal: primo, al: ultimo, creata_da: user.id })
+        if (ch.error) return guastoDb(OP_PUT, ch.error, scuolaId)
+        chiusureAutomatiche = 1
+      }
     }
   }
 

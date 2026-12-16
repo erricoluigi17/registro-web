@@ -12,7 +12,7 @@ import {
   type PersonaSede,
   type RegoleSede,
 } from './dati'
-import type { StatoGiornata } from './giornata'
+import { decisioneValida, type Decisione, type StatoGiornata, type Timbratura } from './giornata'
 import { leggiTutte, nomiSedi, nomiUtenti } from './lettura-admin'
 import { riepilogoMese, type RiepilogoMese } from './riepilogo'
 import { sommaGiorni } from './schemi'
@@ -271,13 +271,24 @@ export async function leggiDatiExcel(
     codice: '', persona: '', dal: '', al: '', inizio: '', fine: '', giorni: '', tolleranzaMin: null, oraConcordata: '', esito: '',
     firmataDa: '', firmataIl: '', annullataDa: '', annullataIl: '', superata: false,
   }
-  // L'entrata valida di ogni giornata e quando è stata registrata: una decisione precedente non vale più.
-  const registrataEntrata = new Map<string, string>()
-  for (const x of quadro.persone) {
-    for (const gi of x.giornate) {
-      const prima = gi.timbrature.find((t) => t.verso === 'entrata')
-      if (prima?.registrataIl) registrataEntrata.set(`${x.persona.utenteId}|${gi.giorno}`, prima.registrataIl)
-    }
+  // Tutte le righe di ogni persona, annullate comprese: una decisione vale solo se l'entrata valida di quel giorno,
+  // com'era al momento della decisione, è la stessa di adesso (stessa regola del calcolo: `decisioneValida`).
+  const storico = new Map<string, Timbratura[]>()
+  for (const r of timb) {
+    const chi = String(r.utente_id)
+    storico.set(chi, [
+      ...(storico.get(chi) ?? []),
+      {
+        id: String(r.id),
+        verso: r.verso as Timbratura['verso'],
+        avvenutaIl: new Date(String(r.avvenuta_il)).toISOString(),
+        metodo: r.metodo as Timbratura['metodo'],
+        scuolaId: String(r.scuola_id),
+        annullaId: typeof r.annulla_id === 'string' ? r.annulla_id : null,
+        soloAnnulla: r.solo_annulla === true,
+        ...(typeof r.registrata_il === 'string' ? { registrataIl: new Date(r.registrata_il).toISOString() } : {}),
+      },
+    ])
   }
   const regoleRighe: RigaRegola[] = [
     ...orari.map((r) => ({
@@ -329,7 +340,11 @@ export async function leggiDatiExcel(
       annullataIl: quando(r.annullata_il),
     })),
     ...decs.map((r) => {
-      const registrata = registrataEntrata.get(`${String(r.utente_id)}|${String(r.giorno)}`)
+      const decisione: Decisione = {
+        esito: r.esito === 'comunicato' ? 'comunicato' : 'non_comunicato',
+        decisaDa: String(r.decisa_da),
+        decisaIl: new Date(String(r.decisa_il)).toISOString(),
+      }
       return {
         ...vuota,
         tipo: 'Decisione ritardo',
@@ -340,7 +355,7 @@ export async function leggiDatiExcel(
         esito: r.esito === 'comunicato' ? 'comunicato' : 'non comunicato',
         firmataDa: firma(r.decisa_da),
         firmataIl: quando(r.decisa_il),
-        superata: !!registrata && typeof r.decisa_il === 'string' && Date.parse(r.decisa_il) <= Date.parse(registrata),
+        superata: !decisioneValida(decisione, storico.get(String(r.utente_id)) ?? [], String(r.giorno)),
       }
     }),
   ]
@@ -425,9 +440,9 @@ const REGOLE_IN_PAROLE: string[] = [
   '2. Fra quelle che restano, l’entrata del giorno è la prima entrata valida (la più presto) e l’uscita è l’ultima uscita valida (la più tardi). Gli orari si confrontano al secondo.',
   '3. Il turno del giorno è l’orario di sede con «Dal» più recente non dopo quel giorno, per i giorni della settimana indicati (1 = lunedì). Se per quella persona e quel giorno della settimana c’è un’eccezione («Eccezione turno», con «Dal» e «Al» che comprendono il giorno), vale quella con «Dal» più recente, e a parità la firmata per ultima; senza inizio vuol dire che non lavora. Una chiusura della sede non annullata («Chiusura sede») toglie il turno: è riposo, mai «non timbrato». La tolleranza è sempre quella dell’orario di sede.',
   '4. I minuti di ritardo sono la differenza fra la prima entrata valida e l’inizio del turno, arrotondati per difetto al minuto. Se i minuti sono meno della tolleranza (almeno 1) il giorno è «Puntuale» e il ritardo vale 0.',
-  '5. Con un ritardo, conta l’ultima decisione («Decisione ritardo») presa DOPO che l’entrata valida è stata registrata («Registrata il»): una decisione precedente resta nel foglio ma è «Superata» e non vale. Senza decisione, se c’è un’entrata concordata (non annullata) per quel giorno e la prima entrata cade prima dell’ora concordata più la tolleranza, il ritardo è «comunicato»; altrimenti è «Ritardo da decidere». L’ora concordata prima dell’inizio del turno vale come l’inizio.',
+  '5. Con un ritardo, conta l’ultima decisione («Decisione ritardo») ancora valida. Una decisione vale solo se la prima entrata valida del giorno, come risultava nel foglio «Timbrature» al momento della decisione («Firmata il»: contano le righe con «Registrata il» non dopo quel momento, tenendo conto di annulli e correzioni già registrati), è la stessa di adesso. Se l’entrata è stata poi annullata o corretta la decisione resta nel foglio ma è «Superata» e non vale; un’uscita o un rientro registrati dopo, o la correzione di un’uscita, non la toccano. Senza decisione, se c’è un’entrata concordata (non annullata) per quel giorno e la prima entrata cade prima dell’ora concordata più la tolleranza, il ritardo è «comunicato»; altrimenti è «Ritardo da decidere». L’ora concordata prima dell’inizio del turno vale come l’inizio.',
   '6. Senza entrata: se c’è un’assenza non annullata che copre il giorno e la persona non ha nessuna timbratura valida, il giorno è «Assente» (davanti a una timbratura qualunque l’assenza non regge). Altrimenti è «In attesa» finché non è passata l’ora attesa (inizio del turno, o l’ora concordata) più la tolleranza, poi «Non timbrato». «Calcolato alle» dice quando il foglio è stato preparato.',
-  '7. I giorni di prova (fino alla «Fine della prova», o tutti se la prova non è finita) si vedono ma restano fuori dai totali, come i giorni di chiusura. I totali contano i giorni lavorati (con un’entrata), i ritardi non comunicati e comunicati con i loro minuti, i ritardi da decidere, le assenze e i non timbrati.',
+  '7. I giorni di prova (fino alla «Fine della prova», o tutti se la prova non è finita) si vedono ma restano fuori dai totali. In un giorno di chiusura della sede non si contano ritardi, assenze né mancate timbrature; ma se c’è un’entrata valida, il giorno conta come lavorato. I totali contano i giorni lavorati (con un’entrata), i ritardi non comunicati e comunicati con i loro minuti, i ritardi da decidere, le assenze e i non timbrati.',
   'Le persone si distinguono per il «Codice» (uguale in tutti i fogli): due omonime hanno due codici.',
 ]
 

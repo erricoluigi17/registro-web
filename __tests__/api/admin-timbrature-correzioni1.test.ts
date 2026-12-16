@@ -274,8 +274,11 @@ describe('6 · orario di sede e turni: da domani', () => {
     const id = conUuid(h.db.turni_personale[0])
     const ieri = await TURNI_PATCH(invia('turni', 'PATCH', { id, al: IERI }))
     expect(ieri.status).toBe(400)
-    expect((await ieri.json()).codice).toBe('DATA_NON_MODIFICABILE')
+    expect((await ieri.json()).codice).toBe('INTERVALLO_NON_VALIDO') // la fine prima dell'inizio: un codice suo
     expect((await TURNI_PATCH(invia('turni', 'PATCH', { id, al: DOMANI }))).status).toBe(200)
+    const allunga = await TURNI_PATCH(invia('turni', 'PATCH', { id, al: '2026-11-14' }))
+    expect(allunga.status).toBe(400)
+    expect((await allunga.json()).codice).toBe('DATA_NON_MODIFICABILE') // allungare non si può
   })
 
   it('turni: prima della prima accensione si può partire da oggi', async () => {
@@ -359,11 +362,12 @@ describe('8 · timbratura a mano: la sequenza del giorno', () => {
     expect((await MANUALE(invia('manuale', 'POST', { sostituisce_id: uscita.id, solo_annulla: true, motivo: 'errore_di_timbratura' }))).status).toBe(201)
   })
 
-  it('correggere l’uscita con un’entrata (entrata, entrata) è rifiutato', async () => {
+  it('correggere l’uscita con un’entrata è rifiutato: una correzione non cambia il verso', async () => {
     const uscita = h.db.timbrature_personale[1]
     const res = await MANUALE(invia('manuale', 'POST', { ...nuova('entrata', '08:45'), sostituisce_id: uscita.id }))
     expect(res.status).toBe(409)
-    expect((await res.json()).codice).toBe('TIMBRATURA_FUORI_SEQUENZA')
+    expect((await res.json()).codice).toBe('VERSO_NON_MODIFICABILE')
+    expect(h.db.timbrature_personale).toHaveLength(2)
   })
 })
 

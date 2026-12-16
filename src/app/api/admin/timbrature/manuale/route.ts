@@ -16,6 +16,7 @@ import {
   personaNonDellaSede,
   rifiuta,
   timbraturaFuoriSequenza,
+  versoNonModificabile,
   timbraturaGiaSostituita,
   rispostaOk,
   verificaPersona,
@@ -146,12 +147,18 @@ async function controllaSequenza(
     soloAnnulla: r.solo_annulla === true,
   }))
   const prima = ripetizioni(timbratureValide(righe))
-  const dopo = ripetizioni(
-    timbratureValide([
-      ...righe,
-      { id: 'nuova', metodo: 'manuale', scuolaId: ctx.scuolaId, ...nuova, avvenutaIl: new Date(nuova.avvenutaIl).toISOString() },
-    ]),
-  )
+  const dopoRighe = timbratureValide([
+    ...righe,
+    { id: 'nuova', metodo: 'manuale', scuolaId: ctx.scuolaId, ...nuova, avvenutaIl: new Date(nuova.avvenutaIl).toISOString() },
+  ])
+  const dopo = ripetizioni(dopoRighe)
+  // A mano non si inserisce un'uscita senza un'entrata valida prima, nello stesso giorno: con un'uscita messa a mano
+  // un'entrata a mano poteva poi cancellare un ritardo vero (uscita 7:58, poi entrata 7:55).
+  if (nuova.verso === 'uscita' && !nuova.soloAnnulla) {
+    const istanteUscita = Date.parse(nuova.avvenutaIl)
+    const conEntrata = dopoRighe.some((t) => t.verso === 'entrata' && Date.parse(t.avvenutaIl) < istanteUscita)
+    if (!conEntrata) return rifiuta(OP, 'uscita-senza-entrata', ctx.scuolaId, timbraturaFuoriSequenza(), { utente_id: utenteId })
+  }
   if (dopo > prima) return rifiuta(OP, 'fuori-sequenza', ctx.scuolaId, timbraturaFuoriSequenza(), { utente_id: utenteId })
   return null
 }
@@ -218,6 +225,10 @@ export const POST = withRoute('admin/timbrature/manuale:POST', async (request: N
       // La correzione resta nello stesso giorno di Roma dell'originale: spostarla cambierebbe i conti senza traccia.
       if (dataCivile(new Date(o.originale.avvenuta_il)) !== v.giorno) {
         return rifiuta(OP, 'altro-giorno', scuolaId, dataOraNonAmmessa(), { utente_id: v.utente_id })
+      }
+      // Una correzione non cambia il verso: per passare da entrata a uscita si annulla e si registra l'altra.
+      if (o.originale.verso !== v.verso) {
+        return rifiuta(OP, 'verso-cambiato', scuolaId, versoNonModificabile(), { utente_id: v.utente_id })
       }
       const gia = await giaSostituita(ctx, o.originale.id)
       if (gia) return gia.response

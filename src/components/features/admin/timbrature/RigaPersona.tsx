@@ -56,6 +56,8 @@ export function RigaPersona({
   const [annuncio, setAnnuncio] = useState('')
   const pannelloRef = useRef<HTMLDivElement>(null)
   const altreRef = useRef<HTMLDivElement>(null)
+  const rigaRef = useRef<HTMLLIElement>(null)
+  // Il fuoco va restituito dopo un'azione: finché la riga si rilegge i pulsanti non ci sono, quindi si aspetta il riposo.
   const eraAperto = useRef(false)
   const { esegui, fase, inVolo, errore, codice, azzeraErrore } = useAzione(
     async () => {
@@ -70,11 +72,11 @@ export function RigaPersona({
     if (pannello) {
       eraAperto.current = true
       pannelloRef.current?.querySelector<HTMLElement>('input, select, button')?.focus()
-    } else if (eraAperto.current) {
+    } else if (eraAperto.current && fase === 'riposo') {
       eraAperto.current = false
-      altreRef.current?.querySelector('button')?.focus()
+      ;(altreRef.current?.querySelector('button') ?? rigaRef.current)?.focus()
     }
-  }, [pannello])
+  }, [pannello, fase])
 
   const opz = { fallback: t('adminErroreScrittura'), senzaRete: t('adminSenzaRete') }
   const passato = giorno < oggi
@@ -89,6 +91,7 @@ export function RigaPersona({
 
   const scrivi = (chiave: string, nomeRoute: string, corpo: Record<string, unknown>, annunciato?: string) => {
     setCosa(chiave)
+    eraAperto.current = true
     return esegui(() => chiama(api(nomeRoute), { ...opz, metodo: 'POST', corpo: { scuola_id: scuolaId, ...corpo } })).then((ok) => {
       if (ok) setAnnuncio(annunciato ?? t('adminFatto'))
       return ok
@@ -177,7 +180,7 @@ export function RigaPersona({
   )
 
   return (
-    <li className={`rounded-card bg-kidville-white px-4 ${compatta ? 'py-2' : 'py-3'} ${bordo}`} data-stato={p.stato}>
+    <li ref={rigaRef} tabIndex={-1} className={`rounded-card bg-kidville-white px-4 outline-none ${compatta ? 'py-2' : 'py-3'} ${bordo}`} data-stato={p.stato}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <span className="font-barlow text-[16px] font-extrabold text-kidville-ink">{nome}</span>
         <span className="font-maven text-[14px] text-kidville-ink">{stato}</span>
@@ -196,7 +199,15 @@ export function RigaPersona({
       )}
       {compatta ? (
         <>
-          <Bottone size="sm" variant="ghost" aria-expanded={dettagli} onClick={() => setDettagli(!dettagli)}>{t(dettagli ? 'adminNascondiDettagli' : 'adminMostraDettagli')}</Bottone>
+          {/* Le puntuali sono tante (a Giugliano 38): i due pulsanti stanno sulla stessa riga, a 375 px e su PC. */}
+          <div className="mt-1 flex flex-wrap items-center gap-x-2">
+            <Bottone size="sm" variant="ghost" aria-expanded={dettagli} onClick={() => setDettagli(!dettagli)}>{t(dettagli ? 'adminNascondiDettagli' : 'adminMostraDettagli')}</Bottone>
+            {!inRilettura && haAzioni && (
+              <div ref={altreRef}>
+                <Bottone size="sm" variant="ghost" aria-expanded={pannello !== null} onClick={() => (pannello ? setPannello(null) : apri('menu'))}>{t('adminAltreAzioni')}</Bottone>
+              </div>
+            )}
+          </div>
           {dettagli && elencoTimbrature}
         </>
       ) : (
@@ -218,7 +229,7 @@ export function RigaPersona({
         </div>
       )}
 
-      {!inRilettura && haAzioni && (
+      {!compatta && !inRilettura && haAzioni && (
         <div ref={altreRef} className="mt-2">
           <Bottone size="sm" variant="ghost" aria-expanded={pannello !== null} onClick={() => (pannello ? setPannello(null) : apri('menu'))}>{t('adminAltreAzioni')}</Bottone>
         </div>

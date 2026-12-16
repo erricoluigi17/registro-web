@@ -31,7 +31,9 @@ export function useLettura<T>(indirizzo: string | null, giroEsterno = 0): { esit
     }
     let vivo = true
     void chiama<T>(indirizzo, { fallback, senzaRete }).then((esito) => {
-      if (vivo) setStato({ chiave: indirizzo, esito })
+      // Una lettura vecchia (l'indirizzo o il giro sono cambiati nel frattempo) non chiude la ricarica() nuova.
+      if (!vivo) return
+      setStato({ chiave: indirizzo, esito })
       compi()
     })
     return () => {

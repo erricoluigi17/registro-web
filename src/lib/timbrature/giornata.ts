@@ -137,15 +137,34 @@ export function turnoDelGiorno(
 }
 
 /**
- * La decisione che vale per una giornata: l'ultima presa DOPO la registrazione dell'entrata valida. Una decisione
- * anteriore riguardava un'entrata che nel registro non c'era ancora (o che poi è stata corretta): non conta, e la
- * giornata torna «da decidere». Senza `registrataIl` (righe vecchie) valgono tutte.
+ * La prima entrata valida di `giorno` (data di Roma) così come risultava nel registro al momento `quando`: contano solo
+ * le righe già registrate allora (`registrataIl` non successiva), annulli compresi. Senza `quando` conta tutto il registro.
+ * Le righe senza `registrataIl` (righe vecchie) si considerano sempre presenti.
  */
-export function decisioneInVigore(decisioni: Decisione[], registrataIl?: string): Decisione | null {
-  const limite = registrataIl ? ms(registrataIl) : Number.NEGATIVE_INFINITY
+export function primaEntrataValida(righe: Timbratura[], giorno: string, quando?: string): Timbratura | null {
+  const limite = quando ? ms(quando) : Number.POSITIVE_INFINITY
+  const presenti = righe.filter((r) => !r.registrataIl || ms(r.registrataIl) <= limite)
   return (
-    [...decisioni]
-      .filter((d) => ms(d.decisaIl) > limite)
+    timbratureValide(presenti).find((t) => t.verso === 'entrata' && dataCivile(new Date(t.avvenutaIl)) === giorno) ?? null
+  )
+}
+
+/**
+ * Una decisione vale solo se la prima entrata valida al momento della decisione è la stessa di adesso: se l'entrata è
+ * stata annullata o corretta dopo, la decisione riguardava un altro ritardo e non conta. Un'uscita, un rientro o la
+ * correzione di un'uscita fatti dopo non la toccano. `righe` = tutte le righe della persona, annullate comprese.
+ */
+export function decisioneValida(d: Decisione, righe: Timbratura[], giorno: string): boolean {
+  const adesso = primaEntrataValida(righe, giorno)
+  if (!adesso) return false
+  return primaEntrataValida(righe, giorno, d.decisaIl)?.id === adesso.id
+}
+
+/** La decisione che vale per una giornata: l'ultima fra quelle ancora valide (vedi `decisioneValida`). */
+export function decisioneInVigore(decisioni: Decisione[], righe: Timbratura[], giorno: string): Decisione | null {
+  return (
+    decisioni
+      .filter((d) => decisioneValida(d, righe, giorno))
       .sort((a, b) => ms(b.decisaIl) - ms(a.decisaIl))[0] ?? null
   )
 }
@@ -166,6 +185,8 @@ export function statoGiornata(p: {
   variazioni: Variazione[]
   decisioni: Decisione[]
   adesso: Date
+  /** Tutte le righe della persona, annullate comprese: serve a dire se una decisione vale ancora. Assente = `timbrature`. */
+  storico?: Timbratura[]
 }): EsitoGiornata {
   // Prima gli annullamenti su TUTTE le righe (uno può essere datato il giorno dopo), poi il filtro sul giorno.
   const validi = timbratureValide(p.timbrature).filter(
@@ -208,7 +229,7 @@ export function statoGiornata(p: {
   const minuti = Math.floor((ms(entrata) - istanteDi(turno.inizio)) / 60_000)
   if (minuti < sogliaMin) return { ...base, stato: 'puntuale', minutiRitardo: 0, oraAttesa }
 
-  const ultima = decisioneInVigore(p.decisioni, entrate[0]?.registrataIl)
+  const ultima = decisioneInVigore(p.decisioni, p.storico ?? p.timbrature, p.giorno)
   if (ultima) {
     const stato = ultima.esito === 'comunicato' ? 'ritardo_comunicato' : 'ritardo_non_comunicato'
     return { ...base, stato, minutiRitardo: minuti, oraAttesa }

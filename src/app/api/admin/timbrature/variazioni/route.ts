@@ -7,6 +7,7 @@ import { leggiGiornate } from '@/lib/timbrature/dati'
 import {
   contestoSede,
   dataNonModificabile,
+  dataTroppoIndietro,
   entrataGiaRegistrata,
   oraConcordataFuoriTurno,
   rifiuta,
@@ -19,7 +20,7 @@ import {
   rispostaOk,
   verificaPersona,
 } from '@/lib/timbrature/route-sede'
-import { dataZ, oraZ, sedeZ, uuidZ } from '@/lib/timbrature/schemi'
+import { dataZ, oraZ, sedeZ, sommaGiorni, uuidZ } from '@/lib/timbrature/schemi'
 
 /**
  * `POST /api/admin/timbrature/variazioni` — un'entrata concordata (un giorno solo, da oggi in poi, dopo l'inizio del
@@ -48,6 +49,8 @@ const queryElimina = z.object({ id: uuidZ, scuola_id: sedeZ })
 
 const OP_POST = 'admin/timbrature/variazioni:POST'
 const OP_DELETE = 'admin/timbrature/variazioni:DELETE'
+/** Come le timbrature a mano: il registro non si riscrive oltre due mesi indietro. */
+const GIORNI_INDIETRO = 60
 
 export const POST = withRoute('admin/timbrature/variazioni:POST', async (request: NextRequest) => {
   const g = await gate(request)
@@ -61,6 +64,10 @@ export const POST = withRoute('admin/timbrature/variazioni:POST', async (request
 
   const rifiuto = await verificaPersona(c.ctx, OP_POST, v.utente_id, v.dal)
   if (rifiuto) return rifiuto
+
+  if (v.dal < sommaGiorni(dataCivile(adesso), -GIORNI_INDIETRO)) {
+    return rifiuta(OP_POST, 'troppo-indietro', scuolaId, dataTroppoIndietro(), { utente_id: v.utente_id })
+  }
 
   if (v.tipo === 'entrata_concordata') {
     // Solo da oggi in poi: concordare «a posteriori» un ritardo già avvenuto cambierebbe il passato.
@@ -128,6 +135,20 @@ export const DELETE = withRoute('admin/timbrature/variazioni:DELETE', async (req
   if ('response' in c) return c.response
   const { db, scuolaId, adesso, user } = c.ctx
 
+  // Come l'inserimento: una variazione che comincia più di 60 giorni fa non si annulla.
+  const letta = await db
+    .from('variazioni_personale')
+    .select('id, dal')
+    .eq('id', q.data.id)
+    .eq('scuola_id', scuolaId)
+    .is('annullata_il', null)
+  if (letta.error) return guastoDb(OP_DELETE, letta.error, scuolaId)
+  const esistente = ((letta.data ?? []) as Array<{ id: string; dal: string }>)[0]
+  if (!esistente) return rifiuta(OP_DELETE, 'non-trovata', scuolaId, nonTrovato(), { id: q.data.id })
+  if (esistente.dal < sommaGiorni(dataCivile(adesso), -GIORNI_INDIETRO)) {
+    return rifiuta(OP_DELETE, 'troppo-indietro', scuolaId, dataTroppoIndietro(), { id: esistente.id })
+  }
+
   const { data, error } = await db
     .from('variazioni_personale')
     .update({ annullata_il: adesso.toISOString(), annullata_da: user.id })
@@ -136,7 +157,7 @@ export const DELETE = withRoute('admin/timbrature/variazioni:DELETE', async (req
     .is('annullata_il', null)
     .select('id')
   if (error) return guastoDb(OP_DELETE, error, scuolaId)
-  if (((data ?? []) as unknown[]).length === 0) return nonTrovato()
+  if (((data ?? []) as unknown[]).length === 0) return rifiuta(OP_DELETE, 'non-trovata', scuolaId, nonTrovato(), { id: q.data.id })
   logRiga(OP_DELETE, 'variazione-annullata', scuolaId, 1)
   return rispostaOk({ success: true })
 })

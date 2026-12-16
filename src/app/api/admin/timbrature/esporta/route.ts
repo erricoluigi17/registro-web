@@ -25,7 +25,7 @@ export const GET = withRoute('admin/timbrature/esporta:GET', async (request: Nex
   if ('response' in q) return q.response
   const c = await contestoSede(request, g.user, q.data.scuola_id, OP, { soloResponsabile: true })
   if ('response' in c) return c.response
-  const { db, scuolaId, regole, adesso } = c.ctx
+  const { db, scuolaId, regole, adesso, user } = c.ctx
   const mese = q.data.mese ?? dataCivile(adesso).slice(0, 7)
 
   const quadro = await leggiQuadroMese(db, { regole, mese, adesso })
@@ -36,7 +36,8 @@ export const GET = withRoute('admin/timbrature/esporta:GET', async (request: Nex
   if (!dati.ok) return guasto(OP, dati)
 
   const bytes = await costruisciExcel(dati.data)
-  logRiga(OP, 'esportato', scuolaId, dati.data.timbrature.length)
+  // Chi ha esportato (solo l'uuid) e quale mese: i dati di tutta la sede escono da qui.
+  logRiga(OP, 'esportato', scuolaId, dati.data.timbrature.length, { utente_id: user.id, mese })
   return new NextResponse(bytes as unknown as BodyInit, {
     status: 200,
     headers: {

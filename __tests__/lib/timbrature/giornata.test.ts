@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
+  decisioneInVigore,
+  primaEntrataValida,
   statoGiornata,
   timbratureValide,
   turnoDelGiorno,
@@ -304,5 +306,62 @@ describe('correzioni 1', () => {
   it('più entrate concordate: vale la più tarda', () => {
     const r = calcola([], { variazioni: [conc('09:00'), conc('10:00')], adesso: '2027-03-26T08:00:00Z' })
     expect(r.oraAttesa).toBe('10:00')
+  })
+})
+
+describe('correzioni 2 · una decisione vale solo per l’entrata su cui è stata presa', () => {
+  const reg = (iso: string) => ({ registrataIl: iso })
+  const uscita = (iso: string, extra: Partial<Timbratura> = {}) => ent(iso, { verso: 'uscita', ...reg(iso), ...extra })
+  // 08:20 (ritardo di 20), uscita 12:00, rientro 13:00; alle 14:00 si decide «comunicato».
+  const scenario = () => {
+    const e1 = ent('2027-03-26T07:20:00Z', reg('2027-03-26T07:20:00Z'))
+    const u = uscita('2027-03-26T11:00:00Z')
+    const e3 = ent('2027-03-26T12:00:00Z', reg('2027-03-26T12:00:00Z'))
+    return { e1, u, e3, d: dec('comunicato', '2027-03-26T13:00:00Z') }
+  }
+
+  it('la decisione presa su 20 minuti vale finché l’entrata è quella', () => {
+    const { e1, u, e3, d } = scenario()
+    const r = calcola([e1, u, e3], { decisioni: [d] })
+    expect(r).toMatchObject({ stato: 'ritardo_comunicato', minutiRitardo: 20 })
+  })
+
+  it('annullata l’entrata delle 8:20 la decisione NON copre i 300 minuti dell’entrata delle 13:00: torna da decidere', () => {
+    const { e1, u, e3, d } = scenario()
+    const annullo = ent('2027-03-26T07:20:00Z', { annullaId: e1.id, soloAnnulla: true, ...reg('2027-03-26T14:00:00Z') })
+    const r = calcola([e1, u, e3, annullo], { decisioni: [d] })
+    expect(r).toMatchObject({ stato: 'ritardo_da_decidere', minutiRitardo: 300 })
+    expect(decisioneInVigore([d], [e1, u, e3, annullo], G)).toBeNull()
+  })
+
+  it('un’uscita o un rientro registrati DOPO la decisione la lasciano valida', () => {
+    const { e1, u, e3, d } = scenario()
+    const uscitaSera = uscita('2027-03-26T15:00:00Z') // 16:00 Roma, dopo la decisione
+    const rientro = ent('2027-03-26T15:30:00Z', reg('2027-03-26T15:30:00Z'))
+    expect(calcola([e1, u, e3, uscitaSera, rientro], { decisioni: [d] }).stato).toBe('ritardo_comunicato')
+  })
+
+  it('la correzione di un’uscita (registrata dopo la decisione) la lascia valida', () => {
+    const { e1, u, e3, d } = scenario()
+    const corretta = uscita('2027-03-26T11:05:00Z', { annullaId: u.id, registrataIl: '2027-03-26T14:00:00Z', metodo: 'manuale' })
+    expect(calcola([e1, u, e3, corretta], { decisioni: [d] }).stato).toBe('ritardo_comunicato')
+  })
+
+  it('corretta l’entrata (nuova riga registrata dopo) la decisione non vale più; con più decisioni vale l’ultima ancora valida', () => {
+    const { e1, d } = scenario()
+    const nuova = ent('2027-03-26T07:25:00Z', { annullaId: e1.id, metodo: 'manuale', ...reg('2027-03-26T14:00:00Z') })
+    const dopo = dec('non_comunicato', '2027-03-26T15:00:00Z')
+    expect(calcola([e1, nuova], { decisioni: [d] }).stato).toBe('ritardo_da_decidere')
+    expect(calcola([e1, nuova], { decisioni: [d, dopo] }).stato).toBe('ritardo_non_comunicato')
+  })
+
+  it('primaEntrataValida: com’era a un certo momento; le righe senza «registrata il» ci sono sempre', () => {
+    const { e1, u, e3 } = scenario()
+    const annullo = ent('2027-03-26T07:20:00Z', { annullaId: e1.id, soloAnnulla: true, ...reg('2027-03-26T14:00:00Z') })
+    const tutte = [e1, u, e3, annullo]
+    expect(primaEntrataValida(tutte, G, '2027-03-26T13:00:00Z')?.id).toBe(e1.id)
+    expect(primaEntrataValida(tutte, G)?.id).toBe(e3.id)
+    const vecchia = ent('2027-03-26T07:20:00Z')
+    expect(primaEntrataValida([vecchia], G, '2027-03-26T08:00:00Z')?.id).toBe(vecchia.id)
   })
 })

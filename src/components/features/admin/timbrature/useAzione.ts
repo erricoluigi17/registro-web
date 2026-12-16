@@ -17,6 +17,7 @@ export function useAzione(dopo: () => void | Promise<void>, rileggi?: () => void
   const [fase, setFase] = useState<Fase>('riposo')
   const [errore, setErrore] = useState<string | null>(null)
   const [codice, setCodice] = useState<string | null>(null)
+  const [riuscita, setRiuscita] = useState(false)
 
   const esegui = async (invio: () => Promise<Esito<unknown>>): Promise<boolean> => {
     if (ref.current) return false
@@ -24,6 +25,7 @@ export function useAzione(dopo: () => void | Promise<void>, rileggi?: () => void
     setFase('invio')
     setErrore(null)
     setCodice(null)
+    setRiuscita(false)
     try {
       const r = await invio()
       if (!r.ok) {
@@ -37,6 +39,7 @@ export function useAzione(dopo: () => void | Promise<void>, rileggi?: () => void
       }
       setFase('rilettura')
       await dopo()
+      setRiuscita(true)
       return true
     } finally {
       ref.current = false
@@ -49,6 +52,8 @@ export function useAzione(dopo: () => void | Promise<void>, rileggi?: () => void
     inVolo: fase !== 'riposo',
     errore,
     codice,
+    /** L'ultimo invio è riuscito (si azzera al successivo): serve al messaggio «Salvato». */
+    riuscita,
     azzeraErrore: () => {
       setErrore(null)
       setCodice(null)

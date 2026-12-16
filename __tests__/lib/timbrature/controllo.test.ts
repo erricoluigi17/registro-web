@@ -19,6 +19,12 @@ vi.mock('@/lib/timbrature/dati', async (importOriginale) => ({
   leggiGiornate: (...a: unknown[]) => dati.leggiGiornate(...a),
 }))
 
+const lettura = vi.hoisted(() => ({ responsabileInCarica: vi.fn<(...a: unknown[]) => Promise<unknown>>() }))
+vi.mock('@/lib/timbrature/lettura-admin', async (importOriginale) => ({
+  ...(await importOriginale<typeof import('@/lib/timbrature/lettura-admin')>()),
+  responsabileInCarica: (...a: unknown[]) => lettura.responsabileInCarica(...a),
+}))
+
 import { decidiMessaggi, eseguiControlloTimbrature, type StatoSchermo } from '@/lib/timbrature/controllo'
 import type { GiornataPersona, RegoleSede } from '@/lib/timbrature/dati'
 
@@ -376,7 +382,8 @@ const chiaviDi = () =>
   })
 
 beforeEach(() => {
-  for (const m of [log.logEvento, log.logErrore, config.isNotificaAbilitata, notifiche.notificaEvento, staff.staffScuola, dati.leggiRegole, dati.leggiGiornate]) m.mockReset()
+  for (const m of [log.logEvento, log.logErrore, config.isNotificaAbilitata, notifiche.notificaEvento, staff.staffScuola, dati.leggiRegole, dati.leggiGiornate, lettura.responsabileInCarica]) m.mockReset()
+  lettura.responsabileInCarica.mockResolvedValue({ ok: true, data: RESP })
   notifiche.notificaEvento.mockResolvedValue(undefined)
   config.isNotificaAbilitata.mockResolvedValue(true)
   staff.staffScuola.mockResolvedValue([SEGR, RESP])
@@ -480,6 +487,23 @@ describe('eseguiControlloTimbrature', () => {
     expect(avviso.bufferMin).toBe(0)
     expect(avviso.scuolaId).toBe(SEDE)
     expect(staff.staffScuola).toHaveBeenCalledWith(expect.anything(), SEDE, ['segreteria'])
+  })
+
+  it('un responsabile che non è più in direzione NON riceve l’avviso: arriva solo alla segreteria', async () => {
+    lettura.responsabileInCarica.mockResolvedValue({ ok: true, data: null })
+    staff.staffScuola.mockResolvedValue([SEGR])
+    await eseguiControlloTimbrature(dbFinto(), ora('08:10'))
+    const avviso = notifiche.notificaEvento.mock.calls.map((c) => c[1] as Record<string, unknown>).find((c) => c.tipo === 'timbrature_non_timbrate') as Record<string, unknown>
+    expect(avviso.utenteIds).toEqual([SEGR])
+  })
+
+  it('la verifica del responsabile fallisce: l’avviso gli arriva comunque e l’errore si registra', async () => {
+    lettura.responsabileInCarica.mockResolvedValue({ ok: false, motivo: 'errore', error: { x: 1 } })
+    staff.staffScuola.mockResolvedValue([SEGR])
+    await eseguiControlloTimbrature(dbFinto(), ora('08:10'))
+    const avviso = notifiche.notificaEvento.mock.calls.map((c) => c[1] as Record<string, unknown>).find((c) => c.tipo === 'timbrature_non_timbrate') as Record<string, unknown>
+    expect(avviso.utenteIds).toEqual([RESP, SEGR])
+    expect(log.logErrore).toHaveBeenCalled()
   })
 
   it('il responsabile che è anche segreteria riceve UNA notifica sola', async () => {

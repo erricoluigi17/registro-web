@@ -89,7 +89,7 @@ export function TimbratureShell({ scuolaId, link }: { scuolaId: string; link: Li
       )}
       {attiva === 'orari' && <SchedaOrari scuolaId={scuolaId} />}
       {attiva === 'schermo' && <SchedaSchermo scuolaId={scuolaId} onCambio={() => void regole.ricarica()} />}
-      {attiva === 'quadro' && <SchedaQuadro scuolaId={scuolaId} />}
+      {attiva === 'quadro' && <SchedaQuadro scuolaId={scuolaId} eraAccesa={!!dati?.regole.attivaDal} />}
     </div>
   )
 }

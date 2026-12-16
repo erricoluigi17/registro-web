@@ -8,6 +8,7 @@ import { leggiTutte } from '@/lib/timbrature/lettura-admin'
 import {
   contestoSede,
   dataNonModificabile,
+  intervalloNonValido,
   gate,
   guasto,
   guastoDb,
@@ -148,12 +149,13 @@ export const PATCH = withRoute('admin/timbrature/turni:PATCH', async (request: N
   const { db, scuolaId, adesso } = c.ctx
 
   const letto = await db.from('turni_personale').select('id, dal, al').eq('id', b.data.id).eq('scuola_id', scuolaId)
-  if (letto.error) return guastoDb(OP_PATCH, letto.error)
-  const riga = ((letto.data ?? []) as Array<{ dal: string; al: string | null }>)[0]
-  if (!riga) return nonTrovato()
+  if (letto.error) return guastoDb(OP_PATCH, letto.error, scuolaId)
+  const riga = ((letto.data ?? []) as Array<{ id: string; dal: string; al: string | null }>)[0]
+  if (!riga) return rifiuta(OP_PATCH, 'non-trovato', scuolaId, nonTrovato(), { id: b.data.id })
   // Si chiude da oggi in poi (i giorni già passati restano com'erano), mai prima dell'inizio e mai allungando.
   const oggi = dataCivile(adesso)
-  if (b.data.al < riga.dal || b.data.al < oggi || (riga.al !== null && b.data.al > riga.al)) {
+  if (b.data.al < riga.dal) return rifiuta(OP_PATCH, 'intervallo', scuolaId, intervalloNonValido(), { id: riga.id })
+  if (b.data.al < oggi || (riga.al !== null && b.data.al > riga.al)) {
     return rifiuta(OP_PATCH, 'data-passata', scuolaId, dataNonModificabile())
   }
 
@@ -183,7 +185,7 @@ export const DELETE = withRoute('admin/timbrature/turni:DELETE', async (request:
     .eq('scuola_id', scuolaId)
   if (letto.error) return guastoDb(OP_DELETE, letto.error, scuolaId)
   const riga = ((letto.data ?? []) as Array<{ id: string; utente_id: string; dal: string; al: string | null }>)[0]
-  if (!riga) return nonTrovato()
+  if (!riga) return rifiuta(OP_DELETE, 'non-trovato', scuolaId, nonTrovato(), { id: q.data.id })
   if (riga.dal <= dataCivile(adesso)) {
     return rifiuta(OP_DELETE, 'gia-iniziato', scuolaId, turnoGiaIniziato(), { id: riga.id, utente_id: riga.utente_id })
   }
