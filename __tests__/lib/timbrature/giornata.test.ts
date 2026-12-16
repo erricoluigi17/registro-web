@@ -1,0 +1,214 @@
+import { describe, it, expect } from 'vitest'
+import {
+  statoGiornata,
+  timbratureValide,
+  turnoDelGiorno,
+  type Decisione,
+  type OrarioSede,
+  type Timbratura,
+  type Turno,
+  type TurnoPersonale,
+  type Variazione,
+} from '@/lib/timbrature/giornata'
+
+// Roma: CET (+1) fino al 27/03/2027, CEST (+2) dal 28/03/2027.
+const G = '2027-03-26'
+const TURNO: Turno = { inizio: '08:00', fine: '16:00', tolleranzaMin: 10 }
+
+let n = 0
+const ent = (iso: string, extra: Partial<Timbratura> = {}): Timbratura => ({
+  id: `t${++n}`,
+  verso: 'entrata',
+  avvenutaIl: iso,
+  metodo: 'qr',
+  scuolaId: 's1',
+  annullaId: null,
+  soloAnnulla: false,
+  ...extra,
+})
+const dec = (esito: Decisione['esito'], decisaIl: string): Decisione => ({ esito, decisaDa: 'u1', decisaIl })
+const conc = (ora: string, dal = G, al = G): Variazione => ({ id: `v${++n}`, tipo: 'entrata_concordata', dal, al, ora })
+const assenza = (): Variazione => ({ id: `v${++n}`, tipo: 'assenza', dal: G, al: G, ora: null })
+
+const calcola = (
+  timbrature: Timbratura[],
+  extra: { variazioni?: Variazione[]; decisioni?: Decisione[]; adesso?: string; giorno?: string } = {},
+) =>
+  statoGiornata({
+    giorno: extra.giorno ?? G,
+    turno: TURNO,
+    timbrature,
+    variazioni: extra.variazioni ?? [],
+    decisioni: extra.decisioni ?? [],
+    adesso: new Date(extra.adesso ?? '2027-03-26T11:00:00Z'),
+  })
+
+describe('statoGiornata', () => {
+  it('08:09:59 è puntuale, 08:10:00 è ritardo da decidere di 10 minuti', () => {
+    expect(calcola([ent('2027-03-26T07:09:59Z')]).stato).toBe('puntuale')
+    const r = calcola([ent('2027-03-26T07:10:00Z')])
+    expect(r.stato).toBe('ritardo_da_decidere')
+    expect(r.minutiRitardo).toBe(10)
+  })
+
+  it('il ritardo deciso «non comunicato» resta tale, con i minuti', () => {
+    const r = calcola([ent('2027-03-26T07:17:00Z')], { decisioni: [dec('non_comunicato', '2027-03-26T08:00:00Z')] })
+    expect(r.stato).toBe('ritardo_non_comunicato')
+    expect(r.minutiRitardo).toBe(17)
+  })
+
+  it('vale l\'ultima decisione, in qualunque ordine arrivino le righe', () => {
+    const a = dec('comunicato', '2027-03-26T08:00:00Z')
+    const b = dec('non_comunicato', '2027-03-26T09:00:00Z')
+    const t = [ent('2027-03-26T07:17:00Z')]
+    expect(calcola(t, { decisioni: [a, b] }).stato).toBe('ritardo_non_comunicato')
+    expect(calcola(t, { decisioni: [b, a] }).stato).toBe('ritardo_non_comunicato')
+    expect(calcola(t, { decisioni: [dec('non_comunicato', '2027-03-26T08:00:00Z'), dec('comunicato', '2027-03-26T09:00:00Z')] }).stato).toBe('ritardo_comunicato')
+  })
+
+  it('entrata concordata 09:00: alle 08:55 è comunicato (55 min), alle 09:15 da decidere (75 min)', () => {
+    const r1 = calcola([ent('2027-03-26T07:55:00Z')], { variazioni: [conc('09:00')] })
+    expect(r1.stato).toBe('ritardo_comunicato')
+    expect(r1.minutiRitardo).toBe(55)
+    expect(r1.oraAttesa).toBe('09:00')
+    const r2 = calcola([ent('2027-03-26T08:15:00Z')], { variazioni: [conc('09:00')] })
+    expect(r2.stato).toBe('ritardo_da_decidere')
+    expect(r2.minutiRitardo).toBe(75)
+  })
+
+  it('l\'ora concordata accetta anche HH:MM:SS (come arriva dal database)', () => {
+    expect(calcola([ent('2027-03-26T07:55:00Z')], { variazioni: [conc('09:00:00')] }).stato).toBe('ritardo_comunicato')
+  })
+
+  it('una decisione esplicita prevale sull\'entrata concordata', () => {
+    const r = calcola([ent('2027-03-26T07:55:00Z')], {
+      variazioni: [conc('09:00')],
+      decisioni: [dec('non_comunicato', '2027-03-26T09:00:00Z')],
+    })
+    expect(r.stato).toBe('ritardo_non_comunicato')
+    expect(r.minutiRitardo).toBe(55)
+  })
+
+  it('senza timbrature: in attesa alle 08:09, non timbrato alle 08:10', () => {
+    expect(calcola([], { adesso: '2027-03-26T07:09:00Z' }).stato).toBe('in_attesa')
+    expect(calcola([], { adesso: '2027-03-26T07:10:00Z' }).stato).toBe('non_timbrato')
+  })
+
+  it('senza timbrature con entrata concordata: si aspetta fino a ora concordata + tolleranza', () => {
+    const v = { variazioni: [conc('09:00')] }
+    expect(calcola([], { ...v, adesso: '2027-03-26T08:09:00Z' }).stato).toBe('in_attesa')
+    expect(calcola([], { ...v, adesso: '2027-03-26T08:10:00Z' }).stato).toBe('non_timbrato')
+  })
+
+  it('assenza segnata senza timbrature = assente; con timbratura vince la timbratura', () => {
+    expect(calcola([], { variazioni: [assenza()] }).stato).toBe('assente')
+    expect(calcola([ent('2027-03-26T07:00:00Z')], { variazioni: [assenza()] }).stato).toBe('puntuale')
+  })
+
+  it('entrata corretta con una riga che la sostituisce alle 08:20: ritardo da decidere, 20 min', () => {
+    const a = ent('2027-03-26T07:00:00Z')
+    const b = ent('2027-03-26T07:20:00Z', { annullaId: a.id })
+    const r = calcola([a, b])
+    expect(r.stato).toBe('ritardo_da_decidere')
+    expect(r.minutiRitardo).toBe(20)
+  })
+
+  it('entrata annullata con soloAnnulla e nessun\'altra, ore 12:00: non timbrato', () => {
+    const a = ent('2027-03-26T07:00:00Z')
+    const x = ent('2027-03-26T07:30:00Z', { annullaId: a.id, soloAnnulla: true })
+    const r = calcola([a, x], { adesso: '2027-03-26T11:00:00Z' })
+    expect(r.stato).toBe('non_timbrato')
+    expect(r.entrata).toBeNull()
+  })
+
+  it('ora legale: 08:17 del 26/03/2027 (07:17Z) e del 29/03/2027 (06:17Z) sono lo stesso ritardo di 17 minuti', () => {
+    const prima = calcola([ent('2027-03-26T07:17:00Z')])
+    const dopo = calcola([ent('2027-03-29T06:17:00Z')], { giorno: '2027-03-29', adesso: '2027-03-29T10:00:00Z' })
+    expect(prima.stato).toBe('ritardo_da_decidere')
+    expect(dopo.stato).toBe(prima.stato)
+    expect(prima.minutiRitardo).toBe(17)
+    expect(dopo.minutiRitardo).toBe(17)
+  })
+
+  it('scarta le timbrature che a Roma cadono in un altro giorno', () => {
+    // 23:30Z del 25 = 00:30 del 26 a Roma (conta); 23:30Z del 26 = 00:30 del 27 (non conta).
+    const r = calcola([ent('2027-03-26T23:30:00Z', { verso: 'uscita' }), ent('2027-03-25T07:00:00Z')])
+    expect(r.entrata).toBeNull()
+    expect(r.uscita).toBeNull()
+    expect(r.stato).toBe('non_timbrato')
+  })
+
+  it('entrata = prima entrata valida, uscita = ultima uscita valida', () => {
+    const r = calcola([
+      ent('2027-03-26T07:00:00Z'),
+      ent('2027-03-26T07:30:00Z'),
+      ent('2027-03-26T11:00:00Z', { verso: 'uscita' }),
+      ent('2027-03-26T14:55:00Z', { verso: 'uscita' }),
+    ])
+    expect(r.entrata).toBe('2027-03-26T07:00:00Z')
+    expect(r.uscita).toBe('2027-03-26T14:55:00Z')
+  })
+
+  it('turno nullo = riposo', () => {
+    const r = statoGiornata({ giorno: G, turno: null, timbrature: [], variazioni: [], decisioni: [], adesso: new Date('2027-03-26T11:00:00Z') })
+    expect(r.stato).toBe('riposo')
+  })
+})
+
+describe('timbratureValide', () => {
+  it('regge le catene: A sostituita da B, B sostituita da C = resta solo C', () => {
+    const a = ent('2027-03-26T07:00:00Z')
+    const b = ent('2027-03-26T07:10:00Z', { annullaId: a.id })
+    const c = ent('2027-03-26T07:20:00Z', { annullaId: b.id })
+    expect(timbratureValide([c, a, b]).map((t) => t.id)).toEqual([c.id])
+  })
+
+  it('toglie le righe soloAnnulla e riordina per ora', () => {
+    const a = ent('2027-03-26T09:00:00Z')
+    const b = ent('2027-03-26T07:00:00Z')
+    const x = ent('2027-03-26T10:00:00Z', { annullaId: a.id, soloAnnulla: true })
+    expect(timbratureValide([a, x, b]).map((t) => t.id)).toEqual([b.id])
+  })
+})
+
+describe('turnoDelGiorno', () => {
+  const orari: OrarioSede[] = [
+    { dal: '2027-01-01', inizio: '08:00:00', fine: '16:00:00', giorni: [1, 2, 3, 4, 5], tolleranzaMin: 10 },
+    { dal: '2027-03-15', inizio: '08:30', fine: '16:30', giorni: [1, 2, 3, 4, 5], tolleranzaMin: 5 },
+  ]
+
+  it('orario di sede cambiato dal giorno 15: il 14 vale 8:00 con 10, il 15 vale 8:30 con 5', () => {
+    expect(turnoDelGiorno(orari, [], '2027-03-12')).toEqual({ inizio: '08:00', fine: '16:00', tolleranzaMin: 10 })
+    expect(turnoDelGiorno(orari, [], '2027-03-15')).toEqual({ inizio: '08:30', fine: '16:30', tolleranzaMin: 5 })
+  })
+
+  it('prima del primo orario e nei giorni non lavorativi = null', () => {
+    expect(turnoDelGiorno(orari, [], '2026-12-31')).toBeNull()
+    expect(turnoDelGiorno(orari, [], '2027-03-13')).toBeNull() // sabato
+    expect(turnoDelGiorno([], [], '2027-03-12')).toBeNull()
+  })
+
+  it('eccezione 9-13 dal 15 (lunedì): il 8 vale 8-16, il 15 vale 9-13, tolleranza di sede', () => {
+    const base: OrarioSede[] = [{ dal: '2027-01-01', inizio: '08:00', fine: '16:00', giorni: [1, 2, 3, 4, 5], tolleranzaMin: 10 }]
+    const ecc: TurnoPersonale[] = [{ giornoSettimana: 1, inizio: '09:00:00', fine: '13:00:00', dal: '2027-03-15', al: null }]
+    expect(turnoDelGiorno(base, ecc, '2027-03-08')).toEqual({ inizio: '08:00', fine: '16:00', tolleranzaMin: 10 })
+    expect(turnoDelGiorno(base, ecc, '2027-03-15')).toEqual({ inizio: '09:00', fine: '13:00', tolleranzaMin: 10 })
+    expect(turnoDelGiorno(base, ecc, '2027-03-16')).toEqual({ inizio: '08:00', fine: '16:00', tolleranzaMin: 10 }) // martedì
+  })
+
+  it('eccezione con inizio nullo = non lavora; scaduta (al) non vale; vince la più recente', () => {
+    const base: OrarioSede[] = [{ dal: '2027-01-01', inizio: '08:00', fine: '16:00', giorni: [1, 2, 3, 4, 5], tolleranzaMin: 10 }]
+    const riposo: TurnoPersonale = { giornoSettimana: 1, inizio: null, fine: null, dal: '2027-03-01', al: '2027-03-14' }
+    expect(turnoDelGiorno(base, [riposo], '2027-03-08')).toBeNull()
+    expect(turnoDelGiorno(base, [riposo], '2027-03-15')).not.toBeNull()
+    const a: TurnoPersonale = { giornoSettimana: 1, inizio: '09:00', fine: '13:00', dal: '2027-03-01', al: null }
+    const b: TurnoPersonale = { giornoSettimana: 1, inizio: '10:00', fine: '14:00', dal: '2027-03-08', al: null }
+    expect(turnoDelGiorno(base, [a, b], '2027-03-08')?.inizio).toBe('10:00')
+  })
+
+  it('un\'eccezione può far lavorare in un giorno che la sede non copre (sabato)', () => {
+    const base: OrarioSede[] = [{ dal: '2027-01-01', inizio: '08:00', fine: '16:00', giorni: [1, 2, 3, 4, 5], tolleranzaMin: 10 }]
+    const sab: TurnoPersonale[] = [{ giornoSettimana: 6, inizio: '09:00', fine: '12:00', dal: '2027-01-01', al: null }]
+    expect(turnoDelGiorno(base, sab, '2027-03-13')).toEqual({ inizio: '09:00', fine: '12:00', tolleranzaMin: 10 })
+  })
+})
