@@ -288,5 +288,7 @@
   "adminRientrataAvviso": "L’assenza finisce il {fine}. Dal {inizio} è attesa al suo orario. I giorni prima restano assenti.",
   "adminRientrataConferma": "Sì, è rientrata",
   "adminInserisciPrimaEntrata": "Per questa persona non c’è nessuna timbratura: inserisci prima l’entrata.",
-  "adminRientraInQuestoGiorno": "Rientra in questo giorno"
+  "adminRientraInQuestoGiorno": "Rientra in questo giorno",
+  "impostazioniSpiega": "Qui accendi o spegni le timbrature delle insegnanti, solo per la sede scelta. Le altre sedi non cambiano. Una sede nuova parte con le timbrature spente.",
+  "impostazioniVaiAllaPagina": "Vai a orari, schermo e quadro"
 }

@@ -288,5 +288,7 @@
   "adminRientrataAvviso": "The absence ends on {fine}. She is expected at her usual schedule starting {inizio}. Earlier days stay absent.",
   "adminRientrataConferma": "Yes, back at work",
   "adminInserisciPrimaEntrata": "This person has no clock-in yet: enter the arrival first.",
-  "adminRientraInQuestoGiorno": "Back on this day"
+  "adminRientraInQuestoGiorno": "Back on this day",
+  "impostazioniSpiega": "Here you turn the teachers’ clock-in on or off, for the chosen school only. Other schools do not change. A new school starts with clock-in off.",
+  "impostazioniVaiAllaPagina": "Go to hours, screen and monthly summary"
 }

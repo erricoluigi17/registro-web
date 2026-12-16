@@ -8,6 +8,7 @@ import { oraCivile } from '@/lib/format/confini-giorno'
 import { api, chiama, url } from './chiamate'
 import { Bottone } from './Bottone'
 import { Conferma, Riuscito } from './Conferma'
+import { InterruttoreTimbrature } from './InterruttoreTimbrature'
 import { dataLunga, giornoDi, oggiRoma } from './date'
 import { useAzione } from './useAzione'
 import { useLettura } from './useLettura'
@@ -32,16 +33,11 @@ export function SchedaSchermo({ scuolaId, onCambio }: { scuolaId: string; onCamb
     await Promise.all([regole.ricarica(), giorno.ricarica()])
   }
 
-  const [chiedeAccensione, setChiedeAccensione] = useState(false)
-  const [chiedeSpegnimento, setChiedeSpegnimento] = useState(false)
   const [chiedeSchermo, setChiedeSchermo] = useState(false)
   const [chiedeScollega, setChiedeScollega] = useState(false)
-  const [resp, setResp] = useState('')
   const [prova, setProva] = useState<string | null>(null)
   const [qr, setQr] = useState<number | null>(null)
   const [cifre, setCifre] = useState<number | null>(null)
-  const accensione = useAzione(async () => { setChiedeAccensione(false); setChiedeSpegnimento(false); await rinfresca() })
-  const nomina = useAzione(rinfresca)
   const impostazioni = useAzione(rinfresca)
   const scollega = useAzione(async () => { setChiedeScollega(false); await rinfresca() })
   const abbina = useAzione(async () => { setChiedeSchermo(false); await rinfresca() })
@@ -59,10 +55,6 @@ export function SchedaSchermo({ scuolaId, onCambio }: { scuolaId: string; onCamb
         : t('adminIlGiornoAlleOre', { data: dataLunga(giornoDi(schermo.vistoIl), locale), ora: oraCivile(schermo.vistoIl) }))
     : null
 
-  const orarioInVigore = [...r.orari].filter((o) => o.dal <= oggi).sort((a, b) => b.dal.localeCompare(a.dal))[0] ?? r.orari[0]
-  const testoOrario = orarioInVigore
-    ? t('adminAccendiOrarioScelto', { inizio: orarioInVigore.inizio.slice(0, 5), fine: orarioInVigore.fine.slice(0, 5), giorni: orarioInVigore.giorni.map((n) => t(`adminGiornoSettimana_${n}`)).join(', ') })
-    : t('adminAccendiOrarioDefault')
   const passi: Passo[] = [
     { chiave: 'resp', fatto: !senzaResponsabile, testo: t('adminPassoResponsabile') },
     { chiave: 'orari', fatto: r.orari.length > 0, testo: r.orari.length > 0 ? t('adminPassoOrariFatto') : t('adminPassoOrariDefault') },
@@ -101,51 +93,7 @@ export function SchedaSchermo({ scuolaId, onCambio }: { scuolaId: string; onCamb
         </section>
       )}
 
-      {senzaResponsabile && soloLettura && <p className="font-maven text-[14px]">{t('adminResponsabileDaNominare')}</p>}
-      {senzaResponsabile && !soloLettura && (
-        <section className={`${sezione} border-l-4 border-kidville-yellow`} aria-labelledby="t-resp">
-          <h3 id="t-resp" className={titolo}>{t('adminNominaResponsabile')}</h3>
-          <p className="font-maven text-[14px]">{t('adminNominaAiuto')}</p>
-          <select aria-label={t('adminResponsabile')} className={CAMPO} value={resp || r.direzione[0]?.id || ''} onChange={(e) => setResp(e.target.value)}>
-            {r.direzione.map((p) => <option key={p.id} value={p.id}>{p.cognome} {p.nome}</option>)}
-          </select>
-          <Bottone aria-disabled={nomina.inVolo || r.direzione.length === 0} onClick={() => {
-            const id = resp || r.direzione[0]?.id
-            if (id) void nomina.esegui(() => chiama(api('regole'), { ...opz, metodo: 'PUT', corpo: { scuola_id: scuolaId, responsabile_id: id } }))
-          }}>{nomina.fase === 'invio' ? t('adminInvio') : t('adminNomina')}</Bottone>
-          <Errore testo={nomina.errore} />
-          <Riuscito vero={nomina.riuscita} testo={t('adminFatto')} />
-        </section>
-      )}
-      {!senzaResponsabile && <p className="font-maven text-[14px]">{t('adminResponsabileAttuale', { nome: `${r.responsabile!.cognome} ${r.responsabile!.nome}` })}</p>}
-
-      <section className={sezione} aria-labelledby="t-acc">
-        <h3 id="t-acc" className={titolo}>{t(r.regole.attiva ? 'adminTimbratureAcceso' : 'adminTimbratureSpento')}</h3>
-        {soloLettura ? (
-          <p className="font-maven text-[14px]">{t(r.regole.attiva ? 'adminSoloLettura' : 'adminChiediDirezione')}</p>
-        ) : (
-          <>
-            {senzaResponsabile && !r.regole.attiva && <p className="font-maven text-[14px]">{t('adminAccensioneBloccata')}</p>}
-            {r.regole.attiva ? (
-              !chiedeSpegnimento ? (
-                <Bottone variant="secondary" onClick={() => setChiedeSpegnimento(true)}>{t('adminSpegni')}</Bottone>
-              ) : (
-                <Conferma testo={t('adminSpegniAvviso')} si={accensione.fase === 'invio' ? t('adminInvio') : t('adminSpegniConferma')} no={t('adminIndietro')} inVolo={accensione.inVolo}
-                  onNo={() => setChiedeSpegnimento(false)} onSi={() => void accensione.esegui(() => chiama(api('regole'), { ...opz, metodo: 'PUT', corpo: { scuola_id: scuolaId, attiva: false } }))} />
-              )
-            ) : !chiedeAccensione ? (
-              <Bottone aria-disabled={senzaResponsabile} onClick={() => { if (!senzaResponsabile) setChiedeAccensione(true) }}>{t('adminAccendi')}</Bottone>
-            ) : (
-              <Conferma
-                testo={[t('adminAccendiAvviso'), testoOrario, t(schermo?.abbinato ? 'adminAccendiSchermoSi' : 'adminAccendiSchermoNo'), t('adminAccendiDomani')].join(' ')}
-                si={accensione.fase === 'invio' ? t('adminInvio') : t('adminAccendiConferma')} no={t('adminIndietro')} inVolo={accensione.inVolo}
-                onNo={() => setChiedeAccensione(false)} onSi={() => void accensione.esegui(() => chiama(api('regole'), { ...opz, metodo: 'PUT', corpo: { scuola_id: scuolaId, attiva: true } }))} />
-            )}
-            <Errore testo={accensione.errore} />
-            <Riuscito vero={accensione.riuscita} testo={t('adminFatto')} />
-          </>
-        )}
-      </section>
+      <InterruttoreTimbrature scuolaId={scuolaId} regole={r} schermo={schermo} rinfresca={rinfresca} />
 
       <section className={sezione} aria-labelledby="t-imp">
         <h3 id="t-imp" className={titolo}>{t('adminImpostazioni')}</h3>
