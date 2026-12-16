@@ -3445,6 +3445,25 @@ export const CODICI_ERRORE = {
      */
     TIMBRATURE_SPENTE: 'timbratureSpente',
     /**
+     * Timbrature, route della segreteria e del responsabile (Compito 5).
+     *  · 409 `GIORNATA_NON_IN_RITARDO` — la decisione riguarda solo una giornata in ritardo;
+     *  · 409 `VARIAZIONE_GIA_PRESENTE` — per quel giorno c'è già un'entrata concordata, o un'assenza (e viceversa);
+     *  · 409 `RESPONSABILE_NON_NOMINATO` — senza responsabile non si accende la sede e nessuno vede il quadro del mese;
+     *  · 403 `SOLO_RESPONSABILE` — il quadro mensile e il cambio di responsabile sono di chi lo è;
+     *  · 403 `INSEGNANTE_NON_DELLA_SEDE` — la persona indicata non è un'insegnante di quella sede (non è `PERSONA_NON_DELLA_SEDE` del CRM);
+     *  · 409 `TIMBRATURA_GIA_SOSTITUITA` — quella timbratura è già stata corretta o annullata;
+     *  · 400 `DATA_ORA_NON_AMMESSA` — nel futuro, troppo indietro, o fuori dal turno di quel giorno;
+     *  · 404 `TIMBRATURE_NON_TROVATO` — la riga indicata non esiste in questa sede.
+     */
+    GIORNATA_NON_IN_RITARDO: 'timbratureGiornataNonInRitardo',
+    VARIAZIONE_GIA_PRESENTE: 'timbratureVariazioneGiaPresente',
+    RESPONSABILE_NON_NOMINATO: 'timbratureResponsabileNonNominato',
+    SOLO_RESPONSABILE: 'timbratureSoloResponsabile',
+    INSEGNANTE_NON_DELLA_SEDE: 'timbratureInsegnanteNonDellaSede',
+    TIMBRATURA_GIA_SOSTITUITA: 'timbraturaGiaSostituita',
+    DATA_ORA_NON_AMMESSA: 'timbratureDataOraNonAmmessa',
+    TIMBRATURE_NON_TROVATO: 'timbratureNonTrovato',
+    /**
      * Timbrature dell'insegnante (Compito 4). 422 `CODICE_NON_VALIDO`: il QR o le sei cifre sono scaduti o non sono di
      * nessuna sede accesa. 409 `GIA_TIMBRATO`: stesso verso già registrato oggi (non un doppio tocco, che è `giaRegistrata`).
      * 409 `INFORMATIVA_DA_LEGGERE`: manca la presa visione, la scheda mostra l'informativa.

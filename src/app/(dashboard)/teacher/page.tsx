@@ -20,6 +20,7 @@ import {
 import { parametroClasse } from '@/lib/sezioni/parametro-classe';
 import { HeroCard } from '@/components/features/shell/HeroCard';
 import { AvvisoNotificheDocente } from '@/components/features/teacher/AvvisoNotificheDocente';
+import { SchedaTimbratura } from '@/components/features/teacher/SchedaTimbratura';
 import { GradeWorldSwitch } from '@/components/features/teacher/GradeWorldSwitch';
 import { TeacherAgendaCard } from '@/components/features/teacher/TeacherAgendaCard';
 import { COLONNA_DOCENTE_LARGA } from '@/lib/ui/larghezza-pagina';
@@ -285,6 +286,9 @@ function TeacherDashboardInner() {
           `userId` arriva da qui: dentro monterebbe una seconda
           `useSessionIdentity` per un dato che questa pagina ha già. */}
       <AvvisoNotificheDocente userId={userId} />
+
+      {/* Timbratura: la scheda compare solo se le timbrature sono accese per la sede dell'insegnante. */}
+      <SchedaTimbratura />
 
       {/* ── GRADE WORLD SWITCH (solo docenti misti) ─────── */}
       <div className="mt-4">

@@ -8,7 +8,7 @@ import { nomeSede } from '@/lib/scuole/reali'
 import { rateLimit } from '@/lib/security/rate-limit'
 import { createAdminClient } from '@/lib/supabase/server-client'
 import { parseBody, parseQuery } from '@/lib/validation/http'
-import { codiceErrore, fallimento, leggiGiornate } from '@/lib/timbrature/dati'
+import { fallimento, leggiGiornate } from '@/lib/timbrature/dati'
 import { informativaVista } from '@/lib/timbrature/informativa'
 import { verificaCodice } from '@/lib/timbrature/schermo'
 import { regoleSeAccese } from '@/lib/timbrature/sede-insegnante'
@@ -150,7 +150,7 @@ export const POST = withRoute('teacher/timbrature:POST', async (request: Request
       return NextResponse.json({ error: 'Già timbrato', codice: 'GIA_TIMBRATO' }, { status: 409 })
     }
     if (fallimento(error).motivo === 'funzione-assente') return spente()
-    logErrore({ operazione: OP, stato: 500, codice_db: codiceErrore(error) }, error)
+    logErrore({ operazione: OP, stato: 500 }, error)
     return interno()
   }
   const riga = (Array.isArray(data) ? data[0] : data) as

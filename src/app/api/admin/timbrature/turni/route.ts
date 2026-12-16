@@ -1,0 +1,150 @@
+import type { NextRequest } from 'next/server'
+import { z } from 'zod'
+import { dataCivile } from '@/i18n/config'
+import { withRoute } from '@/lib/logging/with-route'
+import { parseBody, parseQuery } from '@/lib/validation/http'
+import { personaleSede } from '@/lib/timbrature/dati'
+import { leggiTutte } from '@/lib/timbrature/lettura-admin'
+import {
+  contestoSede,
+  dataOraNonAmmessa,
+  gate,
+  guasto,
+  guastoDb,
+  logRiga,
+  nonTrovato,
+  rispostaOk,
+  verificaPersona,
+} from '@/lib/timbrature/route-sede'
+import { dataZ, oraZ, sedeZ, sommaGiorni, uuidZ } from '@/lib/timbrature/schemi'
+
+/**
+ * `GET/POST/PATCH /api/admin/timbrature/turni` — le eccezioni all'orario di sede, per persona e giorno della settimana
+ * (1 lunedì … 6 sabato). Inizio e fine nulli = quel giorno non lavora. Una riga nuova con la stessa data di inizio vince
+ * su quella vecchia (`creato_il` più recente). Si cambia solo da oggi in poi: cambiare il passato ricalcolerebbe i
+ * giorni già conteggiati. `PATCH { id, al }` chiude un'eccezione (mai oltre ieri).
+ */
+const queryGet = z.object({ scuola_id: sedeZ, utente_id: uuidZ.optional() })
+const postSchema = z
+  .object({
+    scuola_id: sedeZ,
+    utente_id: uuidZ,
+    giorno_settimana: z.number().int().min(1).max(6),
+    inizio: oraZ.nullish(),
+    fine: oraZ.nullish(),
+    dal: dataZ,
+    al: dataZ.nullish(),
+  })
+  .superRefine((v, ctx) => {
+    const senza = !v.inizio && !v.fine
+    const completo = !!v.inizio && !!v.fine
+    if (!senza && !completo) ctx.addIssue({ code: 'custom', path: ['fine'], message: 'Inizio e fine insieme, o nessuno' })
+    if (completo && (v.fine as string) <= (v.inizio as string)) {
+      ctx.addIssue({ code: 'custom', path: ['fine'], message: 'La fine segue l’inizio' })
+    }
+    if (v.al && v.al < v.dal) ctx.addIssue({ code: 'custom', path: ['al'], message: 'La fine precede l’inizio' })
+  })
+const patchSchema = z.object({ scuola_id: sedeZ, id: uuidZ, al: dataZ })
+
+const OP_GET = 'admin/timbrature/turni:GET'
+const OP_POST = 'admin/timbrature/turni:POST'
+const OP_PATCH = 'admin/timbrature/turni:PATCH'
+
+const hhmm = (v: unknown): string | null => (typeof v === 'string' ? v.slice(0, 5) : null)
+
+export const GET = withRoute(OP_GET, async (request: NextRequest) => {
+  const g = await gate(request)
+  if ('response' in g) return g.response
+  const q = parseQuery(request, queryGet)
+  if ('response' in q) return q.response
+  const c = await contestoSede(request, g.user, q.data.scuola_id, OP_GET)
+  if ('response' in c) return c.response
+  const { db, scuolaId } = c.ctx
+
+  const righe = await leggiTutte(() => {
+    let query = db
+      .from('turni_personale')
+      .select('id, utente_id, giorno_settimana, inizio, fine, dal, al, creato_il')
+      .eq('scuola_id', scuolaId)
+    if (q.data.utente_id) query = query.eq('utente_id', q.data.utente_id)
+    return query
+  })
+  if (!righe.ok) return guasto(OP_GET, righe)
+  const pers = await personaleSede(db, scuolaId, { dal: '0001-01-01', al: '9999-12-31' })
+  if (!pers.ok) return guasto(OP_GET, pers)
+  const anagrafe = new Map(pers.data.map((p) => [p.utenteId, p]))
+  const turni = righe.data
+    .filter((r) => anagrafe.has(String(r.utente_id)))
+    .map((r) => {
+      const p = anagrafe.get(String(r.utente_id))
+      return {
+        id: String(r.id),
+        utenteId: String(r.utente_id),
+        nome: p?.nome ?? '',
+        cognome: p?.cognome ?? '',
+        giornoSettimana: Number(r.giorno_settimana),
+        inizio: hhmm(r.inizio),
+        fine: hhmm(r.fine),
+        dal: String(r.dal),
+        al: (r.al as string | null) ?? null,
+      }
+    })
+    .sort((a, b) => (a.dal < b.dal ? 1 : a.dal > b.dal ? -1 : 0))
+  return rispostaOk({ turni })
+})
+
+export const POST = withRoute(OP_POST, async (request: NextRequest) => {
+  const g = await gate(request)
+  if ('response' in g) return g.response
+  const b = await parseBody(request, postSchema)
+  if ('response' in b) return b.response
+  const c = await contestoSede(request, g.user, b.data.scuola_id, OP_POST)
+  if ('response' in c) return c.response
+  const { db, scuolaId, adesso, user } = c.ctx
+  const v = b.data
+
+  const rifiuto = await verificaPersona(c.ctx, OP_POST, v.utente_id)
+  if (rifiuto) return rifiuto
+  if (v.dal < dataCivile(adesso)) return dataOraNonAmmessa()
+
+  const { data, error } = await db
+    .from('turni_personale')
+    .insert({
+      utente_id: v.utente_id,
+      scuola_id: scuolaId,
+      giorno_settimana: v.giorno_settimana,
+      inizio: v.inizio ? `${v.inizio}:00` : null,
+      fine: v.fine ? `${v.fine}:00` : null,
+      dal: v.dal,
+      al: v.al ?? null,
+      creato_da: user.id,
+    })
+    .select('id')
+    .single()
+  if (error) return guastoDb(OP_POST, error)
+  logRiga(OP_POST, 'turno-registrato', scuolaId, 1)
+  return rispostaOk({ success: true, id: (data as { id: string } | null)?.id ?? null }, 201)
+})
+
+export const PATCH = withRoute(OP_PATCH, async (request: NextRequest) => {
+  const g = await gate(request)
+  if ('response' in g) return g.response
+  const b = await parseBody(request, patchSchema)
+  if ('response' in b) return b.response
+  const c = await contestoSede(request, g.user, b.data.scuola_id, OP_PATCH)
+  if ('response' in c) return c.response
+  const { db, scuolaId, adesso } = c.ctx
+
+  const letto = await db.from('turni_personale').select('id, dal, al').eq('id', b.data.id).eq('scuola_id', scuolaId)
+  if (letto.error) return guastoDb(OP_PATCH, letto.error)
+  const riga = ((letto.data ?? []) as Array<{ dal: string; al: string | null }>)[0]
+  if (!riga) return nonTrovato()
+  // Si chiude da ieri in poi (i giorni già passati restano com'erano) e mai si allunga.
+  const prima = sommaGiorni(dataCivile(adesso), -1)
+  if (b.data.al < riga.dal || b.data.al < prima || (riga.al !== null && b.data.al > riga.al)) return dataOraNonAmmessa()
+
+  const { error } = await db.from('turni_personale').update({ al: b.data.al }).eq('id', b.data.id).eq('scuola_id', scuolaId)
+  if (error) return guastoDb(OP_PATCH, error)
+  logRiga(OP_PATCH, 'turno-chiuso', scuolaId, 1)
+  return rispostaOk({ success: true })
+})

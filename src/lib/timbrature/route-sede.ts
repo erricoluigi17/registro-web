@@ -29,7 +29,7 @@ export const spente = () => rispondi(409, 'Timbrature non attive', 'TIMBRATURE_S
 export const interno = () => rispondi(500, 'Errore interno', 'ERRORE_INTERNO')
 export const nonTrovato = () => rispondi(404, 'Elemento non trovato', 'TIMBRATURE_NON_TROVATO')
 export const personaNonDellaSede = () =>
-  rispondi(403, 'La persona non appartiene alla sede', 'PERSONA_NON_DELLA_SEDE')
+  rispondi(403, 'La persona non appartiene alla sede', 'INSEGNANTE_NON_DELLA_SEDE')
 export const dataOraNonAmmessa = () => rispondi(400, 'Data o ora non ammessa', 'DATA_ORA_NON_AMMESSA')
 export const rispostaOk = (corpo: Record<string, unknown> = { success: true }, status = 200) =>
   NextResponse.json(corpo, { status, headers: NO_STORE })

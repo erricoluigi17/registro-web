@@ -1,0 +1,127 @@
+import type { NextRequest } from 'next/server'
+import { z } from 'zod'
+import { dataCivile } from '@/i18n/config'
+import { withRoute } from '@/lib/logging/with-route'
+import { parseBody, parseQuery } from '@/lib/validation/http'
+import { leggiGiornate } from '@/lib/timbrature/dati'
+import {
+  contestoSede,
+  dataOraNonAmmessa,
+  gate,
+  guasto,
+  guastoDb,
+  logRiga,
+  nonTrovato,
+  rispondi,
+  rispostaOk,
+  verificaPersona,
+} from '@/lib/timbrature/route-sede'
+import { dataZ, oraZ, sedeZ, uuidZ } from '@/lib/timbrature/schemi'
+
+/**
+ * `POST /api/admin/timbrature/variazioni` — un'entrata concordata (un giorno solo, da oggi in poi, dopo l'inizio del
+ * turno) o un'assenza (da oggi indietro o avanti, senza motivo né testo libero). `DELETE ?id=` non toglie la riga:
+ * scrive `annullata_il` e chi l'ha annullata, perché il registro non perde niente.
+ */
+const corpo = z
+  .object({
+    scuola_id: sedeZ,
+    utente_id: uuidZ,
+    tipo: z.enum(['entrata_concordata', 'assenza']),
+    dal: dataZ,
+    al: dataZ,
+    ora: oraZ.optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.al < v.dal) ctx.addIssue({ code: 'custom', path: ['al'], message: 'La fine precede l’inizio' })
+    if (v.tipo === 'entrata_concordata') {
+      if (!v.ora) ctx.addIssue({ code: 'custom', path: ['ora'], message: 'Manca l’ora concordata' })
+      if (v.dal !== v.al) ctx.addIssue({ code: 'custom', path: ['al'], message: 'Un giorno solo' })
+    } else if (v.ora) {
+      ctx.addIssue({ code: 'custom', path: ['ora'], message: 'L’assenza non ha un’ora' })
+    }
+  })
+const queryElimina = z.object({ id: uuidZ, scuola_id: sedeZ })
+
+const OP_POST = 'admin/timbrature/variazioni:POST'
+const OP_DELETE = 'admin/timbrature/variazioni:DELETE'
+
+export const POST = withRoute(OP_POST, async (request: NextRequest) => {
+  const g = await gate(request)
+  if ('response' in g) return g.response
+  const b = await parseBody(request, corpo)
+  if ('response' in b) return b.response
+  const c = await contestoSede(request, g.user, b.data.scuola_id, OP_POST)
+  if ('response' in c) return c.response
+  const { db, scuolaId, regole, adesso, user } = c.ctx
+  const v = b.data
+
+  const rifiuto = await verificaPersona(c.ctx, OP_POST, v.utente_id)
+  if (rifiuto) return rifiuto
+
+  if (v.tipo === 'entrata_concordata') {
+    // Solo da oggi in poi: concordare «a posteriori» un ritardo già avvenuto cambierebbe il passato.
+    if (v.dal < dataCivile(adesso)) return dataOraNonAmmessa()
+    // L'ora concordata sta dentro il turno di quel giorno: dopo l'inizio e prima della fine.
+    const giornate = await leggiGiornate(db, { regole, dal: v.dal, al: v.dal, utenteIds: [v.utente_id], adesso })
+    if (!giornate.ok) return guasto(OP_POST, giornate)
+    const turno = giornate.data.find((x) => x.giorno === v.dal)?.turno ?? null
+    if (!turno || (v.ora as string) <= turno.inizio || (v.ora as string) >= turno.fine) return dataOraNonAmmessa()
+  }
+
+  // Niente seconda entrata concordata lo stesso giorno, e niente entrata concordata insieme a un'assenza.
+  const esistenti = await db
+    .from('variazioni_personale')
+    .select('id, tipo')
+    .eq('utente_id', v.utente_id)
+    .is('annullata_il', null)
+    .lte('dal', v.al)
+    .gte('al', v.dal)
+  if (esistenti.error) return guastoDb(OP_POST, esistenti.error)
+  const conflitto = ((esistenti.data ?? []) as Array<{ tipo: string }>).some(
+    (e) => !(e.tipo === 'assenza' && v.tipo === 'assenza'),
+  )
+  if (conflitto) {
+    logRiga(OP_POST, 'rifiutato-variazione-presente', scuolaId)
+    return rispondi(409, 'C’è già una variazione per quel giorno', 'VARIAZIONE_GIA_PRESENTE')
+  }
+
+  const { data, error } = await db
+    .from('variazioni_personale')
+    .insert({
+      utente_id: v.utente_id,
+      scuola_id: scuolaId,
+      tipo: v.tipo,
+      dal: v.dal,
+      al: v.al,
+      ora: v.tipo === 'entrata_concordata' ? v.ora : null,
+      registrata_da: user.id,
+    })
+    .select('id')
+    .single()
+  if (error) return guastoDb(OP_POST, error)
+  logRiga(OP_POST, v.tipo === 'assenza' ? 'assenza-registrata' : 'entrata-concordata-registrata', scuolaId, 1)
+  return rispostaOk({ success: true, id: (data as { id: string } | null)?.id ?? null }, 201)
+})
+
+export const DELETE = withRoute(OP_DELETE, async (request: NextRequest) => {
+  const g = await gate(request)
+  if ('response' in g) return g.response
+  const q = parseQuery(request, queryElimina)
+  if ('response' in q) return q.response
+  const c = await contestoSede(request, g.user, q.data.scuola_id, OP_DELETE)
+  if ('response' in c) return c.response
+  const { db, scuolaId, adesso, user } = c.ctx
+
+  const { data, error } = await db
+    .from('variazioni_personale')
+    .update({ annullata_il: adesso.toISOString(), annullata_da: user.id })
+    .eq('id', q.data.id)
+    .eq('scuola_id', scuolaId)
+    .is('annullata_il', null)
+    .select('id')
+  if (error) return guastoDb(OP_DELETE, error)
+  if (((data ?? []) as unknown[]).length === 0) return nonTrovato()
+  logRiga(OP_DELETE, 'variazione-annullata', scuolaId, 1)
+  return rispostaOk({ success: true })
+})
