@@ -13,7 +13,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, act, cleanup } from '@testing-library/react'
 
 const jsQR = vi.fn()
-vi.mock('jsqr', () => ({ default: (...a: unknown[]) => jsQR(...a) }))
+// `gancio` scatta nell'istante in cui il componente legge `default` dal modulo appena importato: cioè DENTRO la finestra
+// «import finito, controllo non ancora fatto». Serve a smontare esattamente lì, dove un controllo mancante lascia partire la fotocamera.
+const gancio = vi.hoisted(() => ({ fn: null as null | (() => void) }))
+vi.mock('jsqr', () => ({
+  get default() {
+    gancio.fn?.()
+    return (...a: unknown[]) => jsQR(...a)
+  },
+}))
 const piattaforma = vi.fn(() => 'web')
 vi.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => piattaforma() } }))
 // La versione dell'app: si finge `leggiVersione`, il confronto è quello vero.
@@ -54,6 +62,7 @@ let getImageData: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
   jsQR.mockReset()
+  gancio.fn = null
   piattaforma.mockReturnValue('web')
   leggiVersione.mockReset()
   vi.mocked(logClient).mockClear()
@@ -193,8 +202,10 @@ describe('LettoreQr', () => {
   it('se si smonta prima che la fotocamera risponda, la traccia arrivata dopo si ferma subito', async () => {
     const { stream, traccia } = nuovoStream()
     let risolvi: (s: MediaStream) => void = () => {}
-    conCamera(vi.fn().mockReturnValue(new Promise<MediaStream>(r => { risolvi = r })))
+    const gum = vi.fn().mockReturnValue(new Promise<MediaStream>(r => { risolvi = r }))
+    conCamera(gum)
     const { unmount } = render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={vi.fn()} />)
+    await waitFor(() => expect(gum).toHaveBeenCalled())
     unmount()
     await act(async () => { risolvi(stream) })
     expect(traccia.stop).toHaveBeenCalled()
@@ -231,6 +242,15 @@ describe('LettoreQr', () => {
       conCamera(gum)
       const { unmount } = render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={vi.fn()} />)
       unmount() // subito, prima che l'import dinamico abbia risposto
+      await act(async () => { await new Promise(r => setTimeout(r, 50)) })
+      expect(gum).not.toHaveBeenCalled()
+    })
+
+    it('smontato PROPRIO mentre l\'import finisce: nessuna richiesta', async () => {
+      const gum = vi.fn().mockResolvedValue(nuovoStream().stream)
+      conCamera(gum)
+      const { unmount } = render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={vi.fn()} />)
+      gancio.fn = () => unmount()
       await act(async () => { await new Promise(r => setTimeout(r, 50)) })
       expect(gum).not.toHaveBeenCalled()
     })
@@ -297,6 +317,24 @@ describe('LettoreQr', () => {
       nascondi(false)
       await act(async () => { await new Promise(r => setTimeout(r, 100)) })
       expect(gum).toHaveBeenCalledTimes(1)
+    })
+
+    it('secondo piano e ritorno mentre la richiesta è in volo: alla fine la fotocamera è aperta, una sola', async () => {
+      const risolutori: Array<(s: MediaStream) => void> = []
+      const gum = vi.fn(() => new Promise<MediaStream>(r => { risolutori.push(r) }))
+      conCamera(gum)
+      render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={vi.fn()} />)
+      await waitFor(() => expect(gum).toHaveBeenCalledTimes(1))
+      nascondi(true)
+      nascondi(false)
+      const prima = nuovoStream()
+      await act(async () => { risolutori[0](prima.stream) })
+      expect(prima.traccia.stop).toHaveBeenCalled()
+      await waitFor(() => expect(gum).toHaveBeenCalledTimes(2))
+      const seconda = nuovoStream()
+      await act(async () => { risolutori[1](seconda.stream) })
+      await waitFor(() => expect(jsQR).toHaveBeenCalled())
+      expect(seconda.traccia.stop).not.toHaveBeenCalled()
     })
 
     it('non lancia una seconda richiesta mentre una è in volo', async () => {

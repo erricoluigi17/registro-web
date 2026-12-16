@@ -118,7 +118,7 @@ const FILE = {
 } as const
 
 /**
- * Le versioni della 1.2 (spec §5.8, §6.4): iOS `1.2 (6)`, Android `1.2` / `versionCode 4`.
+ * Le versioni (spec §5.8, §6.4): iOS `1.2 (6)` (la 1.2 dei caricamenti nativi), Android `1.3` / `versionCode 5` (la 1.2 era `versionCode 4`, la 1.3 porta CAMERA per il lettore QR).
  *
  * ⚠️ Il `4` e il `6` sono il «primo libero SECONDO IL REPO»: l'orchestratore li conferma in sola lettura su Play Console e su App
  * Store Connect prima di costruire. Se uno dei due fosse già usato, si alza in un branch di correzione (mai forzato) e questo lock si
