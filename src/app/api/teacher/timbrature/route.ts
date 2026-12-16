@@ -10,6 +10,7 @@ import { createAdminClient } from '@/lib/supabase/server-client'
 import { parseBody, parseQuery } from '@/lib/validation/http'
 import { fallimento, leggiGiornate } from '@/lib/timbrature/dati'
 import { informativaVista } from '@/lib/timbrature/informativa'
+import { statoDiOggi } from '@/lib/timbrature/oggi'
 import { verificaCodice } from '@/lib/timbrature/schermo'
 import { regoleSeAccese } from '@/lib/timbrature/sede-insegnante'
 import { riepilogoMese } from '@/lib/timbrature/riepilogo'
@@ -21,6 +22,7 @@ import { riepilogoMese } from '@/lib/timbrature/riepilogo'
  *    lo schema, e `timbratura_registra` scrive `now()`. Mai in coda: se il server non risponde, non è stato registrato.
  */
 const TETTO = { limit: 5, windowMs: 60_000 }
+const TETTO_RIFIUTI = { limit: 20, windowMs: 24 * 3600_000 }
 const RUOLI = ['educator'] as const
 
 const querySchema = z.object({ mese: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })
@@ -48,7 +50,7 @@ export const GET = withRoute('teacher/timbrature:GET', async (request: Request) 
 
   const OP = 'teacher/timbrature:GET'
   const db = await createAdminClient()
-  const regole = await regoleSeAccese(db, auth.user.scuola_id)
+  const regole = await regoleSeAccese(db, auth.user.scuola_id, new Date())
   if (!regole.ok) {
     if (regole.motivo === 'funzione-assente') return spente()
     logErrore({ operazione: OP, stato: 500 }, regole.error)
@@ -105,7 +107,7 @@ export const POST = withRoute('teacher/timbrature:POST', async (request: Request
   const db = await createAdminClient()
   const sedeMadre = auth.user.scuola_id as string | null | undefined
 
-  const regole = await regoleSeAccese(db, sedeMadre)
+  const regole = await regoleSeAccese(db, sedeMadre, adesso)
   if (!regole.ok) {
     if (regole.motivo === 'funzione-assente') return spente()
     logErrore({ operazione: OP, stato: 500 }, regole.error)
@@ -123,12 +125,36 @@ export const POST = withRoute('teacher/timbrature:POST', async (request: Request
     return NextResponse.json({ error: 'Informativa da leggere', codice: 'INFORMATIVA_DA_LEGGERE' }, { status: 409 })
   }
 
-  const rifiuto = (motivo: string) => {
+  // Il verso richiesto si giudica sullo stato di OGGI, lo stesso che la scheda ha mostrato: una scheda rimasta aperta
+  // da ieri non può timbrare un'uscita come prima riga del giorno. Se l'ultima timbratura valida ha già quel verso,
+  // decide la funzione del database (doppio tocco entro 2 minuti = già registrata; dopo = GIA_TIMBRATO).
+  const stato = await statoDiOggi(db, { regole: regole.data, utenteId: userId, adesso })
+  if (!stato.ok) {
+    if (stato.motivo === 'funzione-assente') return spente()
+    logErrore({ operazione: OP, stato: 500 }, stato.error)
+    return interno()
+  }
+  const ultima = stato.data.timbrature[stato.data.timbrature.length - 1]
+  if (!(ultima && ultima.verso === verso) && stato.data.prossimo !== verso) {
+    logEvento('timbrature', 'info', { operazione: OP, esito: 'verso-non-atteso', verso, utente_id: userId })
+    return NextResponse.json({ error: 'La situazione di oggi è cambiata', codice: 'VERSO_NON_ATTESO' }, { status: 409 })
+  }
+
+  // I rifiuti hanno un tetto loro (20 in 24 ore per persona): si conta SOLO un codice sbagliato, chi timbra bene non lo consuma.
+  const rifiuto = async (motivo: string) => {
+    const tettoRifiuti = await rateLimit(`timbratura-rifiuti:${userId}`, TETTO_RIFIUTI)
+    if (!tettoRifiuti.ok) {
+      logEvento('timbrature', 'warn', { operazione: OP, esito: 'tetto-rifiuti-superato', motivo, canale, utente_id: userId })
+      return NextResponse.json(
+        { error: 'Troppi codici sbagliati oggi', codice: 'TROPPI_CODICI_SBAGLIATI' },
+        { status: 429, headers: { 'Retry-After': String(Math.max(1, Math.ceil(tettoRifiuti.retryAfterMs / 1000))) } },
+      )
+    }
     // Il codice non si registra mai: solo il motivo e il canale.
     logEvento('timbrature', 'warn', { operazione: OP, esito: 'codice-rifiutato', motivo, canale, utente_id: userId })
     return NextResponse.json({ error: 'Codice non valido o scaduto', codice: 'CODICE_NON_VALIDO' }, { status: 422 })
   }
-  if (!FORMA[canale].test(codice)) return rifiuto('forma')
+  if (!FORMA[canale].test(codice)) return await rifiuto('forma')
 
   const sede = await verificaCodice(db, { canale, codice, sedeMadre, adesso })
   if (!sede.ok) {
@@ -136,7 +162,7 @@ export const POST = withRoute('teacher/timbrature:POST', async (request: Request
     logErrore({ operazione: OP, stato: 500 }, sede.error)
     return interno()
   }
-  if (!sede.data) return rifiuto('non-riconosciuto')
+  if (!sede.data) return await rifiuto('non-riconosciuto')
 
   const { data, error } = await db.rpc('timbratura_registra', {
     p_utente: userId,

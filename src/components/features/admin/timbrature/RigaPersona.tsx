@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl'
 import { Btn } from '@/components/ui/Btn'
 import { oraCivile } from '@/lib/format/confini-giorno'
 import { api, chiama } from './chiamate'
-import { usaAzione } from './usaAzione'
+import { useAzione } from './useAzione'
 import type { PersonaGiorno } from './tipi'
 
 const MOTIVI = ['dimenticata', 'telefono_non_disponibile', 'senza_rete', 'schermo_spento', 'errore_di_timbratura'] as const
@@ -44,7 +44,7 @@ export function RigaPersona({
   const [verso, setVerso] = useState<'entrata' | 'uscita'>('entrata')
   const [motivo, setMotivo] = useState<(typeof MOTIVI)[number]>('dimenticata')
   const [daAnnullare, setDaAnnullare] = useState<string>('')
-  const { esegui, inVolo, errore, azzeraErrore } = usaAzione(() => {
+  const { esegui, inVolo, errore, azzeraErrore } = useAzione(() => {
     setPannello(null)
     onAggiorna()
   })

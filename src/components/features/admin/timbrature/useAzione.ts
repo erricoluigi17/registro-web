@@ -8,7 +8,7 @@ import type { Esito } from './chiamate'
  * Se il server rifiuta, il messaggio resta e `esegui` torna `false`: nessuno deve poter pensare che sia riuscito.
  * Se riesce, si chiede alla pagina di rileggere dal server (`dopo`) invece di indovinare come sarebbe cambiata.
  */
-export function usaAzione(dopo: () => void) {
+export function useAzione(dopo: () => void) {
   const ref = useRef(false)
   const [inVolo, setInVolo] = useState(false)
   const [errore, setErrore] = useState<string | null>(null)

@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
   db: {} as Record<string, Record<string, unknown>[]>,
   errori: {} as Record<string, { code: string; message: string }>,
   rpc: vi.fn(),
-  conteggi: new Map<string, number>(),
+  chiamate: new Map<string, number[]>(),
   log: [] as { evento: string; livello: string; campi: Record<string, unknown> }[],
 }))
 
@@ -27,10 +27,13 @@ vi.mock('@/lib/supabase/server-client', async () => {
   }
 })
 vi.mock('@/lib/security/rate-limit', () => ({
-  rateLimit: async (key: string, opts: { limit: number }) => {
-    const n = (h.conteggi.get(key) ?? 0) + 1
-    h.conteggi.set(key, n)
-    return { ok: n <= opts.limit, remaining: Math.max(0, opts.limit - n), retryAfterMs: 30_000 }
+  // Finestra scorrevole vera (con l'orologio finto dei test): un tetto o una finestra sbagliati nella route fanno rosso.
+  rateLimit: async (key: string, opts: { limit: number; windowMs: number }) => {
+    const ora = Date.now()
+    const recenti = (h.chiamate.get(key) ?? []).filter((t) => ora - t < opts.windowMs)
+    recenti.push(ora)
+    h.chiamate.set(key, recenti)
+    return { ok: recenti.length <= opts.limit, remaining: Math.max(0, opts.limit - recenti.length), retryAfterMs: 30_000 }
   },
   clientIp: () => '203.0.113.7',
 }))
@@ -103,7 +106,7 @@ beforeEach(() => {
   h.requireDocente.mockResolvedValue(sessione())
   h.db = dbBase()
   h.errori = {}
-  h.conteggi = new Map()
+  h.chiamate = new Map()
   h.log = []
   h.rpc.mockReset()
   h.rpc.mockReturnValue(rispostaRpc())
@@ -126,6 +129,7 @@ describe('POST /api/teacher/timbrature', () => {
   })
 
   it('il QR (16 caratteri, senza prefisso) vale con canale qr', async () => {
+    h.db.timbrature_personale = [{ id: 'e1', utente_id: IO, scuola_id: SEDE_A, verso: 'entrata', avvenuta_il: '2026-11-10T06:58:00Z', metodo: 'qr', annulla_id: null, solo_annulla: false }]
     const res = await timbra({ verso: 'uscita', canale: 'qr', codice: qrOra() })
     expect(res.status).toBe(201)
     expect(h.rpc).toHaveBeenCalledWith({ p_utente: IO, p_scuola: SEDE_A, p_verso: 'uscita', p_metodo: 'qr' })
@@ -184,7 +188,7 @@ describe('POST /api/teacher/timbrature', () => {
     const res = await timbra({ verso: 'entrata', canale: 'cifre', codice: cifreOra() })
     expect(res.status).toBe(403)
     expect(h.rpc).not.toHaveBeenCalled()
-    expect(h.conteggi.size).toBe(0)
+    expect(h.chiamate.size).toBe(0)
   })
 
   it('sede spenta: 409 TIMBRATURE_SPENTE', async () => {
@@ -259,6 +263,75 @@ describe('POST /api/teacher/timbrature', () => {
     expect(JSON.stringify(h.log)).not.toContain(codice)
   })
 
+  it('«uscita» come prima riga del giorno durante il turno: 409 VERSO_NON_ATTESO, la funzione non viene chiamata e il codice non si consuma', async () => {
+    const res = await timbra({ verso: 'uscita', canale: 'cifre', codice: cifreOra() })
+    expect(res.status).toBe(409)
+    expect((await res.json()).codice).toBe('VERSO_NON_ATTESO')
+    expect(h.rpc).not.toHaveBeenCalled()
+    expect(h.chiamate.has('timbratura-rifiuti:' + IO)).toBe(false)
+  })
+
+  it('«entrata» a giornata chiusa (uscita fatta dopo la fine del turno): 409 VERSO_NON_ATTESO', async () => {
+    vi.setSystemTime(new Date('2026-11-10T15:30:00Z'))
+    h.db.timbrature_personale = [
+      { id: 'e1', utente_id: IO, scuola_id: SEDE_A, verso: 'entrata', avvenuta_il: '2026-11-10T06:58:00Z', metodo: 'qr', annulla_id: null, solo_annulla: false },
+      { id: 'u1', utente_id: IO, scuola_id: SEDE_A, verso: 'uscita', avvenuta_il: '2026-11-10T15:02:00Z', metodo: 'qr', annulla_id: null, solo_annulla: false },
+    ]
+    const res = await timbra({ verso: 'entrata', canale: 'cifre', codice: codiceSchermo(SEGRETO, 'cifre', finestraDi(20, new Date())) })
+    expect(res.status).toBe(409)
+    expect((await res.json()).codice).toBe('VERSO_NON_ATTESO')
+  })
+
+  it('entrata dimenticata e alle 16:30 «uscita»: passa (resta l’uscita), mentre «entrata» no', async () => {
+    vi.setSystemTime(new Date('2026-11-10T15:30:00Z'))
+    const codice = codiceSchermo(SEGRETO, 'cifre', finestraDi(20, new Date()))
+    expect((await timbra({ verso: 'entrata', canale: 'cifre', codice })).status).toBe(409)
+    expect((await timbra({ verso: 'uscita', canale: 'cifre', codice })).status).toBe(201)
+  })
+
+  it('stesso verso dell’ultima timbratura di oggi: decide la funzione del database (doppio tocco o GIA_TIMBRATO)', async () => {
+    h.db.timbrature_personale = [{ id: 'e1', utente_id: IO, scuola_id: SEDE_A, verso: 'entrata', avvenuta_il: '2026-11-10T07:29:00Z', metodo: 'qr', annulla_id: null, solo_annulla: false }]
+    h.rpc.mockReturnValue(rispostaRpc({ gia_registrata: true }))
+    const res = await timbra({ verso: 'entrata', canale: 'cifre', codice: cifreOra() })
+    expect(res.status).toBe(201)
+    expect((await res.json()).giaRegistrata).toBe(true)
+    expect(h.rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('la lettura di oggi fallita (non «spenta») è 500, mai un via libera', async () => {
+    h.errori = { timbrature_personale: { code: 'XX000', message: 'guasto' } }
+    const res = await timbra({ verso: 'entrata', canale: 'cifre', codice: cifreOra() })
+    expect(res.status).toBe(500)
+    expect(h.rpc).not.toHaveBeenCalled()
+  })
+
+  it('venti codici rifiutati in 24 ore: dal ventunesimo 429 con codice suo e una riga warn; chi timbra bene non consuma quel tetto', async () => {
+    for (let i = 0; i < 20; i++) {
+      vi.setSystemTime(new Date(ORA.getTime() + i * 61_000))
+      expect((await timbra({ verso: 'entrata', canale: 'cifre', codice: '000000' })).status).toBe(422)
+    }
+    vi.setSystemTime(new Date(ORA.getTime() + 20 * 61_000))
+    const res = await timbra({ verso: 'entrata', canale: 'cifre', codice: '000000' })
+    expect(res.status).toBe(429)
+    expect((await res.json()).codice).toBe('TROPPI_CODICI_SBAGLIATI')
+    expect(h.log.some((l) => l.livello === 'warn' && l.campi.esito === 'tetto-rifiuti-superato')).toBe(true)
+    // Chi timbra bene: trenta timbrature giuste non toccano il tetto dei rifiuti.
+    h.chiamate = new Map()
+    for (let i = 0; i < 30; i++) {
+      vi.setSystemTime(new Date(ORA.getTime() + i * 61_000))
+      const codice = codiceSchermo(SEGRETO, 'cifre', finestraDi(20, new Date()))
+      expect((await timbra({ verso: 'entrata', canale: 'cifre', codice })).status).toBe(201)
+    }
+    expect(h.chiamate.has('timbratura-rifiuti:' + IO)).toBe(false)
+  })
+
+  it('accensione fissata nel futuro (attiva_dal): vale come sede spenta', async () => {
+    h.db.timbrature_regole[0].attiva_dal = '2026-11-20'
+    const res = await timbra({ verso: 'entrata', canale: 'cifre', codice: cifreOra() })
+    expect(res.status).toBe(409)
+    expect((await res.json()).codice).toBe('TIMBRATURE_SPENTE')
+  })
+
   it('corpo non valido: 400', async () => {
     const res = await timbra({ verso: 'pausa', canale: 'cifre', codice: '123456' })
     expect(res.status).toBe(400)
@@ -284,6 +357,11 @@ describe('GET /api/teacher/timbrature?mese', () => {
     expect(j.giornate.find((g: { giorno: string }) => g.giorno === '2026-11-02').inProva).toBe(true)
     expect(j.riepilogo.giorniLavorati).toBe(1)
     expect(JSON.stringify(j)).not.toContain(ALTRA)
+  })
+
+  it('accensione fissata nel futuro: 409 come sede spenta', async () => {
+    h.db.timbrature_regole[0].attiva_dal = '2026-11-20'
+    expect((await mese()).status).toBe(409)
   })
 
   it('mese malformato o assente: 400', async () => {
@@ -316,6 +394,24 @@ describe('GET /api/teacher/timbrature/oggi', () => {
     expect(await oggi()).toEqual({ attiva: false })
     h.errori = { informative_personale_viste: { code: '42P01', message: 'assente' } }
     expect(await oggi()).toEqual({ attiva: false })
+  })
+
+  it('accensione fissata nel futuro: { attiva: false }', async () => {
+    h.db.timbrature_regole[0].attiva_dal = '2026-11-20'
+    expect(await oggi()).toEqual({ attiva: false })
+  })
+
+  it('un guasto del database NON è «sede spenta»: 500, così la scheda dice «non riesco a caricare»', async () => {
+    h.errori = { timbrature_regole: { code: 'XX000', message: 'guasto' } }
+    expect((await OGGI(richiesta('/api/teacher/timbrature/oggi', 'GET'))).status).toBe(500)
+    h.errori = { timbrature_personale: { code: 'XX000', message: 'guasto' } }
+    expect((await OGGI(richiesta('/api/teacher/timbrature/oggi', 'GET'))).status).toBe(500)
+  })
+
+  it('dà l’ora attesa (per la domanda sull’entrata molto tarda)', async () => {
+    expect((await oggi()).oraAttesa).toBe('08:00')
+    h.db.variazioni_personale = [{ id: 'v1', utente_id: IO, tipo: 'entrata_concordata', dal: '2026-11-10', al: '2026-11-10', ora: '09:30', registrata_il: '2026-11-09T10:00:00Z', annullata_il: null }]
+    expect((await oggi()).oraAttesa).toBe('09:30')
   })
 
   it('genitore: 403', async () => {

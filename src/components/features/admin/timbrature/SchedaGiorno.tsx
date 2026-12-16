@@ -4,14 +4,14 @@ import { useTranslations } from 'next-intl'
 import { Btn } from '@/components/ui/Btn'
 import { sommaGiorniCivili } from './date'
 import { url } from './chiamate'
-import { usaLettura } from './usaLettura'
+import { useLettura } from './useLettura'
 import { pesoStato, RigaPersona } from './RigaPersona'
 import type { RispostaGiorno } from './tipi'
 
 /** Il giorno: in alto i numeri che servono alle 8:15, poi chi richiede un'azione, in fondo chi è puntuale. */
 export function SchedaGiorno({ scuolaId, giorno, onGiorno }: { scuolaId: string; giorno: string; onGiorno: (g: string) => void }) {
   const t = useTranslations('timbrature')
-  const { esito, ricarica } = usaLettura<RispostaGiorno>(url('giorno', scuolaId, { giorno }))
+  const { esito, ricarica } = useLettura<RispostaGiorno>(url('giorno', scuolaId, { giorno }))
 
   const navigazione = (
     <div className="flex flex-wrap items-center gap-2">

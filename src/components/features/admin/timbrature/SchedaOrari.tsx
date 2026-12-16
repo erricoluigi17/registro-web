@@ -6,8 +6,8 @@ import { Btn } from '@/components/ui/Btn'
 import { dataCivile } from '@/i18n/config'
 import { api, chiama, url } from './chiamate'
 import { sommaGiorniCivili } from './date'
-import { usaAzione } from './usaAzione'
-import { usaLettura } from './usaLettura'
+import { useAzione } from './useAzione'
+import { useLettura } from './useLettura'
 import type { Chiusura, RispostaGiorno, RispostaRegole, TurnoEccezione } from './tipi'
 
 const CAMPO = 'min-h-[44px] w-full rounded-xl border border-kidville-line bg-kidville-white px-3 font-maven text-[15px] text-kidville-ink'
@@ -21,10 +21,10 @@ function Titolo({ children }: { children: React.ReactNode }) {
 export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
   const t = useTranslations('timbrature')
   const oggi = dataCivile()
-  const regole = usaLettura<RispostaRegole>(url('regole', scuolaId))
-  const turni = usaLettura<{ turni: TurnoEccezione[] }>(url('turni', scuolaId))
-  const chiusure = usaLettura<{ chiusure: Chiusura[] }>(url('chiusure', scuolaId))
-  const persone = usaLettura<RispostaGiorno>(url('giorno', scuolaId, { giorno: oggi }))
+  const regole = useLettura<RispostaRegole>(url('regole', scuolaId))
+  const turni = useLettura<{ turni: TurnoEccezione[] }>(url('turni', scuolaId))
+  const chiusure = useLettura<{ chiusure: Chiusura[] }>(url('chiusure', scuolaId))
+  const persone = useLettura<RispostaGiorno>(url('giorno', scuolaId, { giorno: oggi }))
   const opz = { fallback: t('adminErroreScrittura'), senzaRete: t('adminSenzaRete') }
   const nomeGiorno = (n: number) => t(`adminGiornoSettimana_${n}`)
 
@@ -34,7 +34,7 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
   const [fine, setFine] = useState('16:00')
   const [tolleranza, setTolleranza] = useState(10)
   const [giorni, setGiorni] = useState<number[]>([1, 2, 3, 4, 5])
-  const orario = usaAzione(regole.ricarica)
+  const orario = useAzione(regole.ricarica)
 
   // Eccezione
   const [utente, setUtente] = useState('')
@@ -43,13 +43,13 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
   const [eInizio, setEInizio] = useState('08:00')
   const [eFine, setEFine] = useState('16:00')
   const [eDal, setEDal] = useState(oggi)
-  const eccezione = usaAzione(turni.ricarica)
-  const chiudiEcc = usaAzione(turni.ricarica)
+  const eccezione = useAzione(turni.ricarica)
+  const chiudiEcc = useAzione(turni.ricarica)
 
   // Chiusure
   const [cDal, setCDal] = useState(oggi)
   const [cAl, setCAl] = useState(oggi)
-  const chiusura = usaAzione(chiusure.ricarica)
+  const chiusura = useAzione(chiusure.ricarica)
 
   const elencoPersone = persone.esito?.ok ? persone.esito.dati.persone : []
   const personaScelta = utente || elencoPersone[0]?.utenteId || ''

@@ -3465,6 +3465,12 @@ export const CODICI_ERRORE = {
     DATA_ORA_NON_AMMESSA: 'timbratureDataOraNonAmmessa',
     TIMBRATURE_NON_TROVATO: 'timbratureNonTrovato',
     /**
+     * Timbrature dell'insegnante, correzioni 1: 409 `VERSO_NON_ATTESO` (la scheda era rimasta aperta: ora tocca all'altro
+     * verso) e 429 `TROPPI_CODICI_SBAGLIATI` (venti codici rifiutati in 24 ore: ci si fa segnare dalla segreteria).
+     */
+    VERSO_NON_ATTESO: 'timbratureVersoNonAtteso',
+    TROPPI_CODICI_SBAGLIATI: 'timbratureTroppiCodiciSbagliati',
+    /**
      * Timbrature dell'insegnante (Compito 4). 422 `CODICE_NON_VALIDO`: il QR o le sei cifre sono scaduti o non sono di
      * nessuna sede accesa. 409 `GIA_TIMBRATO`: stesso verso già registrato oggi (non un doppio tocco, che è `giaRegistrata`).
      * 409 `INFORMATIVA_DA_LEGGERE`: manca la presa visione, la scheda mostra l'informativa.

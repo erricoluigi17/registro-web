@@ -7,8 +7,8 @@ import { Btn } from '@/components/ui/Btn'
 import { dataCivile, intlDateTime } from '@/i18n/config'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import { api, chiama, url } from './chiamate'
-import { usaAzione } from './usaAzione'
-import { usaLettura } from './usaLettura'
+import { useAzione } from './useAzione'
+import { useLettura } from './useLettura'
 import type { RispostaGiorno, RispostaRegole } from './tipi'
 
 const CAMPO = 'min-h-[44px] w-full rounded-xl border border-kidville-line bg-kidville-white px-3 font-maven text-[15px] text-kidville-ink'
@@ -20,8 +20,8 @@ export function SchedaSchermo({ scuolaId }: { scuolaId: string }) {
   const locale = useLocale()
   const router = useRouter()
   const oggi = dataCivile()
-  const regole = usaLettura<RispostaRegole>(url('regole', scuolaId))
-  const giorno = usaLettura<RispostaGiorno>(url('giorno', scuolaId, { giorno: oggi }))
+  const regole = useLettura<RispostaRegole>(url('regole', scuolaId))
+  const giorno = useLettura<RispostaGiorno>(url('giorno', scuolaId, { giorno: oggi }))
   const opz = { fallback: t('adminErroreScrittura'), senzaRete: t('adminSenzaRete') }
   const rinfresca = () => { regole.ricarica(); giorno.ricarica() }
 
@@ -30,11 +30,11 @@ export function SchedaSchermo({ scuolaId }: { scuolaId: string }) {
   const [prova, setProva] = useState<string | null>(null)
   const [qr, setQr] = useState<number | null>(null)
   const [cifre, setCifre] = useState<number | null>(null)
-  const accensione = usaAzione(() => { setChiedeAccensione(false); rinfresca() })
-  const nomina = usaAzione(rinfresca)
-  const impostazioni = usaAzione(rinfresca)
-  const scollega = usaAzione(rinfresca)
-  const abbina = usaAzione(rinfresca)
+  const accensione = useAzione(() => { setChiedeAccensione(false); rinfresca() })
+  const nomina = useAzione(rinfresca)
+  const impostazioni = useAzione(rinfresca)
+  const scollega = useAzione(rinfresca)
+  const abbina = useAzione(rinfresca)
 
   if (!regole.esito) return <p role="status" className="font-maven text-[14px]">{t('adminCaricamento')}</p>
   if (!regole.esito.ok) return <div className="grid gap-2"><Errore testo={regole.esito.testo} /><Btn size="sm" onClick={regole.ricarica}>{t('adminRiprova')}</Btn></div>

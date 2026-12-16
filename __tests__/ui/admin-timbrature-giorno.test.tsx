@@ -1,0 +1,159 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * La scheda «Giorno» della pagina Timbrature (segreteria). Si prova quello che alle 8:15 conta: i numeri in alto, l'ordine
+ * (chi richiede un'azione sta sopra, chi è puntuale in fondo), la decisione che aggiorna la riga DAL SERVER, il rifiuto che
+ * si vede e non fa sembrare riuscito niente, il doppio clic che manda un solo invio, e la risposta vecchia che non scavalca
+ * la nuova quando si cambia giorno.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+
+vi.mock('@/lib/logging/client', () => ({ logClient: vi.fn(), nomeErrore: () => 'ignoto' }))
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn() }) }))
+
+import { TimbratureShell } from '@/components/features/admin/timbrature/TimbratureShell'
+
+const SEDE = 'sede-uno'
+const json = (corpo: unknown, status = 200) =>
+  new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } })
+
+const persona = (id: string, cognome: string, stato: string, extra: Record<string, unknown> = {}) => ({
+  utenteId: id, nome: 'Anna', cognome, stato, minutiRitardo: 0, oraAttesa: '08:00',
+  turno: { inizio: '08:00', fine: '16:00', tolleranzaMin: 10 }, timbrature: [], decisione: null, variazione: null, ...extra,
+})
+const ritardo = (id: string, cognome: string, extra: Record<string, unknown> = {}) =>
+  persona(id, cognome, 'ritardo_da_decidere', {
+    minutiRitardo: 17,
+    timbrature: [{ id: `t-${id}`, verso: 'entrata', avvenutaIl: '2026-12-10T07:17:00Z', metodo: 'qr', sedeNome: null }],
+    ...extra,
+  })
+
+let giorno: Record<string, unknown>
+let richieste: Array<{ url: string; metodo: string; corpo: Record<string, unknown> | null }>
+let rispostaScrittura: (url: string) => Response | Promise<Response>
+let rispostaGiorno: (url: string) => Response | Promise<Response>
+
+beforeEach(() => {
+  richieste = []
+  giorno = {
+    attiva: true, inProva: false, chiusura: null, schermo: { abbinato: false, vistoIl: null }, daDecidere: 1,
+    persone: [persona('u1', 'Puntuale', 'puntuale', { timbrature: [{ id: 't1', verso: 'entrata', avvenutaIl: '2026-12-10T06:55:00Z', metodo: 'cifre', sedeNome: null }] }),
+      persona('u2', 'Assente', 'non_timbrato'), ritardo('u3', 'Ritardataria')],
+  }
+  rispostaScrittura = () => json({ success: true, id: 'x' }, 201)
+  rispostaGiorno = () => json(giorno)
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const metodo = init?.method ?? 'GET'
+    richieste.push({ url, metodo, corpo: init?.body ? JSON.parse(String(init.body)) : null })
+    if (url.includes('/giorno')) return rispostaGiorno(url)
+    if (url.includes('/regole')) return json({ regole: {}, orari: [], responsabile: null, direzione: [], sonoResponsabile: false })
+    return rispostaScrittura(url)
+  }))
+})
+afterEach(() => vi.unstubAllGlobals())
+
+const monta = async () => {
+  const r = render(<TimbratureShell scuolaId={SEDE} />)
+  await screen.findByText(/Ritardataria/)
+  return r
+}
+const righe = () => screen.getAllByRole('listitem').filter((li) => li.hasAttribute('data-stato'))
+
+describe('Scheda Giorno', () => {
+  it('in alto dice quante non hanno timbrato e quanti ritardi sono da decidere; chi richiede un’azione sta sopra e il puntuale in fondo', async () => {
+    await monta()
+    expect(screen.getByText('persona non ha ancora timbrato')).toBeInTheDocument()
+    expect(screen.getByText('ritardo da decidere')).toBeInTheDocument()
+    expect(righe().map((r) => r.getAttribute('data-stato'))).toEqual(['ritardo_da_decidere', 'non_timbrato', 'puntuale'])
+    expect(within(righe()[0]).getByText(/Entrata 0?8:17 · 17 minuti di ritardo/)).toBeInTheDocument()
+    expect(within(righe()[1]).getByText('Non ha ancora timbrato')).toBeInTheDocument()
+  })
+
+  it('«Comunicato» manda la decisione e la riga si aggiorna dalla risposta del server', async () => {
+    await monta()
+    rispostaScrittura = () => {
+      giorno = {
+        ...giorno, daDecidere: 0,
+        persone: (giorno.persone as Array<Record<string, unknown>>).map((p) =>
+          p.utenteId === 'u3' ? { ...p, stato: 'ritardo_comunicato', decisione: { esito: 'comunicato', decisaDaNome: 'Luisa', decisaIl: '2026-12-10T07:30:00Z' } } : p),
+      }
+      return json({ success: true, id: 'd1' }, 201)
+    }
+    fireEvent.click(within(righe()[0]).getByRole('button', { name: 'Comunicato' }))
+    await waitFor(() => expect(righe()[0].getAttribute('data-stato')).not.toBe('ritardo_da_decidere'))
+    const post = richieste.find((r) => r.metodo === 'POST')!
+    expect(post.url).toBe('/api/admin/timbrature/decisione')
+    expect(post.corpo).toMatchObject({ scuola_id: SEDE, utente_id: 'u3', esito: 'comunicato' })
+    expect(screen.getByText(/Deciso da: Luisa/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Non comunicato' })).not.toBeInTheDocument()
+  })
+
+  it('se il server rifiuta si vede il messaggio e la riga resta com’era, senza un secondo giro di lettura', async () => {
+    await monta()
+    const letture = richieste.filter((r) => r.url.includes('/giorno')).length
+    rispostaScrittura = () => json({ error: 'x', codice: 'GIORNATA_NON_IN_RITARDO' }, 409)
+    fireEvent.click(within(righe()[0]).getByRole('button', { name: 'Comunicato' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(righe()[0].getAttribute('data-stato')).toBe('ritardo_da_decidere')
+    expect(richieste.filter((r) => r.url.includes('/giorno')).length).toBe(letture)
+  })
+
+  it('doppio clic: un solo invio', async () => {
+    await monta()
+    let sblocca: (r: Response) => void = () => {}
+    rispostaScrittura = () => new Promise<Response>((ok) => { sblocca = ok })
+    const pulsante = within(righe()[0]).getByRole('button', { name: 'Comunicato' })
+    fireEvent.click(pulsante)
+    fireEvent.click(pulsante)
+    await act(async () => sblocca(json({ success: true }, 201)))
+    expect(richieste.filter((r) => r.metodo === 'POST')).toHaveLength(1)
+  })
+
+  it('cambiando giorno, finché la nuova risposta non arriva non si mostrano i dati del giorno di prima', async () => {
+    await monta()
+    let nuova: (r: Response) => void = () => {}
+    rispostaGiorno = () => new Promise<Response>((ok) => { nuova = ok })
+    fireEvent.click(screen.getByRole('button', { name: 'Giorno prima' }))
+    expect(await screen.findByText('Carico…')).toBeInTheDocument()
+    expect(screen.queryByText(/Ritardataria/)).not.toBeInTheDocument()
+    await act(async () => nuova(json({ ...giorno, persone: [persona('u9', 'Soloieri', 'puntuale')] })))
+    expect(await screen.findByText(/Soloieri/)).toBeInTheDocument()
+  })
+
+  it('cambiando giorno con una risposta in viaggio, quella vecchia non copre la nuova', async () => {
+    let vecchia: (r: Response) => void = () => {}
+    const iniziale = giorno
+    // La prima lettura (oggi) resta in sospeso; la seconda (giorno prima) risponde subito con un'altra persona.
+    let chiamate = 0
+    rispostaGiorno = () => {
+      chiamate++
+      if (chiamate === 1) return new Promise<Response>((ok) => { vecchia = ok })
+      return json({ ...iniziale, persone: [persona('u9', 'Soloieri', 'puntuale')] })
+    }
+    render(<TimbratureShell scuolaId={SEDE} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Giorno prima' }))
+    await screen.findByText(/Soloieri/)
+    await act(async () => vecchia(json(iniziale)))
+    expect(screen.getByText(/Soloieri/)).toBeInTheDocument()
+    expect(screen.queryByText(/Ritardataria/)).not.toBeInTheDocument()
+  })
+
+  it('«Annulla timbratura» chiede conferma e dice cosa succede; solo dopo il sì parte l’annullo', async () => {
+    await monta()
+    const riga = righe()[0]
+    fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+    fireEvent.click(within(riga).getByRole('button', { name: 'Annulla timbratura' }))
+    expect(within(riga).getByText(/Un annullo non si annulla/)).toBeInTheDocument()
+    expect(richieste.filter((r) => r.metodo === 'POST')).toHaveLength(0)
+    fireEvent.click(within(riga).getByRole('button', { name: 'Sì, annulla' }))
+    await waitFor(() => expect(richieste.some((r) => r.metodo === 'POST')).toBe(true))
+    expect(richieste.find((r) => r.metodo === 'POST')!.corpo).toMatchObject({ solo_annulla: true, sostituisce_id: 't-u3', scuola_id: SEDE })
+  })
+
+  it('con la prova in corso un avviso dice che quei giorni non contano', async () => {
+    giorno = { ...giorno, inProva: true }
+    await monta()
+    expect(screen.getByRole('note')).toHaveTextContent('non contano nei totali')
+  })
+})

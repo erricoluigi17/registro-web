@@ -9,7 +9,7 @@ import { chiama, type Esito } from './chiamate'
  * richiesta è in viaggio, la risposta vecchia arriva, non combacia con la chiave e non si vede (né si scrive).
  * Dopo `ricarica()` i dati già mostrati restano fino all'arrivo dei nuovi: la riga non lampeggia.
  */
-export function usaLettura<T>(indirizzo: string | null): { esito: Esito<T> | null; ricarica: () => void } {
+export function useLettura<T>(indirizzo: string | null): { esito: Esito<T> | null; ricarica: () => void } {
   const t = useTranslations('timbrature')
   const [giro, setGiro] = useState(0)
   const [stato, setStato] = useState<{ chiave: string; esito: Esito<T> } | null>(null)

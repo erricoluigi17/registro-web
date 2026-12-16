@@ -104,14 +104,14 @@ export interface GiornataMese {
 }
 
 export interface RiepilogoMese {
-  giorniLavorati?: number
-  ritardiNonComunicati?: number
-  minutiNonComunicati?: number
-  ritardiComunicati?: number
-  minutiComunicati?: number
-  daDecidere?: number
-  assenze?: number
-  nonTimbrate?: number
+  giorniLavorati: number
+  ritardiNonComunicati: number
+  minutiNonComunicati: number
+  ritardiComunicati: number
+  minutiComunicati: number
+  daDecidere: number
+  assenze: number
+  nonTimbrate: number
 }
 
 export interface PersonaMese {

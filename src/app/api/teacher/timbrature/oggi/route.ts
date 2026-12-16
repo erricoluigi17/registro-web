@@ -1,15 +1,14 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireDocente } from '@/lib/auth/require-staff'
-import { dataCivile } from '@/i18n/config'
 import { logErrore } from '@/lib/logging/logger'
 import { withRoute } from '@/lib/logging/with-route'
 import { nomeSede } from '@/lib/scuole/reali'
 import { createAdminClient } from '@/lib/supabase/server-client'
 import { parseQuery } from '@/lib/validation/http'
-import { inProva, leggiGiornate } from '@/lib/timbrature/dati'
+import { inProva } from '@/lib/timbrature/dati'
 import { informativaVista, VERSIONE_INFORMATIVA } from '@/lib/timbrature/informativa'
-import { prossimoVerso } from '@/lib/timbrature/prossimo'
+import { statoDiOggi } from '@/lib/timbrature/oggi'
 import { regoleSeAccese } from '@/lib/timbrature/sede-insegnante'
 
 /**
@@ -29,7 +28,8 @@ export const GET = withRoute('teacher/timbrature/oggi:GET', async (request: Requ
   const nonAttiva = NextResponse.json({ attiva: false })
 
   const db = await createAdminClient()
-  const regole = await regoleSeAccese(db, auth.user.scuola_id)
+  const adesso = new Date()
+  const regole = await regoleSeAccese(db, auth.user.scuola_id, adesso)
   if (!regole.ok) {
     if (regole.motivo === 'funzione-assente') return nonAttiva
     logErrore({ operazione: OP, stato: 500 }, regole.error)
@@ -44,18 +44,13 @@ export const GET = withRoute('teacher/timbrature/oggi:GET', async (request: Requ
     return NextResponse.json({ error: 'Errore interno', codice: 'ERRORE_INTERNO' }, { status: 500 })
   }
 
-  const adesso = new Date()
-  const giorno = dataCivile(adesso)
-  const g = await leggiGiornate(db, { regole: regole.data, dal: giorno, al: giorno, utenteIds: [auth.user.id], adesso })
-  if (!g.ok) {
-    if (g.motivo === 'funzione-assente') return nonAttiva
-    logErrore({ operazione: OP, stato: 500 }, g.error)
+  const stato = await statoDiOggi(db, { regole: regole.data, utenteId: auth.user.id, adesso })
+  if (!stato.ok) {
+    if (stato.motivo === 'funzione-assente') return nonAttiva
+    logErrore({ operazione: OP, stato: 500 }, stato.error)
     return NextResponse.json({ error: 'Errore interno', codice: 'ERRORE_INTERNO' }, { status: 500 })
   }
-  const oggi = g.data.find((x) => x.giorno === giorno)
-  const turno = oggi?.turno ?? null
-  const timbrature = oggi?.timbrature ?? []
-  const { prossimo, entrataMancante } = prossimoVerso({ giorno, turno, timbrature, adesso })
+  const { giorno, turno, oraAttesa, timbrature, prossimo, entrataMancante } = stato.data
 
   const nomi = new Map<string, string | null>()
   for (const id of new Set(timbrature.map((t) => t.scuolaId))) nomi.set(id, await nomeSede(db, id, OP))
@@ -64,7 +59,8 @@ export const GET = withRoute('teacher/timbrature/oggi:GET', async (request: Requ
     attiva: true,
     inProva: inProva(regole.data, giorno),
     informativa: { versione: VERSIONE_INFORMATIVA, vista: vista.data },
-    turno: turno ? { inizio: turno.inizio, fine: turno.fine } : null,
+    turno,
+    oraAttesa,
     prossimo,
     entrataMancante,
     timbrature: timbrature.map((t) => ({ verso: t.verso, avvenutaIl: t.avvenutaIl, sedeNome: nomi.get(t.scuolaId) ?? null })),

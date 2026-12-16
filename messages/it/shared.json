@@ -768,6 +768,8 @@
   "timbratureCodiceNonValido": "Il codice non è valido o è scaduto. Guarda il nuovo codice sullo schermo e riprova.",
   "timbratureGiaTimbrato": "Hai già timbrato così: non serve ripetere. Se è sbagliato, lo corregge la segreteria.",
   "timbratureInformativaDaLeggere": "Prima di timbrare devi leggere l’informativa.",
+  "timbratureVersoNonAtteso": "La situazione di oggi è cambiata: guarda cosa puoi timbrare adesso.",
+  "timbratureTroppiCodiciSbagliati": "Troppi codici sbagliati oggi: fatti segnare dalla segreteria.",
   "timbratureGiornataNonInRitardo": "Questa giornata non è in ritardo: non c’è niente da decidere.",
   "timbratureVariazioneGiaPresente": "Per quel giorno c’è già una variazione: annullala prima di registrarne un’altra.",
   "timbratureResponsabileNonNominato": "Manca il responsabile delle timbrature di questa sede: la direzione deve indicarlo.",
