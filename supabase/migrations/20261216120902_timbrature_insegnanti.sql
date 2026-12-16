@@ -7,6 +7,10 @@
 --   · SEZIONE 1: le nove tabelle. Tutte con RLS attiva e SENZA policy. I privilegi sono tolti ad `anon`,
 --     `authenticated` e anche a `service_role` (i permessi di default di Supabase danno tutto, TRUNCATE compreso), poi
 --     ridati a `service_role` uno per uno: SELECT, INSERT, UPDATE, DELETE. Ogni chiave esterna ha il suo indice.
+--     Le regole hanno `spenta_dal` (il giorno in cui la sede è stata spenta; solo a sede spenta); una chiusura non si
+--     cancella ma si annulla con la firma (`annullata_da`, `annullata_il`); un indice unico parziale impedisce due
+--     entrate concordate attive per la stessa persona e lo stesso giorno. A `service_role` resta DELETE su tutte le
+--     tabelle: la sede di prova deve poter essere ripulita da `demo_ripristina` (Compito 9).
 --   · SEZIONE 2: `timbrature_personale` e `ritardi_decisioni` non si modificano (un trigger rifiuta ogni UPDATE), non
 --     si svuotano (un trigger per istruzione rifiuta TRUNCATE, che i trigger di riga non vedono) e si cancellano solo
 --     oltre i 12 mesi, o se sono della sede di prova (uuid che comincia per `e2e00000`, la stessa convenzione di
@@ -66,11 +70,14 @@ CREATE TABLE IF NOT EXISTS public.timbrature_regole (
   attiva         boolean NOT NULL DEFAULT false,
   attiva_dal     date,
   prova_fino_al  date,
+  spenta_dal     date,
   qr_secondi     smallint NOT NULL DEFAULT 10,
   cifre_secondi  smallint NOT NULL DEFAULT 20,
   responsabile_id uuid REFERENCES public.utenti(id),
   aggiornata_da  uuid REFERENCES public.utenti(id),
   aggiornata_il  timestamptz NOT NULL DEFAULT now(),
+  -- `attiva_dal` resta la data della prima accensione; `spenta_dal` il giorno in cui la sede è stata spenta.
+  CONSTRAINT timbrature_regole_spenta_chk CHECK (spenta_dal IS NULL OR NOT attiva),
   CONSTRAINT timbrature_regole_qr_secondi_chk CHECK (qr_secondi BETWEEN 5 AND 60),
   CONSTRAINT timbrature_regole_cifre_secondi_chk CHECK (cifre_secondi BETWEEN 5 AND 60)
 );
@@ -196,6 +203,10 @@ CREATE INDEX IF NOT EXISTS variazioni_personale_utente_idx ON public.variazioni_
 CREATE INDEX IF NOT EXISTS variazioni_personale_scuola_idx ON public.variazioni_personale (scuola_id, dal);
 CREATE INDEX IF NOT EXISTS variazioni_personale_registrata_da_idx ON public.variazioni_personale (registrata_da);
 CREATE INDEX IF NOT EXISTS variazioni_personale_annullata_da_idx ON public.variazioni_personale (annullata_da);
+-- Due clic insieme non creano due entrate concordate per lo stesso giorno della stessa persona.
+CREATE UNIQUE INDEX IF NOT EXISTS variazioni_personale_entrata_concordata_unica
+  ON public.variazioni_personale (utente_id, dal)
+  WHERE tipo = 'entrata_concordata' AND annullata_il IS NULL;
 
 -- «Comunicato / non comunicato» lo decide una persona, mai il programma. Ogni decisione è firmata; vale l'ultima,
 -- le precedenti restano leggibili (per questo la tabella non si modifica).
@@ -221,10 +232,15 @@ CREATE TABLE IF NOT EXISTS public.timbrature_chiusure (
   al         date NOT NULL,
   creata_da  uuid REFERENCES public.utenti(id),
   creata_il  timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT timbrature_chiusure_periodo_chk CHECK (al >= dal)
+  -- Una chiusura non si cancella: si annulla con la firma.
+  annullata_da uuid REFERENCES public.utenti(id),
+  annullata_il timestamptz,
+  CONSTRAINT timbrature_chiusure_periodo_chk CHECK (al >= dal),
+  CONSTRAINT timbrature_chiusure_annullo_chk CHECK ((annullata_da IS NULL) = (annullata_il IS NULL))
 );
 CREATE INDEX IF NOT EXISTS timbrature_chiusure_scuola_idx ON public.timbrature_chiusure (scuola_id, dal);
 CREATE INDEX IF NOT EXISTS timbrature_chiusure_creata_da_idx ON public.timbrature_chiusure (creata_da);
+CREATE INDEX IF NOT EXISTS timbrature_chiusure_annullata_da_idx ON public.timbrature_chiusure (annullata_da);
 
 -- La presa visione dell'informativa (art. 4, c. 3, L. 300/1970): senza, non si timbra.
 CREATE TABLE IF NOT EXISTS public.informative_personale_viste (

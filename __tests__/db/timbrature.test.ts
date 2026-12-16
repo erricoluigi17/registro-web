@@ -117,6 +117,8 @@ beforeEach(async () => {
     ALTER TABLE public.ritardi_decisioni ENABLE TRIGGER USER;
     DELETE FROM public.variazioni_personale;
     DELETE FROM public.turni_personale;
+    DELETE FROM public.timbrature_chiusure;
+    DELETE FROM public.timbrature_regole;
     DELETE FROM public.timbrature_orari_sede;
     DELETE FROM public.utenti;
     DELETE FROM public.schools;
@@ -351,6 +353,44 @@ describe('orari e tolleranza', () => {
   })
 })
 
+describe('aggiunte allo schema (spenta_dal, chiusure annullate, entrata concordata unica)', () => {
+  beforeEach(async () => {
+    await db.exec('DELETE FROM public.timbrature_regole; DELETE FROM public.timbrature_chiusure')
+  })
+
+  it('spenta_dal è ammessa solo a sede spenta', async () => {
+    const regole = (attiva: boolean, spenta: string | null) => db.query(
+      'INSERT INTO public.timbrature_regole (scuola_id, attiva, attiva_dal, spenta_dal) VALUES ($1, $2, current_date - 30, $3)', [SEDE, attiva, spenta])
+    expect(await errore(regole(true, '2026-12-01'))).toContain('timbrature_regole_spenta_chk')
+    await regole(false, '2026-12-01')
+    await db.exec('DELETE FROM public.timbrature_regole')
+    await regole(true, null)
+  })
+
+  it('una chiusura si annulla con la firma: o tutti e due i campi o nessuno', async () => {
+    const chiusura = (da: string | null, il: string | null) => db.query(
+      'INSERT INTO public.timbrature_chiusure (scuola_id, dal, al, annullata_da, annullata_il) VALUES ($1, current_date, current_date, $2, $3)', [SEDE, da, il])
+    expect(await errore(chiusura(SEGRETERIA, null))).toContain('timbrature_chiusure_annullo_chk')
+    expect(await errore(chiusura(null, '2026-12-01T10:00:00Z'))).toContain('timbrature_chiusure_annullo_chk')
+    await chiusura(null, null)
+    await chiusura(SEGRETERIA, '2026-12-01T10:00:00Z')
+    expect(await errore(chiusura(ANNA.replace('0002', '0077'), '2026-12-01T10:00:00Z'))).toContain('foreign key')
+  })
+
+  it('due entrate concordate attive per la stessa persona e lo stesso giorno non nascono; annullata o altro tipo sì', async () => {
+    const variazione = (tipo: string, dal: string, annullata = false) => db.query(
+      `INSERT INTO public.variazioni_personale (utente_id, scuola_id, tipo, dal, al, ora, registrata_da, annullata_da, annullata_il)
+       VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8)`,
+      [MARIA, SEDE, tipo, dal, tipo === 'entrata_concordata' ? '09:30' : null, SEGRETERIA, annullata ? SEGRETERIA : null, annullata ? '2026-12-01T10:00:00Z' : null])
+    await variazione('entrata_concordata', '2026-12-10')
+    expect(await errore(variazione('entrata_concordata', '2026-12-10'))).toContain('variazioni_personale_entrata_concordata_unica')
+    await variazione('entrata_concordata', '2026-12-10', true)
+    await variazione('entrata_concordata', '2026-12-11')
+    await variazione('assenza', '2026-12-10')
+    await variazione('assenza', '2026-12-10')
+  })
+})
+
 describe('chiusura ai ruoli del client', () => {
   it('anon e authenticated non hanno privilegi su nessuna delle nove tabelle, RLS attiva', async () => {
     for (const t of TABELLE) {
@@ -437,8 +477,10 @@ describe('timbrature_pulizia', () => {
   })
 
   it('una catena tutta vecchia sparisce insieme', async () => {
-    const a = await inserisci(MARIA, 'entrata', MESI_FA(13))
-    await inserisci(MARIA, 'uscita', `${MESI_FA(13)} + interval '5 minutes'`, { annulla: a })
+    // All'inizio del giorno di Roma di 13 mesi fa: le due righe stanno sempre nello stesso giorno.
+    const giorno13 = `(date_trunc('day', (${MESI_FA(13)}) AT TIME ZONE 'Europe/Rome') AT TIME ZONE 'Europe/Rome')`
+    const a = await inserisci(MARIA, 'entrata', giorno13)
+    await inserisci(MARIA, 'uscita', `${giorno13} + interval '5 minutes'`, { annulla: a })
     const esito = await righe<{ timbrature_pulizia: Record<string, number> }>('SELECT public.timbrature_pulizia()')
     expect(esito[0].timbrature_pulizia.timbrature).toBe(2)
   })

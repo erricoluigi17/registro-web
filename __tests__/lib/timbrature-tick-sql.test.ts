@@ -48,7 +48,7 @@ async function schema(): Promise<void> {
       attiva boolean NOT NULL DEFAULT false,
       attiva_dal date
     );
-    CREATE TABLE public.timbrature_chiusure (scuola_id uuid NOT NULL, dal date NOT NULL, al date NOT NULL);
+    CREATE TABLE public.timbrature_chiusure (scuola_id uuid NOT NULL, dal date NOT NULL, al date NOT NULL, annullata_il timestamptz);
 
     CREATE TABLE public.chiamate_finte (job text, percorso text, timeout_ms integer, segreto text);
     CREATE TABLE public.guasto_finto (attivo boolean);
@@ -202,6 +202,13 @@ describe('timbrature_controllo_tick: le sedi', () => {
     expect(await chiamate()).toEqual([])
     await db.exec('TRUNCATE public.timbrature_chiusure')
     await chiusa(SEDE_A, '2026-12-08', '2026-12-13')
+    await tick(LUNEDI_8)
+    expect(await chiamate()).toEqual(ATTESA)
+  })
+
+  it('una chiusura ANNULLATA non ferma il giro', async () => {
+    await sede(SEDE_A)
+    await db.query('INSERT INTO public.timbrature_chiusure (scuola_id, dal, al, annullata_il) VALUES ($1, $2, $3, now())', [SEDE_A, '2026-12-14', '2026-12-14'])
     await tick(LUNEDI_8)
     expect(await chiamate()).toEqual(ATTESA)
   })

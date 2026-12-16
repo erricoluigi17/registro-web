@@ -15,7 +15,7 @@
 -- LA CONDIZIONE DI LAVORO (il server si chiama solo se valgono TUTTE):
 --   1. a Roma è un giorno da lunedì a sabato, fra le 6:30 e le 19:30 (l'avviso del mattino non ha senso di notte né la domenica);
 --   2. esiste una sede con le timbrature accese (`attiva`), accese già da oggi (`attiva_dal` vuota o non futura) e NON chiusa
---      oggi (nessuna riga di `timbrature_chiusure` che copra il giorno).
+--      oggi (nessuna riga di `timbrature_chiusure` non annullata che copra il giorno).
 --   Tutto il resto (orari, turni, assenze) lo decide il server: qui basta non chiamarlo a sede ferma, che sono ~17 ore su 24 e
 --   tutta la domenica.
 --
@@ -67,6 +67,7 @@ begin
        and not exists (
          select 1 from public.timbrature_chiusure c
           where c.scuola_id = r.scuola_id and c.dal <= v_oggi and c.al >= v_oggi
+             and c.annullata_il is null
        )
   ) then
     return;
