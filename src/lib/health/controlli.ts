@@ -492,6 +492,24 @@ export const JOB_CRON_NON_SORVEGLIATI: readonly { nome: string; perche: string }
             'per consensi-retention, audit-docente-retention e app-log-bonifica-pii. Li sorveglia ' +
             'tutti `cron-esiti` (cron_ultimo_esito) con la finestra della loro cadenza.',
     },
+    {
+        nome: 'timbrature-controllo',
+        perche:
+            'OGNI 5 MINUTI (`*/5 * * * *`), ma `timbrature_controllo_tick` chiama la route SOLO se una sede con le ' +
+            'timbrature accese è in orario (lunedì-sabato 6:30-19:30 di Roma, sede non chiusa): con le sedi spente, ' +
+            'di notte e la domenica il battito della route non esiste, e non è un guasto. Sorvegliato qui, sarebbe un ' +
+            'allarme che suona da solo. Lo sorveglia `cron-esiti` (cron_ultimo_esito): è nell’elenco dichiarato dei ' +
+            'job «a coda vuota» di `salute_cron_esiti`, quindi per lui conta anche il giro SQL riuscito che non ha chiamato.',
+    },
+    {
+        nome: 'timbrature-pulizia',
+        perche:
+            'NOTTURNO di sola SQL (`40 2 * * *`, `timbrature_pulizia()`): il battito `cron:timbrature-pulizia` lo scrive ' +
+            'la funzione, ma il job è nato il 16/12/2026 e il primo giro è la notte successiva: finché in `app_log` non c’è ' +
+            'una riga `ok`, sorvegliarlo da qui manderebbe /api/health in `degradato` su un guasto che non c’è. Entra in ' +
+            '`JOB_CRON` con `finestraMs: 26 * ORA` (come gli altri notturni) dopo il primo battito visto. Intanto lo ' +
+            'sorveglia `cron-esiti` (cron_ultimo_esito).',
+    },
 ]
 
 /** La finestra più larga: quanto indietro serve leggere `app_log` per coprirle tutte. */
