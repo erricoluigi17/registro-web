@@ -175,6 +175,15 @@ risultati ci sono solo uuid e conteggi. Si chiamano con una `SELECT`, che il fre
    transazione, un errore annulla tutto.
 5. **Controllo**: `SELECT * FROM public.demo_controllo('D');` → tutte le righe `ok = true`. Ripetere il passo 4 non cambia niente e non dà errore.
 
+6. **Timbrature delle insegnanti** (migrazione `20261216130645_demo_ripristina_timbrature.sql`). `demo_ripristina` non le conosce: se la Demo ha
+   avuto le timbrature accese, o una prova con QR, codici, turni, chiusure o decisioni sui ritardi, si ripuliscono con una funzione a parte, **dopo** i passi
+   precedenti. Prima **a secco**: `SELECT public.demo_ripristina_timbrature('D');` → l'esito giusto è **un errore** `DEMO_PROVA_A_SECCO` con i
+   conteggi per tabella (si leggono; non resta scritto niente). Poi **quella vera**: `SELECT public.demo_ripristina_timbrature('D', false);` → restituisce
+   i conteggi. Toglie, per la sede `D`, le righe delle otto tabelle con `scuola_id` e la presa visione delle persone di quella sede; **la Demo torna con le
+   timbrature spente** (senza riga in `timbrature_regole`). Una sede il cui uuid non comincia per `e2e00000` è rifiutata (`DEMO_SEDE_NON_DI_PROVA`). Se un'altra sede ha
+   una timbratura che corregge una della Demo, la funzione si ferma con un errore di chiave esterna e non toglie niente: si guarda quella riga, non si aggira.
+   Una `SELECT` per volta, come le altre.
+
 **Ogni funzione si chiama da sola**, una `SELECT` per volta, non dentro un blocco di più istruzioni dell'editor: per giudicare subito i vincoli
 differiti la funzione li mette «immediati» e li rimette «differiti» (solo quelli nati differiti), e l'interruttore `anno_chiuso.oblio` torna al valore
 che aveva. Sono locali alla transazione, ma un blocco di più istruzioni condivide la transazione e ne risentirebbe.
