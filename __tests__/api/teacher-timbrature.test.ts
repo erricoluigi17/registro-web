@@ -389,6 +389,13 @@ describe('POST /api/teacher/timbrature', () => {
 describe('GET /api/teacher/timbrature?mese', () => {
   const mese = (query = '?mese=2026-11') => GET(richiesta(`/api/teacher/timbrature${query}`, 'GET'))
 
+  it('tabelle assenti (database non migrato): 409 TIMBRATURE_SPENTE, mai 500', async () => {
+    h.errori = { timbrature_regole: { code: 'PGRST205', message: 'tabella assente' } }
+    const res = await mese()
+    expect(res.status).toBe(409)
+    expect((await res.json()).codice).toBe('TIMBRATURE_SPENTE')
+  })
+
   it('restituisce solo il mese di chi è in sessione, anche se si chiede un altro utente', async () => {
     h.db.timbrature_personale = [
       { id: 'a', utente_id: IO, scuola_id: SEDE_A, verso: 'entrata', avvenuta_il: '2026-11-10T06:55:00Z', metodo: 'qr', annulla_id: null, solo_annulla: false },

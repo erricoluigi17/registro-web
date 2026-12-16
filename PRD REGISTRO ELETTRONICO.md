@@ -28,7 +28,7 @@
 - Far leggere l'informativa alle insegnanti e dire loro che usare il telefono è una scelta: altrimenti la segreteria le segna a mano.
 - Decidere: se la segreteria può aprire solo gli ultimi 60 giorni; come conservare e cancellare i file Excel scaricati; chi cambia sede a metà mese compare per tutto il mese nella sede nuova.
 - Provare la fotocamera su un iPhone vero, sulla Demo, dopo il merge (richiede la pagina servita da `app.kidville.it`); finché non è fatto su iPhone si usano le cifre. App Android 1.3 da firmare sull'altro Mac.
-- Applicare al database della CI, con il workflow «DB migrate (CI)» e in quest'ordine, `supabase/ci/utenti_archiviato_il_solo_ci.sql` e poi `supabase/migrations/20261216120902_timbrature_insegnanti.sql`: senza, la prova E2E completa FALLISCE dicendolo (non si salta).
+- Applicare al database della CI, con il workflow «DB migrate (CI)», `supabase/migrations/20261216120902_timbrature_insegnanti.sql` (il solo prerequisito): senza, la prova E2E completa FALLISCE dicendolo (non si salta).
 
 ---
 

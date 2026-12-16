@@ -49,6 +49,9 @@ vi.mock('@/lib/logging/logger', async (originale) => {
 
 import { GET as ESPORTA } from '@/app/api/admin/timbrature/esporta/route'
 import { GET as MESE } from '@/app/api/admin/timbrature/mese/route'
+import { GET as GIORNO } from '@/app/api/admin/timbrature/giorno/route'
+import { GET as TURNI } from '@/app/api/admin/timbrature/turni/route'
+import { GET as CHIUSURE } from '@/app/api/admin/timbrature/chiusure/route'
 import { GET as REGOLE_GET, PUT as REGOLE_PUT } from '@/app/api/admin/timbrature/regole/route'
 
 const come = (id: string, role: string, scuola = SEDE_A) => { h.utente = { id, role, scuola_id: scuola } }
@@ -137,6 +140,20 @@ describe('mese ed esporta: solo il responsabile', () => {
   it('mese: la tabella assente è funzione spenta (409), mai 500', async () => {
     h.errori.timbrature_regole = { code: '42P01', message: 'relation does not exist' }
     const res = await MESE(get('mese', '?mese=2026-11'))
+    expect(res.status).toBe(409)
+    expect((await res.json()).codice).toBe('TIMBRATURE_SPENTE')
+  })
+})
+
+describe('database non migrato (tabella assente PGRST205): funzione spenta, mai 500', () => {
+  it.each([
+    ['regole', () => REGOLE_GET(get('regole', `?scuola_id=${SEDE_A}`))],
+    ['giorno', () => GIORNO(get('giorno', `?scuola_id=${SEDE_A}&giorno=2026-11-10`))],
+    ['turni', () => TURNI(get('turni', `?scuola_id=${SEDE_A}`))],
+    ['chiusure', () => CHIUSURE(get('chiusure', `?scuola_id=${SEDE_A}`))],
+  ])('GET %s: 409 TIMBRATURE_SPENTE', async (_nome, chiama) => {
+    h.errori.timbrature_regole = { code: 'PGRST205', message: 'tabella assente' }
+    const res = await chiama()
     expect(res.status).toBe(409)
     expect((await res.json()).codice).toBe('TIMBRATURE_SPENTE')
   })

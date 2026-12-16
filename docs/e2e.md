@@ -133,11 +133,11 @@ via `notifiche_galleria_accoda`, la programmazione dei video né il giro di ogni
 genitore nel codice, avviso per la via precedente). `e2e/gallery-programmata.spec.ts` prova il giro maestra → genitore con
 «Pubblica subito»; il resto si prova in `__tests__/db/`.
 
-**Timbrature delle insegnanti.** Il database della CI ha bisogno di due file, da applicare con «DB migrate (CI)» in quest'ordine:
-`supabase/ci/utenti_archiviato_il_solo_ci.sql` (la sola colonna `utenti.archiviato_il`, che la CI non ha) e poi
-`supabase/migrations/20261216120902_timbrature_insegnanti.sql`, applicata così com'è (lo prova `__tests__/db/timbrature-ci.test.ts`).
-`e2e/timbrature.spec.ts` senza quelle tabelle **fallisce** con la frase che nomina i due file, non si salta; la funzione spenta,
-senza 500, la provano i test delle route. La prova rimette la sede spenta anche andando in timeout (`afterEach`).
+**Timbrature delle insegnanti.** Il database della CI ha bisogno di un solo file, da applicare con «DB migrate (CI)»:
+`supabase/migrations/20261216120902_timbrature_insegnanti.sql`, così com'è (lo prova `__tests__/db/timbrature-ci.test.ts`;
+`utenti.archiviato_il` sulla CI c'è già). `e2e/timbrature.spec.ts` senza quelle tabelle **fallisce** con la frase che nomina il
+file, non si salta; la funzione spenta, senza 500, la provano i test delle route. La prova rimette la sede spenta anche
+andando in timeout (`afterEach`).
 
 ## Note e gotcha
 

@@ -26,8 +26,8 @@ import { attesaMezzanotteMs } from './helpers/mezzanotte';
 // (`/api/schermo/codice`, con il cookie di quel contesto). Cambiano ogni 20 secondi: si leggono subito prima di
 // scriverle; se il server risponde «codice scaduto» si rileggono una volta.
 //
-// DATABASE DELLA CI. Le tabelle esistono solo se sono stati applicati, con «DB migrate (CI)» e in quest'ordine,
-// `supabase/ci/utenti_archiviato_il_solo_ci.sql` e `supabase/migrations/20261216120902_timbrature_insegnanti.sql`.
+// DATABASE DELLA CI. Le tabelle esistono solo se è stata applicata, con «DB migrate (CI)», la migrazione
+// `supabase/migrations/20261216120902_timbrature_insegnanti.sql` (è il solo prerequisito: `utenti.archiviato_il` sulla CI c'è già).
 // Senza, la prova FALLISCE dicendolo: un verde per «saltata» nasconderebbe che la funzione non è mai stata provata.
 // (Che a tabelle assenti la funzione resti spenta, senza 500, lo provano i test delle route, non questo.)
 //
@@ -92,12 +92,11 @@ async function leggiRegole(richieste: APIRequestContext): Promise<Regole> {
   const res = await richieste.get(URL_REGOLE);
   if (res.status() === 409 && (await res.json()).codice === 'TIMBRATURE_SPENTE') {
     throw new Error(
-      'Il database della CI non ha le tabelle delle timbrature — non è un difetto del codice. Vanno applicati con il workflow ' +
-        '«DB migrate (CI)» (`migrate-ci.yml`, a mano), in quest\'ordine: `supabase/ci/utenti_archiviato_il_solo_ci.sql`, poi ' +
-        '`supabase/migrations/20261216120902_timbrature_insegnanti.sql`.',
+      'Il database della CI non ha le tabelle delle timbrature — non è un difetto del codice. Va applicata con il workflow ' +
+        '«DB migrate (CI)» (`migrate-ci.yml`, a mano) la migrazione `supabase/migrations/20261216120902_timbrature_insegnanti.sql`.',
     );
   }
-  expect(res.status(), 'GET regole').toBe(200);
+  expect(res.status(), `GET regole: ${await res.text()}`).toBe(200);
   return (await res.json()) as Regole;
 }
 
