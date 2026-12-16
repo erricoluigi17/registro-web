@@ -13,7 +13,7 @@ import { migrazione } from '../lib/sql-da-migrazioni'
  * Esito (16/12/2026): la migrazione NON ha bisogno di una copia ridotta in `supabase/ci/`: ogni oggetto è creato con
  * `IF NOT EXISTS`, `OR REPLACE` o `DROP … IF EXISTS`, e i corpi delle funzioni che citano `app_log` si risolvono solo
  * quando girano. Se un giorno la migrazione cita un oggetto che la CI non ha FUORI dai corpi (una chiave esterna, un
- * indice su una tabella assente, un'estensione), questo test diventa rosso e allora serve `supabase/ci/timbrature_solo_ci.sql`
+ * indice su una tabella assente, un'estensione), questo test diventa rosso e allora serve un file solo-CI in `supabase/ci/`
  * con un test di confronto come `galleria-programmata-ci.test.ts`.
  *
  * Solo uuid inventati: il repository è pubblico.
