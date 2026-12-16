@@ -6,9 +6,6 @@ vi.mock('@/lib/logging/logger', () => ({ ...log, EVENTI_PERSISTITI: new Set(['cr
 const notifiche = vi.hoisted(() => ({ notificaEvento: vi.fn<(...a: unknown[]) => Promise<void>>() }))
 vi.mock('@/lib/notifiche/triggers', () => notifiche)
 
-const push = vi.hoisted(() => ({ eseguiDispatch: vi.fn<(...a: unknown[]) => Promise<unknown>>() }))
-vi.mock('@/lib/push/dispatch', () => push)
-
 const staff = vi.hoisted(() => ({ staffScuola: vi.fn<(...a: unknown[]) => Promise<string[]>>() }))
 vi.mock('@/lib/notifiche/destinatari', () => staff)
 
@@ -57,12 +54,13 @@ const decidi = (giornate: GiornataPersona[], alle: string, schermo: StatoSchermo
   decidiMessaggi({ regole, sedeNome: 'Kidville Aversa', giornate, schermo, adesso: ora(alle) })
 const tipi = (m: { tipo: string }[]) => m.map((x) => x.tipo)
 
+// Due su cinque hanno già timbrato: restano tre senza entrata, ma non «nessuna ha timbrato».
+const cinque = () => [
+  ...gruppo(2, { stato: 'puntuale', entrata: istante('07:58') }).map((g, i) => ({ ...g, utenteId: `bbbbbbbb-0000-4000-8000-${String(i).padStart(12, '0')}` })),
+  persona(3), persona(4), persona(5),
+]
+
 describe('decidiMessaggi · le entrate', () => {
-  // Due su cinque hanno già timbrato: restano tre senza entrata, ma non «nessuna ha timbrato».
-  const cinque = () => [
-    ...gruppo(2, { stato: 'puntuale', entrata: istante('07:58') }).map((g, i) => ({ ...g, utenteId: `bbbbbbbb-0000-4000-8000-${String(i).padStart(12, '0')}` })),
-    persona(3), persona(4), persona(5),
-  ]
 
   it('alle 08:04 niente', () => {
     expect(decidi(cinque(), '08:04')).toEqual([])
@@ -166,6 +164,86 @@ describe('decidiMessaggi · le entrate', () => {
   })
 })
 
+describe('decidiMessaggi · correzioni 1', () => {
+  it('il corpo dice «Attesa» con una persona e «Attese» con più persone', () => {
+    const una = decidi([persona(1), ...gruppo(2, { stato: 'puntuale', entrata: istante('07:55') }).map((g, i) => ({ ...g, utenteId: `eeeeeeee-0000-4000-8000-${String(i).padStart(12, '0')}` }))], '08:10')
+    expect(una.find((x) => x.tipo === 'timbrature_non_timbrate')?.corpo).toMatch(/^Attesa alle 08:00\./)
+    const piu = decidi(cinque(), '08:10')
+    expect(piu.find((x) => x.tipo === 'timbrature_non_timbrate')?.corpo).toMatch(/^Attese alle 08:00\./)
+  })
+
+  it('«nessuna timbratura» solo se in TUTTA la sede nessuno ha timbrato: chi attacca alle 7:30 e ha timbrato esclude l’avviso', () => {
+    const presto = persona(9, { oraAttesa: '07:30', turno: { inizio: '07:30', fine: '15:30', tolleranzaMin: 10 }, stato: 'puntuale', entrata: istante('07:28') })
+    const tutte = [presto, ...gruppo(3)]
+    expect(tipi(decidi(tutte, '08:05'))).toEqual(['timbrature_promemoria', 'timbrature_promemoria', 'timbrature_promemoria'])
+    const m = decidi(tutte, '08:10')
+    expect(tipi(m)).toContain('timbrature_non_timbrate')
+    expect(tipi(m)).not.toContain('timbrature_nessuna')
+    expect(m.find((x) => x.tipo === 'timbrature_non_timbrate')?.titolo).toBe('3 insegnanti non hanno ancora timbrato · Aversa')
+  })
+
+  it('schermo spento dalla sera prima: UN avviso per tutta la giornata (stessa chiave a ogni giro)', () => {
+    const sera = { vistoIl: '2026-12-13T16:00:00.000Z' }
+    const momenti = ['07:45', '08:10', '09:10', '10:30', '15:00'].map((h) => decidi(gruppo(3), h, sera)[0].momento)
+    expect(new Set(momenti).size).toBe(1)
+    expect(momenti[0]).toBe('s2026-12-13T16:00:00.000Z')
+  })
+
+  it('si riaccende alle 9 e si rispegne alle 11: un SECONDO avviso, con un’altra chiave', () => {
+    const primo = decidi(gruppo(3), '08:10', { vistoIl: '2026-12-13T16:00:00.000Z' })[0]
+    const secondo = decidi(gruppo(3), '11:10', { vistoIl: istante('10:58') })[0]
+    expect(secondo.tipo).toBe('timbrature_schermo_spento')
+    expect(secondo.momento).not.toBe(primo.momento)
+  })
+
+  it('schermo mai abbinato: chiave fissa per il giorno', () => {
+    expect(decidi(gruppo(3), '08:10', null)[0].momento).toBe(decidi(gruppo(3), '12:00', null)[0].momento)
+  })
+
+  it('uscita: chi esce alle 12 e rientra alle 13 riceve il promemoria alle 16:15 (conta l’ULTIMA timbratura)', () => {
+    const t = (id: string, verso: 'entrata' | 'uscita', hhmm: string) => ({ id, verso, avvenutaIl: istante(hhmm), metodo: 'qr' as const, scuolaId: SEDE, annullaId: null, soloAnnulla: false })
+    const rientrata = persona(1, {
+      stato: 'puntuale',
+      entrata: istante('07:58'),
+      uscita: istante('12:00'),
+      timbrature: [t('a', 'entrata', '07:58'), t('b', 'uscita', '12:00'), t('c', 'entrata', '13:00')],
+    })
+    const m = decidi([rientrata], '16:15')
+    expect(m).toHaveLength(1)
+    expect(m[0].titolo).toBe('Ricordati di timbrare l’uscita')
+    const uscita = persona(2, { stato: 'puntuale', entrata: istante('07:58'), uscita: istante('16:02'), timbrature: [t('d', 'entrata', '07:58'), t('e', 'uscita', '16:02')] })
+    expect(decidi([uscita], '16:15')).toEqual([])
+  })
+
+  it('sede accesa a metà mattina (stesso giorno): niente avvisi per le ore attese prima dell’accensione', () => {
+    const accesa = (aggiornataIl: string | null, giorno = GIORNO) =>
+      decidiMessaggi({ regole: { ...regole, attivaDal: giorno }, aggiornataIl, sedeNome: 'Kidville Aversa', giornate: cinque(), schermo: { vistoIl: istante('08:24') }, adesso: ora('08:25') })
+    expect(accesa(istante('08:20'))).toEqual([])
+    // acceso prima del momento del messaggio: parte
+    expect(tipi(accesa(istante('08:07')))).toContain('timbrature_non_timbrate')
+    // accesa un altro giorno, o informazione assente: vale la finestra dei 60 minuti
+    expect(tipi(accesa(istante('08:20'), '2026-12-01'))).toContain('timbrature_non_timbrate')
+    expect(tipi(accesa(null))).toContain('timbrature_non_timbrate')
+  })
+
+  it('il lunedì dopo il cambio d’ora (29/03/2027, Roma UTC+2): il turno resta alle 8 di Roma', () => {
+    const giorno = '2027-03-29'
+    const alle = (utc: string) => new Date(`${giorno}T${utc}:00Z`)
+    // Due su cinque hanno timbrato alle 07:58 di Roma (05:58 UTC): restano tre senza entrata, ma non «nessuna ha timbrato».
+    const g = [
+      ...gruppo(2, { stato: 'puntuale', entrata: alle('05:58').toISOString() }).map((x, i) => ({ ...x, utenteId: `ffffffff-0000-4000-8000-${String(i).padStart(12, '0')}` })),
+      persona(3), persona(4), persona(5),
+    ].map((x) => ({ ...x, giorno }))
+    const r = { ...regole, attivaDal: '2027-03-01' }
+    const chiama = (utc: string) => decidiMessaggi({ regole: r, sedeNome: 'Kidville Aversa', giornate: g, schermo: { vistoIl: alle(utc).toISOString() }, adesso: alle(utc) })
+    expect(chiama('06:04')).toEqual([]) // 08:04 a Roma
+    expect(tipi(chiama('06:05'))).toEqual(Array(3).fill('timbrature_promemoria'))
+    expect(tipi(chiama('06:10'))).toContain('timbrature_non_timbrate')
+    // l'ora solare di prima non conta più: alle 07:05 UTC sono le 09:05 a Roma, e l'avviso delle 08:10 è oltre la finestra
+    expect(chiama('07:10')).toEqual([])
+  })
+})
+
 describe('decidiMessaggi · lo schermo', () => {
   it('schermo mai abbinato dentro la finestra: un avviso e ZERO messaggi sulle persone', () => {
     const m = decidi(gruppo(5), '08:10', null)
@@ -187,11 +265,10 @@ describe('decidiMessaggi · lo schermo', () => {
     expect(tipi(decidi(gruppo(2, { stato: 'puntuale', entrata: istante('07:55'), uscita: istante('16:00') }), '16:01', null))).toEqual([])
   })
 
-  it('lo stesso avviso non cambia momento nell’ora: due giri di fila hanno la stessa chiave', () => {
+  it('due giri di fila hanno la stessa chiave', () => {
     const a = decidi(gruppo(2), '08:10', null)[0]
     const b = decidi(gruppo(2), '08:15', null)[0]
     expect(a.momento).toBe(b.momento)
-    expect(decidi(gruppo(2), '09:10', null)[0].momento).not.toBe(a.momento)
   })
 })
 
@@ -225,9 +302,8 @@ function dbFinto(o: { sedi?: unknown; schermi?: { data?: unknown; error?: unknow
 }
 
 beforeEach(() => {
-  for (const m of [log.logEvento, log.logErrore, notifiche.notificaEvento, push.eseguiDispatch, staff.staffScuola, dati.leggiRegole, dati.leggiGiornate]) m.mockReset()
+  for (const m of [log.logEvento, log.logErrore, notifiche.notificaEvento, staff.staffScuola, dati.leggiRegole, dati.leggiGiornate]) m.mockReset()
   notifiche.notificaEvento.mockResolvedValue(undefined)
-  push.eseguiDispatch.mockResolvedValue({ ok: true })
   staff.staffScuola.mockResolvedValue([SEGR, RESP])
   dati.leggiRegole.mockResolvedValue({ ok: true, data: [regole] })
   dati.leggiGiornate.mockResolvedValue({ ok: true, data: [persona(1), persona(2), persona(3, { stato: 'puntuale', entrata: istante('07:58') }), persona(4)] })
