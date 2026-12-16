@@ -479,7 +479,7 @@ export function posterioriCheContengono(
 // 2026-12-12 · Pagina `/visita` (PR #338): `20261212170808_crm_richiesta_sito.sql`. Rinominata riallineando il ramo a main: la version era 20261210092500, PIÙ
 // VECCHIA delle due migrazioni della galleria già in produzione (stesso caso del 13/11). `20261211110900_crm_non_comunicare_annunci.sql` (due colonne e un
 // indice non unico) non è dichiarata: nessuna guardia la vede. L'ordine fra le due non conta: nessuna usa ciò che crea l'altra.
-// SVUOTATA il 16/12/2026 (PR di pulizia dopo il merge di #347, `1b3aefc9`; assorbe anche la pulizia di #338, rimasta ferma): le cinque migrazioni in attesa
+// SVUOTATA il 16/12/2026 (PR di pulizia dopo il merge di #347, `1b3aefc9`; assorbe anche la pulizia di #338, rimasta ferma): le cinque migrazioni posteriori alla fotografia, due delle quali dichiarate in attesa
 // (`20261211110900_crm_non_comunicare_annunci`, `20261212170808_crm_richiesta_sito`, `20261216120902_timbrature_insegnanti`, `20261216123200_timbrature_cron`,
 // `20261216130645_demo_ripristina_timbrature`) sono registrate in produzione, una riga ciascuna con la version del file, e le undici fotografie sono rigenerate
 // dal database (sola lettura). Cambiano: migrazioni 285 -> 290; indici unici 301 -> 315 (+14: nove chiavi primarie e cinque unici delle tabelle nuove); chiavi

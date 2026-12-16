@@ -22,7 +22,7 @@
 //
 // ─── IL FATTO DA CUI NASCE ──────────────────────────────────────────────────
 //
-// `utenti.id` è FK verso `auth.users(id)` con `ON DELETE CASCADE`, e 77 chiavi
+// `utenti.id` è FK verso `auth.users(id)` con `ON DELETE CASCADE`, e 101 chiavi
 // esterne puntano a `utenti(id)`. Una cancellazione vera quindi:
 //   • viene RIFIUTATA da Postgres se esiste una riga su una FK `NO ACTION`
 //     (diario, presenze, valutazioni, registro, firme, pagamenti…);
