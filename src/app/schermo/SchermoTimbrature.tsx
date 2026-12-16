@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
+import { dataCivile } from '@/i18n/config'
 import { logClient, nomeErrore } from '@/lib/logging/client'
+import { conTetto } from '@/lib/logging/tetto'
 import { fuoriOrario, oraDiRoma } from '@/lib/timbrature/schermo-orario'
 import { VERSIONE_BUNDLE } from '@/lib/versione/deploy'
 
@@ -23,12 +25,20 @@ const LENTO_MS = 5 * 60_000
 const SPENTO_MS = 60_000
 // Dopo il primo errore (un timeout, un singolo guasto di rete) si riprova presto; poi ogni 10 secondi.
 const PRIMA_RIPROVA_MS = 2_000
-const CHIAVE_RICARICA = 'kv_schermo_ricaricato_per'
 const PAUSA_MINIMA_MS = 1_000
-// Una richiesta (intestazioni E corpo) che non risponde entro 5 secondi è un errore: altrimenti un codice scaduto resterebbe a schermo.
+const CHIAVE_RICARICA = 'kv_schermo_ricaricato'
+const DIECI_MINUTI_MS = 10 * 60_000
+
+// Una richiesta (intestazioni E corpo) che non risponde entro 5 secondi è un errore: altrimenti un codice scaduto
+// resterebbe a schermo.
 const TEMPO_MASSIMO_MS = 5_000
 // Il server accetta anche il codice della finestra appena passata: due secondi di tolleranza, non di più.
 const MARGINE_MS = 2_000
+
+/** `fetch` con il tetto di 5 secondi (`conTetto`: vale anche per la lettura del corpo, che si interrompe con il segnale). */
+function fetchConTetto(url: string): Promise<Response> {
+  return fetch(url, conTetto(url, { cache: 'no-store' }, TEMPO_MASSIMO_MS))
+}
 
 interface Dati {
   sede: string | null
@@ -77,6 +87,8 @@ export function SchermoTimbrature() {
   const ripeti = useRef<() => void>(() => undefined)
   const eraOk = useRef(true)
   const fallimenti = useRef(0) // errori di fila: il primo si riprova dopo 2 s
+  const controlloInVolo = useRef(false)
+  const ultimoControlloErrore = useRef(0)
   const versioneNotte = useRef(false) // una sola verifica del rilascio per notte
   const albaChiesta = useRef(false) // all'alba una sola richiesta, non una a ogni tic finché non risponde
 
@@ -101,25 +113,43 @@ export function SchermoTimbrature() {
     return () => clearInterval(id)
   }, [])
 
-  // La pagina resta aperta per settimane e non passa mai da `ControlloVersione` (niente sessione, mai nascosta):
-  // di NOTTE, una volta sola, confronta il suo bundle con il rilascio servito e si ricarica se sono diversi.
-  const verificaRilascio = useCallback(() => {
-    if (versioneNotte.current || !VERSIONE_BUNDLE) return
-    versioneNotte.current = true
+  // La pagina resta aperta per settimane e non passa mai da `ControlloVersione` (niente sessione, mai nascosta).
+  // Confronta il suo bundle con il rilascio servito e si ricarica se sono diversi, in due casi soltanto:
+  //  - di NOTTE (stato «fuori»), una volta per notte;
+  //  - dopo un ERRORE, a qualunque ora, al massimo una volta ogni 10 minuti: un rilascio che cambia la risposta
+  //    dell'API fa fallire il codice vecchio, e uno schermo che non mostra niente non perde niente a ricaricarsi.
+  // Con i codici a schermo non si arriva mai qui: di giorno non si ricarica.
+  const verificaRilascio = useCallback((origine: 'notte' | 'errore') => {
+    if (!VERSIONE_BUNDLE || controlloInVolo.current) return
+    if (origine === 'notte' && versioneNotte.current) return
+    if (origine === 'errore') {
+      const ora = Date.now()
+      if (ora - ultimoControlloErrore.current < DIECI_MINUTI_MS) return
+      ultimoControlloErrore.current = ora
+    }
+    controlloInVolo.current = true
     void (async () => {
       try {
         const res = await fetch('/api/versione', { cache: 'no-store' })
         if (!res.ok) throw new Error(`versione-http-${res.status}`)
         const corpo = (await res.json()) as { versione?: string | null }
+        // «Fatto per stanotte» solo dopo una lettura riuscita: se la rete manca si riprova al giro dopo.
+        if (origine === 'notte') versioneNotte.current = true
         const servita = corpo.versione
         if (!servita || servita === VERSIONE_BUNDLE) return
-        // Mai di giorno, e mai due volte per lo stesso rilascio (niente cicli se il server servisse sempre un'altra versione).
-        if (!fuoriOrario(new Date(Date.now() + scarto.current))) return
-        if (sessionStorage.getItem(CHIAVE_RICARICA) === servita) return
-        sessionStorage.setItem(CHIAVE_RICARICA, servita)
+        // Al massimo un tentativo al giorno (di Roma) per rilascio: niente cicli, ma neppure un rilascio perso per sempre
+        // se la ricarica è finita su una copia vecchia in cache.
+        const chiave = `${servita}|${dataCivile(new Date())}`
+        if (sessionStorage.getItem(CHIAVE_RICARICA) === chiave) return
+        // La pagina deve essere raggiungibile: altrimenti al mattino resterebbe quella offline, che non torna da sola.
+        const prova = await fetchConTetto('/schermo')
+        if (!prova.ok) throw new Error(`schermo-http-${prova.status}`)
+        sessionStorage.setItem(CHIAVE_RICARICA, chiave)
         window.location.reload()
       } catch (err) {
-        logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-schermo-versione-non-letta', campi: { tipo: nomeErrore(err) } })
+        logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-schermo-ricarica-annullata', campi: { tipo: nomeErrore(err) } })
+      } finally {
+        controlloInVolo.current = false
       }
     })()
   }, [])
@@ -133,28 +163,11 @@ export function SchermoTimbrature() {
     // Si chiede SEMPRE: l'ora di Roma la decide il server (il computer può essere indietro o avanti). Di notte la
     // risposta c'è ma non si mostra, e si richiede ogni 5 minuti.
     try {
-      const controllo = new AbortController()
-      let scaduta: ReturnType<typeof setTimeout> | undefined
-      const limite = new Promise<never>((_, rifiuta) => {
-        scaduta = setTimeout(() => {
-          controllo.abort()
-          rifiuta(new Error('timeout'))
-        }, TEMPO_MASSIMO_MS)
-      })
-      let res: Response
-      let j: RispostaCodice | null = null
-      try {
-        const lettura = (async () => {
-          const r = await fetch('/api/schermo/codice', { cache: 'no-store', credentials: 'same-origin', signal: controllo.signal })
-          const corpo = r.status === 401 || r.status === 409 ? null : ((await r.json().catch(() => null)) as RispostaCodice | null)
-          return { r, corpo }
-        })()
-        const esito = await Promise.race([lettura, limite])
-        res = esito.r
-        j = esito.corpo
-      } finally {
-        clearTimeout(scaduta)
-      }
+      // Un solo tetto per intestazioni E corpo: se il corpo si blocca, la lettura cade con lo stesso segnale.
+      const url = '/api/schermo/codice'
+      const res = await fetch(url, conTetto(url, { cache: 'no-store', credentials: 'same-origin' }, TEMPO_MASSIMO_MS))
+      const j: RispostaCodice | null =
+        res.status === 401 || res.status === 409 ? null : ((await res.json()) as RispostaCodice | null)
       if (mio !== giro.current) return
       if (res.status === 401 || res.status === 409) {
         setDati(null)
@@ -181,7 +194,7 @@ export function SchermoTimbrature() {
         setStato('fuori')
         albaChiesta.current = false // risponde ancora «notte»: il prossimo tic può richiedere di nuovo
         prossimo(LENTO_MS)
-        verificaRilascio()
+        verificaRilascio('notte')
         return
       }
       setDati({
@@ -205,6 +218,7 @@ export function SchermoTimbrature() {
         eraOk.current = false
       }
       prossimo(fallimenti.current++ === 0 ? PRIMA_RIPROVA_MS : RIPROVA_MS)
+      verificaRilascio('errore')
     }
   }, [verificaRilascio])
 
