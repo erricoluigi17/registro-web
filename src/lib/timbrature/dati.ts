@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { dataCivile } from '@/i18n/config'
 import { istanteCivile } from '@/lib/format/confini-giorno'
+import { logErrore } from '@/lib/logging/logger'
 import { leggiABlocchi, type QueryABlocchi } from '@/lib/db/leggi-a-blocchi'
 import {
   statoGiornata,
@@ -94,6 +95,12 @@ export async function leggiRegole(db: SupabaseClient, scuolaIds?: string[]): Pro
 
 // ─── personale ─────────────────────────────────────────────────────────────
 
+/** Un intervallo di giorni civili `YYYY-MM-DD`, estremi inclusi. */
+export interface Periodo {
+  dal: string
+  al: string
+}
+
 export interface PersonaSede {
   utenteId: string
   nome: string
@@ -130,7 +137,7 @@ function giornoDi(iso: string | null): string | null {
 export async function personaleSede(
   db: SupabaseClient,
   scuolaId: string,
-  periodo?: { dal: string; al: string },
+  periodo?: Periodo,
 ): Promise<Esito<PersonaSede[]>> {
   const { data, error } = await db
     .from('utenti')
@@ -367,31 +374,38 @@ export async function leggiGiornate(
   }
 
   // ── il calcolo, giorno per giorno ──
-  const inizioConto = regole.attivaDal ?? dal
-  const risultato: GiornataPersona[] = []
-  for (const persona of persone) {
-    const primo = [dal, inizioConto, persona.dal].sort().pop() as string
-    const ultimo = [al, persona.al ?? al].sort()[0]
-    for (const giorno of giorniDa(primo, ultimo)) {
-      const chiusura = chiusure.some((c) => c.dal <= giorno && c.al >= giorno)
-      const turno = chiusura ? null : turnoDelGiorno(orari, turniPer.get(persona.utenteId) ?? [], giorno)
-      const timbrature = timbPer.get(persona.utenteId)?.get(giorno) ?? []
-      const variazioni = (varPer.get(persona.utenteId) ?? []).filter((v) => v.dal <= giorno && v.al >= giorno)
-      const decisioni = decPer.get(persona.utenteId)?.get(giorno) ?? []
-      const esito = statoGiornata({ giorno, turno, timbrature, variazioni, decisioni, adesso: p.adesso })
-      const ultima = [...decisioni].sort((x, y) => Date.parse(y.decisaIl) - Date.parse(x.decisaIl))[0] ?? null
-      risultato.push({
-        ...esito,
-        utenteId: persona.utenteId,
-        giorno,
-        inProva: inProva(regole, giorno),
-        chiusura,
-        turno,
-        timbrature,
-        variazione: variazioni.find((v) => v.tipo === 'assenza') ?? variazioni[0] ?? null,
-        decisione: ultima,
-      })
+  try {
+    const inizioConto = regole.attivaDal ?? dal
+    const risultato: GiornataPersona[] = []
+    for (const persona of persone) {
+      const primo = [dal, inizioConto, persona.dal].sort().pop() as string
+      const ultimo = [al, persona.al ?? al].sort()[0]
+      for (const giorno of giorniDa(primo, ultimo)) {
+        const chiusura = chiusure.some((c) => c.dal <= giorno && c.al >= giorno)
+        const turno = chiusura ? null : turnoDelGiorno(orari, turniPer.get(persona.utenteId) ?? [], giorno)
+        const timbrature = timbPer.get(persona.utenteId)?.get(giorno) ?? []
+        const variazioni = (varPer.get(persona.utenteId) ?? []).filter((v) => v.dal <= giorno && v.al >= giorno)
+        const decisioni = decPer.get(persona.utenteId)?.get(giorno) ?? []
+        const esito = statoGiornata({ giorno, turno, timbrature, variazioni, decisioni, adesso: p.adesso })
+        const ultima = [...decisioni].sort((x, y) => Date.parse(y.decisaIl) - Date.parse(x.decisaIl))[0] ?? null
+        risultato.push({
+          ...esito,
+          utenteId: persona.utenteId,
+          giorno,
+          inProva: inProva(regole, giorno),
+          chiusura,
+          turno,
+          timbrature,
+          variazione: variazioni.find((v) => v.tipo === 'assenza') ?? variazioni[0] ?? null,
+          decisione: ultima,
+        })
+      }
     }
+    return ok(risultato)
+  } catch (err) {
+    // `turnoDelGiorno` e `statoGiornata` sollevano `RangeError` su un'ora del database malformata: la lettura
+    // restituisce sempre un `Esito`, e il guasto si registra (solo il tipo e il messaggio, nessun dato di persone).
+    logErrore({ operazione: 'timbrature/leggiGiornate', stato: 500 }, err)
+    return { ok: false, motivo: 'errore', error: err }
   }
-  return ok(risultato)
 }

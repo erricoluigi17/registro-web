@@ -2,7 +2,7 @@
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
-import { migrazione } from '../lib/sql-da-migrazioni'
+import { funzione, migrazione, senzaCommentiSql } from '../lib/sql-da-migrazioni'
 
 /**
  * TIMBRATURE DELLE INSEGNANTI · Task 2 (database).
@@ -32,6 +32,10 @@ async function schema(): Promise<void> {
     CREATE ROLE anon NOLOGIN;
     CREATE ROLE authenticated NOLOGIN;
     CREATE ROLE service_role NOLOGIN BYPASSRLS;
+    -- I permessi di default di Supabase: senza, un REVOKE dimenticato nella migrazione non si vedrebbe.
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
     CREATE TABLE public.schools (id uuid PRIMARY KEY);
     CREATE TABLE public.utenti (id uuid PRIMARY KEY);
     CREATE TABLE public.app_log (
@@ -55,23 +59,31 @@ async function righe<T = Record<string, unknown>>(sql: string, params: unknown[]
   return (await db.query<T>(sql, params)).rows
 }
 
-const registra = (utente: string, verso: string, metodo = 'qr', sede = SEDE) =>
-  righe<{ id: string, avvenuta_il: string, gia_registrata: boolean }>(
+// Una pausa prima di ogni chiamata: l'orologio di PGlite va al millisecondo, e due timbrature nello stesso istante
+// si ordinerebbero a caso (su Postgres vero i microsecondi bastano).
+const registra = async (utente: string, verso: string, metodo = 'qr', sede = SEDE) => {
+  await new Promise((r) => setTimeout(r, 5))
+  return righe<{ id: string, avvenuta_il: string, gia_registrata: boolean }>(
     'SELECT * FROM public.timbratura_registra($1, $2, $3, $4)', [utente, sede, verso, metodo])
+}
 
-/** Una timbratura già nel registro, `minuti` minuti fa (può essere anche molto indietro). */
-async function inserisci(utente: string, verso: string, minutiFa: number, extra: { annulla?: string, soloAnnulla?: boolean, sede?: string } = {}): Promise<string> {
+/** L'inizio del giorno di Roma di oggi: i casi si costruiscono a partire da qui, non da «N minuti fa». */
+const INIZIO = `(date_trunc('day', now() AT TIME ZONE 'Europe/Rome') AT TIME ZONE 'Europe/Rome')`
+const minuti = (n: number) => `${INIZIO} + interval '${n} minutes'`
+const MESI_FA = (n: number) => `now() - interval '${n} months'`
+
+/** Una timbratura già nel registro, all'istante `quando` (espressione SQL). */
+async function inserisci(utente: string, verso: string, quando: string, extra: { annulla?: string, soloAnnulla?: boolean, sede?: string } = {}): Promise<string> {
   const r = await righe<{ id: string }>(
     `INSERT INTO public.timbrature_personale (utente_id, scuola_id, verso, avvenuta_il, metodo, registrata_da, motivo, annulla_id, solo_annulla)
-     VALUES ($1, $2, $3, now() - make_interval(mins => $4), 'manuale', $5, 'dimenticata', $6, $7) RETURNING id`,
-    [utente, extra.sede ?? SEDE, verso, minutiFa, SEGRETERIA, extra.annulla ?? null, extra.soloAnnulla ?? false])
+     VALUES ($1, $2, $3, ${quando}, 'manuale', $4, 'dimenticata', $5, $6) RETURNING id`,
+    [utente, extra.sede ?? SEDE, verso, SEGRETERIA, extra.annulla ?? null, extra.soloAnnulla ?? false])
   return r[0].id
 }
 
-/** Minuti trascorsi dalla mezzanotte di Roma: i test che tornano indietro di qualche minuto restano dentro lo stesso giorno. */
+/** Minuti trascorsi dalla mezzanotte di Roma. I casi del giorno stanno nei primi minuti: servono almeno 8 minuti di giorno. */
 async function minutiDaMezzanotte(): Promise<number> {
-  const r = await righe<{ m: number }>(
-    `SELECT (extract(hour FROM now() AT TIME ZONE 'Europe/Rome') * 60 + extract(minute FROM now() AT TIME ZONE 'Europe/Rome'))::int AS m`)
+  const r = await righe<{ m: number }>(`SELECT (extract(epoch FROM now() - ${INIZIO}) / 60)::int AS m`)
   return r[0].m
 }
 
@@ -104,6 +116,8 @@ beforeEach(async () => {
     ALTER TABLE public.timbrature_personale ENABLE TRIGGER USER;
     ALTER TABLE public.ritardi_decisioni ENABLE TRIGGER USER;
     DELETE FROM public.variazioni_personale;
+    DELETE FROM public.turni_personale;
+    DELETE FROM public.timbrature_orari_sede;
     DELETE FROM public.utenti;
     DELETE FROM public.schools;
     INSERT INTO public.schools (id) VALUES ('${SEDE}'), ('${SEDE_PROVA}');
@@ -129,15 +143,15 @@ describe('timbratura_registra', () => {
     expect(await righe('SELECT 1 FROM public.timbrature_personale')).toHaveLength(3)
   })
 
-  it('lo stesso verso dopo 5 minuti è GIA_TIMBRATO', async () => {
-    if ((await minutiDaMezzanotte()) < 10) return // a ridosso della mezzanotte di Roma «5 minuti fa» sarebbe ieri
-    await inserisci(MARIA, 'entrata', 5)
+  it('lo stesso verso dopo più di 2 minuti è GIA_TIMBRATO', async (ctx) => {
+    if ((await minutiDaMezzanotte()) < 8) ctx.skip() // nei primi minuti dopo la mezzanotte di Roma «+1 minuto» è nel futuro
+    await inserisci(MARIA, 'entrata', minuti(1))
     expect(await errore(registra(MARIA, 'entrata'))).toContain('GIA_TIMBRATO')
     expect(await righe('SELECT 1 FROM public.timbrature_personale')).toHaveLength(1)
   })
 
   it('un\'entrata ieri senza uscita non impedisce di entrare oggi', async () => {
-    await inserisci(MARIA, 'entrata', 24 * 60)
+    await inserisci(MARIA, 'entrata', `${INIZIO} - interval '1 hour'`)
     const r = await registra(MARIA, 'entrata')
     expect(r[0].gia_registrata).toBe(false)
     expect(await righe('SELECT 1 FROM public.timbrature_personale')).toHaveLength(2)
@@ -149,23 +163,50 @@ describe('timbratura_registra', () => {
     expect(r[0].gia_registrata).toBe(false)
   })
 
-  it('con una catena di correzioni vale solo l\'ultima riga', async () => {
-    if ((await minutiDaMezzanotte()) < 40) return
-    const a = await inserisci(MARIA, 'entrata', 30)
-    const b = await inserisci(MARIA, 'uscita', 20, { annulla: a })
-    await inserisci(MARIA, 'entrata', 10, { annulla: b })
-    // l'ultima valida è l'entrata C: un'altra entrata è GIA_TIMBRATO, un'uscita è ammessa
-    expect(await errore(registra(MARIA, 'entrata'))).toContain('GIA_TIMBRATO')
-    const u = await registra(MARIA, 'uscita')
-    expect(u[0].gia_registrata).toBe(false)
-  })
-
-  it('una timbratura solo annullata non conta più', async () => {
-    if ((await minutiDaMezzanotte()) < 40) return
-    const a = await inserisci(MARIA, 'entrata', 30)
-    await inserisci(MARIA, 'entrata', 20, { annulla: a, soloAnnulla: true })
+  it('una riga manuale con l\'ora nel futuro è rifiutata, e comunque non nasconde la timbratura vera', async () => {
+    expect(await errore(inserisci(MARIA, 'entrata', `now() + interval '3 hours'`))).toContain('timbrature_personale_ora_non_futura_chk')
+    // anche una riga già nel registro con l'ora avanti (scritta prima del vincolo) non conta: ricerca solo fino a `now()`
+    await db.exec('ALTER TABLE public.timbrature_personale DROP CONSTRAINT timbrature_personale_ora_non_futura_chk')
+    await inserisci(MARIA, 'entrata', `now() + interval '3 hours'`)
     const r = await registra(MARIA, 'entrata')
     expect(r[0].gia_registrata).toBe(false)
+    await db.exec(`ALTER TABLE public.timbrature_personale ADD CONSTRAINT timbrature_personale_ora_non_futura_chk
+      CHECK (avvenuta_il <= registrata_il + interval '1 minute') NOT VALID`)
+  })
+
+  it('la correzione ha un orario PRECEDENTE e un verso diverso: vale la riga che nessuno ha sostituito', async (ctx) => {
+    if ((await minutiDaMezzanotte()) < 8) ctx.skip()
+    const a = await inserisci(MARIA, 'entrata', minuti(4))
+    await inserisci(MARIA, 'uscita', minuti(3), { annulla: a })
+    // l'ultima valida è l'uscita (più vecchia dell'originale): un'entrata si può registrare, e non è un doppione
+    const r = await registra(MARIA, 'entrata')
+    expect(r[0].gia_registrata).toBe(false)
+  })
+
+  it('una catena di tre correzioni: vale solo l\'ultima', async (ctx) => {
+    if ((await minutiDaMezzanotte()) < 8) ctx.skip()
+    const a = await inserisci(MARIA, 'entrata', minuti(6))
+    const b = await inserisci(MARIA, 'entrata', minuti(5), { annulla: a })
+    await inserisci(MARIA, 'uscita', minuti(4), { annulla: b })
+    expect(await errore(registra(MARIA, 'uscita'))).toContain('GIA_TIMBRATO')
+    const r = await registra(MARIA, 'entrata')
+    expect(r[0].gia_registrata).toBe(false)
+  })
+
+  it('una timbratura solo annullata non conta più', async (ctx) => {
+    if ((await minutiDaMezzanotte()) < 8) ctx.skip()
+    const a = await inserisci(MARIA, 'entrata', minuti(2))
+    await inserisci(MARIA, 'entrata', minuti(3), { annulla: a, soloAnnulla: true })
+    const r = await registra(MARIA, 'entrata')
+    expect(r[0].gia_registrata).toBe(false)
+  })
+
+  it('il blocco consultivo viene PRIMA della lettura dell\'ultima timbratura', () => {
+    const corpo = senzaCommentiSql(funzione(migrazione(SUFFISSO), 'timbratura_registra'))
+    const blocco = corpo.indexOf('pg_advisory_xact_lock')
+    const lettura = corpo.indexOf('FROM public.timbrature_personale t')
+    expect(blocco).toBeGreaterThan(0)
+    expect(lettura).toBeGreaterThan(blocco)
   })
 
   it('rifiuta verso e metodo non ammessi (anche «manuale»)', async () => {
@@ -176,7 +217,7 @@ describe('timbratura_registra', () => {
 
 describe('il registro non si modifica', () => {
   it('una modifica di riga è rifiutata', async () => {
-    const id = await inserisci(MARIA, 'entrata', 1)
+    const id = await inserisci(MARIA, 'entrata', 'now()')
     expect(await errore(db.query('UPDATE public.timbrature_personale SET verso = $1 WHERE id = $2', ['uscita', id])))
       .toContain('TIMBRATURA_NON_MODIFICABILE')
   })
@@ -191,28 +232,48 @@ describe('il registro non si modifica', () => {
   })
 
   it('la cancellazione di una riga recente è rifiutata', async () => {
-    await inserisci(MARIA, 'entrata', 1)
+    await inserisci(MARIA, 'entrata', `now()`)
     expect(await errore(db.query('DELETE FROM public.timbrature_personale'))).toContain('TIMBRATURA_NON_CANCELLABILE')
   })
 
   it('la sede di prova si cancella anche se recente; una riga vecchia anche', async () => {
-    await inserisci(MARIA, 'entrata', 1, { sede: SEDE_PROVA })
-    await inserisci(ANNA, 'entrata', 13 * 31 * 24 * 60)
+    await inserisci(MARIA, 'entrata', 'now()', { sede: SEDE_PROVA })
+    await inserisci(ANNA, 'entrata', MESI_FA(13))
     await db.query('DELETE FROM public.timbrature_personale')
     expect(await righe('SELECT 1 FROM public.timbrature_personale')).toHaveLength(0)
   })
 
   it('la correzione lascia leggibile l\'originale', async () => {
-    const a = await inserisci(MARIA, 'entrata', 10)
-    await inserisci(MARIA, 'entrata', 5, { annulla: a })
+    const a = await inserisci(MARIA, 'entrata', `now() - interval '10 seconds'`)
+    await inserisci(MARIA, 'entrata', `now() - interval '5 seconds'`, { annulla: a })
     const r = await righe<{ id: string }>('SELECT id FROM public.timbrature_personale WHERE id = $1', [a])
     expect(r).toHaveLength(1)
   })
 
   it('una seconda correzione della stessa riga è rifiutata', async () => {
-    const a = await inserisci(MARIA, 'entrata', 10)
-    await inserisci(MARIA, 'entrata', 5, { annulla: a })
-    expect(await errore(inserisci(MARIA, 'entrata', 4, { annulla: a }))).toMatch(/unique|duplicate/i)
+    const a = await inserisci(MARIA, 'entrata', `now() - interval '10 seconds'`)
+    await inserisci(MARIA, 'entrata', `now() - interval '5 seconds'`, { annulla: a })
+    expect(await errore(inserisci(MARIA, 'entrata', `now() - interval '4 seconds'`, { annulla: a }))).toMatch(/unique|duplicate/i)
+  })
+
+  it('una correzione di un\'altra persona è rifiutata (chiave composta)', async () => {
+    const a = await inserisci(MARIA, 'entrata', `now() - interval '10 seconds'`)
+    expect(await errore(inserisci(ANNA, 'entrata', `now() - interval '5 seconds'`, { annulla: a })))
+      .toContain('timbrature_personale_annulla_fk')
+  })
+
+  it('una correzione di un altro giorno è rifiutata: CORREZIONE_ALTRO_GIORNO', async () => {
+    const ieri = await inserisci(MARIA, 'entrata', `${INIZIO} - interval '1 hour'`)
+    expect(await errore(inserisci(MARIA, 'entrata', 'now()', { annulla: ieri }))).toContain('CORREZIONE_ALTRO_GIORNO')
+    const oggi = await inserisci(MARIA, 'entrata', 'now()')
+    expect(await errore(inserisci(MARIA, 'entrata', `${INIZIO} - interval '2 hours'`, { annulla: oggi }))).toContain('CORREZIONE_ALTRO_GIORNO')
+  })
+
+  it('il registro non si svuota con TRUNCATE (trigger per istruzione), né le decisioni', async () => {
+    await inserisci(MARIA, 'entrata', 'now()')
+    expect(await errore(db.exec('TRUNCATE public.timbrature_personale'))).toContain('TIMBRATURA_NON_SVUOTABILE')
+    expect(await errore(db.exec('TRUNCATE public.ritardi_decisioni'))).toContain('TIMBRATURA_NON_SVUOTABILE')
+    expect(await righe('SELECT 1 FROM public.timbrature_personale')).toHaveLength(1)
   })
 
   it('una timbratura manuale senza motivo è rifiutata, e un motivo senza «manuale» pure', async () => {
@@ -231,11 +292,50 @@ describe('il registro non si modifica', () => {
   })
 })
 
+describe('orari e tolleranza', () => {
+  const orario = (inizio: string, fine: string, tolleranza = 10) =>
+    db.query(`INSERT INTO public.timbrature_orari_sede (scuola_id, dal, inizio, fine, tolleranza_min) VALUES ($1, current_date, $2, $3, $4)`,
+      [SEDE, inizio, fine, tolleranza])
+
+  beforeEach(async () => {
+    await db.exec('DELETE FROM public.timbrature_orari_sede; DELETE FROM public.turni_personale')
+  })
+
+  it('un orario in minuti interi passa; 24:00 e i secondi no', async () => {
+    await orario('08:00', '16:30')
+    await db.exec('DELETE FROM public.timbrature_orari_sede')
+    expect(await errore(orario('08:00', '24:00:00'))).toContain('timbrature_orari_sede_fine_minuti_chk')
+    expect(await errore(orario('08:00:30', '16:00'))).toContain('timbrature_orari_sede_inizio_minuti_chk')
+    expect(await errore(orario('08:00', '16:00:00.5'))).toContain('timbrature_orari_sede_fine_minuti_chk')
+  })
+
+  it('anche turni e ora concordata sono in minuti interi', async () => {
+    const turno = (inizio: string, fine: string) => db.query(
+      `INSERT INTO public.turni_personale (utente_id, scuola_id, giorno_settimana, inizio, fine, dal) VALUES ($1, $2, 1, $3, $4, current_date)`,
+      [MARIA, SEDE, inizio, fine])
+    expect(await errore(turno('09:00', '24:00:00'))).toContain('turni_personale_fine_minuti_chk')
+    expect(await errore(turno('09:00:15', '17:00'))).toContain('turni_personale_inizio_minuti_chk')
+    await turno('09:00', '17:00')
+    const ora = (v: string) => db.query(
+      `INSERT INTO public.variazioni_personale (utente_id, scuola_id, tipo, dal, al, ora, registrata_da) VALUES ($1, $2, 'entrata_concordata', current_date, current_date, $3, $4)`,
+      [MARIA, SEDE, v, SEGRETERIA])
+    expect(await errore(ora('24:00:00'))).toContain('variazioni_personale_ora_minuti_chk')
+    expect(await errore(ora('09:30:10'))).toContain('variazioni_personale_ora_minuti_chk')
+    await ora('09:30')
+  })
+
+  it('la tolleranza sta fra 1 e 60 minuti', async () => {
+    expect(await errore(orario('08:00', '16:00', 0))).toContain('timbrature_orari_sede_tolleranza_chk')
+    expect(await errore(orario('08:00', '16:00', 61))).toContain('timbrature_orari_sede_tolleranza_chk')
+    await orario('08:00', '16:00', 1)
+  })
+})
+
 describe('chiusura ai ruoli del client', () => {
   it('anon e authenticated non hanno privilegi su nessuna delle nove tabelle, RLS attiva', async () => {
     for (const t of TABELLE) {
       for (const ruolo of ['anon', 'authenticated']) {
-        for (const p of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
+        for (const p of ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) {
           const r = await righe<{ ok: boolean }>('SELECT has_table_privilege($1, $2, $3) AS ok', [ruolo, `public.${t}`, p])
           expect(r[0].ok, `${ruolo} ${p} su ${t}`).toBe(false)
         }
@@ -245,6 +345,15 @@ describe('chiusura ai ruoli del client', () => {
     }
     const pol = await righe('SELECT 1 FROM pg_policies WHERE schemaname = $1', ['public'])
     expect(pol).toHaveLength(0)
+  })
+
+  it('service_role può leggere e scrivere ma non svuotare, né agganciare trigger o chiavi', async () => {
+    for (const t of TABELLE) {
+      for (const [p, atteso] of [['SELECT', true], ['INSERT', true], ['UPDATE', true], ['DELETE', true], ['TRUNCATE', false], ['REFERENCES', false], ['TRIGGER', false]] as const) {
+        const r = await righe<{ ok: boolean }>('SELECT has_table_privilege($1, $2, $3) AS ok', ['service_role', `public.${t}`, p])
+        expect(r[0].ok, `service_role ${p} su ${t}`).toBe(atteso)
+      }
+    }
   })
 
   it('le funzioni le esegue solo il server', async () => {
@@ -261,9 +370,8 @@ describe('chiusura ai ruoli del client', () => {
 
 describe('timbrature_pulizia', () => {
   it('toglie ciò che ha 13 mesi e lascia ciò che ne ha 11', async () => {
-    const mesi = (n: number) => n * 31 * 24 * 60
-    await inserisci(MARIA, 'entrata', mesi(13))
-    await inserisci(ANNA, 'entrata', mesi(11))
+    await inserisci(MARIA, 'entrata', MESI_FA(13))
+    await inserisci(ANNA, 'entrata', MESI_FA(11))
     await db.query(
       `INSERT INTO public.ritardi_decisioni (utente_id, scuola_id, giorno, esito, decisa_da) VALUES
          ($1, $2, current_date - 400, 'comunicato', $3), ($1, $2, current_date - 330, 'comunicato', $3)`,
@@ -281,23 +389,36 @@ describe('timbrature_pulizia', () => {
     expect(await righe('SELECT 1 FROM public.variazioni_personale')).toHaveLength(1)
 
     const log = await righe<{ contesto: { campi: Record<string, unknown> } }>(
-      `SELECT contesto FROM public.app_log WHERE fingerprint = 'timbrature-pulizia'`)
+      `SELECT contesto FROM public.app_log WHERE fingerprint = 'cron:timbrature-pulizia'`)
     expect(log).toHaveLength(1)
     expect(log[0].contesto.campi).toMatchObject({ timbrature: 1, decisioni: 1, variazioni: 1 })
   })
 
   it('rispetta il legame annulla_id: una riga vecchia indicata da una recente resta', async () => {
-    const vecchia = await inserisci(MARIA, 'entrata', 13 * 31 * 24 * 60)
-    const mezzana = await inserisci(MARIA, 'uscita', 13 * 31 * 24 * 60 - 5, { annulla: vecchia })
-    await inserisci(MARIA, 'entrata', 11 * 31 * 24 * 60, { annulla: mezzana })
+    // Le tre righe sono dello stesso giorno solo per costruzione: il trigger del giorno si spegne per preparare il caso.
+    await db.exec('ALTER TABLE public.timbrature_personale DISABLE TRIGGER timbrature_personale_correzione_stesso_giorno')
+    const vecchia = await inserisci(MARIA, 'entrata', MESI_FA(13))
+    const mezzana = await inserisci(MARIA, 'uscita', `${MESI_FA(13)} + interval '5 minutes'`, { annulla: vecchia })
+    await inserisci(MARIA, 'entrata', MESI_FA(11), { annulla: mezzana })
+    await db.exec('ALTER TABLE public.timbrature_personale ENABLE TRIGGER timbrature_personale_correzione_stesso_giorno')
     const esito = await righe<{ timbrature_pulizia: Record<string, number> }>('SELECT public.timbrature_pulizia()')
     expect(esito[0].timbrature_pulizia.timbrature).toBe(0)
     expect(await righe('SELECT 1 FROM public.timbrature_personale')).toHaveLength(3)
   })
 
+  it('tiene anche la riga vecchia che CORREGGE una riga tenuta', async () => {
+    await db.exec('ALTER TABLE public.timbrature_personale DISABLE TRIGGER timbrature_personale_correzione_stesso_giorno')
+    const tenuta = await inserisci(MARIA, 'entrata', MESI_FA(11))
+    await inserisci(MARIA, 'uscita', MESI_FA(13), { annulla: tenuta })
+    await db.exec('ALTER TABLE public.timbrature_personale ENABLE TRIGGER timbrature_personale_correzione_stesso_giorno')
+    const esito = await righe<{ timbrature_pulizia: Record<string, number> }>('SELECT public.timbrature_pulizia()')
+    expect(esito[0].timbrature_pulizia.timbrature).toBe(0)
+    expect(await righe('SELECT 1 FROM public.timbrature_personale')).toHaveLength(2)
+  })
+
   it('una catena tutta vecchia sparisce insieme', async () => {
-    const a = await inserisci(MARIA, 'entrata', 13 * 31 * 24 * 60)
-    await inserisci(MARIA, 'uscita', 13 * 31 * 24 * 60 - 5, { annulla: a })
+    const a = await inserisci(MARIA, 'entrata', MESI_FA(13))
+    await inserisci(MARIA, 'uscita', `${MESI_FA(13)} + interval '5 minutes'`, { annulla: a })
     const esito = await righe<{ timbrature_pulizia: Record<string, number> }>('SELECT public.timbrature_pulizia()')
     expect(esito[0].timbrature_pulizia.timbrature).toBe(2)
   })

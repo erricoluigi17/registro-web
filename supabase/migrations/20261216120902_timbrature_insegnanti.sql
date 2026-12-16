@@ -33,11 +33,12 @@
 --     SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema = 'public'
 --      AND grantee IN ('anon','authenticated') AND table_name IN ('timbrature_personale','ritardi_decisioni',
 --        'timbrature_schermi','timbrature_regole');
---   Le funzioni e i trigger (atteso: 2 funzioni, 4 trigger):
+--   Le funzioni e i trigger (atteso: 2 funzioni, 7 trigger):
 --     SELECT proname FROM pg_proc WHERE proname IN ('timbratura_registra','timbrature_pulizia');
 --     SELECT tgname FROM pg_trigger WHERE tgname IN ('timbrature_personale_non_si_modifica',
---       'timbrature_personale_cancella_solo_vecchie','ritardi_decisioni_non_si_modifica',
---       'ritardi_decisioni_cancella_solo_vecchie');
+--       'timbrature_personale_cancella_solo_vecchie','timbrature_personale_non_si_svuota',
+--       'timbrature_personale_correzione_stesso_giorno','ritardi_decisioni_non_si_modifica',
+--       'ritardi_decisioni_cancella_solo_vecchie','ritardi_decisioni_non_si_svuota');
 --   Le tabelle sono vuote (atteso: 0):
 --     SELECT count(*) FROM public.timbrature_personale;
 --   Nel repo: __tests__/db/timbrature.test.ts (PGlite).
@@ -83,7 +84,10 @@ CREATE TABLE IF NOT EXISTS public.timbrature_orari_sede (
   creato_il       timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT timbrature_orari_sede_dal_key UNIQUE (scuola_id, dal),
   CONSTRAINT timbrature_orari_sede_fine_chk CHECK (fine > inizio),
-  CONSTRAINT timbrature_orari_sede_tolleranza_chk CHECK (tolleranza_min BETWEEN 0 AND 60),
+  -- Minuti interi e prima di 24:00: il calcolo non sa leggere '24:00:00' né i decimi di secondo.
+  CONSTRAINT timbrature_orari_sede_inizio_minuti_chk CHECK (inizio < TIME '24:00' AND date_trunc('minute', inizio) = inizio),
+  CONSTRAINT timbrature_orari_sede_fine_minuti_chk CHECK (fine < TIME '24:00' AND date_trunc('minute', fine) = fine),
+  CONSTRAINT timbrature_orari_sede_tolleranza_chk CHECK (tolleranza_min BETWEEN 1 AND 60),
   CONSTRAINT timbrature_orari_sede_giorni_chk CHECK (cardinality(giorni) > 0 AND giorni <@ ARRAY[1,2,3,4,5,6]::smallint[])
 );
 CREATE INDEX IF NOT EXISTS timbrature_orari_sede_creato_da_idx ON public.timbrature_orari_sede (creato_da);
@@ -115,7 +119,9 @@ CREATE TABLE IF NOT EXISTS public.turni_personale (
   CONSTRAINT turni_personale_orario_chk CHECK (
     (inizio IS NULL AND fine IS NULL) OR (inizio IS NOT NULL AND fine IS NOT NULL AND fine > inizio)
   ),
-  CONSTRAINT turni_personale_periodo_chk CHECK (al IS NULL OR al >= dal)
+  CONSTRAINT turni_personale_periodo_chk CHECK (al IS NULL OR al >= dal),
+  CONSTRAINT turni_personale_inizio_minuti_chk CHECK (inizio < TIME '24:00' AND date_trunc('minute', inizio) = inizio),
+  CONSTRAINT turni_personale_fine_minuti_chk CHECK (fine < TIME '24:00' AND date_trunc('minute', fine) = fine)
 );
 CREATE INDEX IF NOT EXISTS turni_personale_utente_idx ON public.turni_personale (utente_id, dal);
 CREATE INDEX IF NOT EXISTS turni_personale_scuola_idx ON public.turni_personale (scuola_id);
@@ -133,7 +139,7 @@ CREATE TABLE IF NOT EXISTS public.timbrature_personale (
   registrata_da  uuid REFERENCES public.utenti(id),
   registrata_il  timestamptz NOT NULL DEFAULT now(),
   motivo         text,
-  annulla_id     uuid REFERENCES public.timbrature_personale(id),
+  annulla_id     uuid,
   solo_annulla   boolean NOT NULL DEFAULT false,
   CONSTRAINT timbrature_personale_verso_chk CHECK (verso IN ('entrata', 'uscita')),
   CONSTRAINT timbrature_personale_metodo_chk CHECK (metodo IN ('qr', 'cifre', 'manuale')),
@@ -147,7 +153,15 @@ CREATE TABLE IF NOT EXISTS public.timbrature_personale (
   ),
   CONSTRAINT timbrature_personale_solo_annulla_chk CHECK (NOT solo_annulla OR annulla_id IS NOT NULL),
   CONSTRAINT timbrature_personale_annulla_se_stessa_chk CHECK (annulla_id IS NULL OR annulla_id <> id),
-  CONSTRAINT timbrature_personale_annulla_key UNIQUE (annulla_id)
+  CONSTRAINT timbrature_personale_annulla_key UNIQUE (annulla_id),
+  -- La correzione riguarda la STESSA persona della riga che annulla: la chiave è composta (id, utente_id), e per
+  -- questo `id` ha un vincolo unico insieme a `utente_id`. Lo stesso GIORNO lo garantisce un trigger (SEZIONE 2).
+  CONSTRAINT timbrature_personale_id_utente_key UNIQUE (id, utente_id),
+  CONSTRAINT timbrature_personale_annulla_fk FOREIGN KEY (annulla_id, utente_id)
+    REFERENCES public.timbrature_personale (id, utente_id),
+  -- Un'ora nel futuro farebbe rispondere «già registrata» alla timbratura vera: l'ora non supera la registrazione
+  -- (un minuto di tolleranza per gli orologi).
+  CONSTRAINT timbrature_personale_ora_non_futura_chk CHECK (avvenuta_il <= registrata_il + interval '1 minute')
 );
 CREATE INDEX IF NOT EXISTS timbrature_personale_utente_idx ON public.timbrature_personale (utente_id, avvenuta_il);
 CREATE INDEX IF NOT EXISTS timbrature_personale_scuola_idx ON public.timbrature_personale (scuola_id, avvenuta_il);
@@ -169,6 +183,7 @@ CREATE TABLE IF NOT EXISTS public.variazioni_personale (
   CONSTRAINT variazioni_personale_tipo_chk CHECK (tipo IN ('entrata_concordata', 'assenza')),
   CONSTRAINT variazioni_personale_periodo_chk CHECK (al >= dal),
   CONSTRAINT variazioni_personale_ora_chk CHECK ((tipo = 'entrata_concordata') = (ora IS NOT NULL)),
+  CONSTRAINT variazioni_personale_ora_minuti_chk CHECK (ora < TIME '24:00' AND date_trunc('minute', ora) = ora),
   CONSTRAINT variazioni_personale_annullo_chk CHECK ((annullata_da IS NULL) = (annullata_il IS NULL))
 );
 CREATE INDEX IF NOT EXISTS variazioni_personale_utente_idx ON public.variazioni_personale (utente_id, dal);
@@ -223,7 +238,9 @@ BEGIN
                            'informative_personale_viste']
   LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
-    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated', t);
+    -- Anche il server perde TRUNCATE, TRIGGER e REFERENCES (i permessi di default di Supabase danno tutto):
+    -- TRUNCATE svuoterebbe il registro senza far scattare i trigger di riga.
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated, service_role', t);
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO service_role', t);
   END LOOP;
 END;
@@ -269,6 +286,45 @@ BEGIN
 END;
 $$;
 
+-- Il registro non si svuota: TRUNCATE non fa scattare i trigger di riga, ci vuole un trigger per istruzione.
+CREATE OR REPLACE FUNCTION public.timbrature_non_si_svuota()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  RAISE EXCEPTION 'TIMBRATURA_NON_SVUOTABILE: public.% è un registro, non si svuota', tg_table_name
+    USING ERRCODE = '23000';
+END;
+$$;
+
+-- Una correzione riguarda lo stesso giorno di Roma della riga che annulla (la stessa persona la garantisce la chiave
+-- composta): spostare una timbratura da un giorno all'altro cambierebbe i conteggi senza lasciare traccia.
+CREATE OR REPLACE FUNCTION public.timbrature_correzione_stesso_giorno()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_originale timestamptz;
+BEGIN
+  IF new.annulla_id IS NULL THEN
+    RETURN new;
+  END IF;
+  SELECT t.avvenuta_il INTO v_originale FROM public.timbrature_personale t WHERE t.id = new.annulla_id;
+  IF FOUND AND (v_originale AT TIME ZONE 'Europe/Rome')::date <> (new.avvenuta_il AT TIME ZONE 'Europe/Rome')::date THEN
+    RAISE EXCEPTION 'CORREZIONE_ALTRO_GIORNO: una correzione riguarda lo stesso giorno della timbratura che sostituisce'
+      USING ERRCODE = '23000';
+  END IF;
+  RETURN new;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.timbrature_non_si_svuota() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.timbrature_correzione_stesso_giorno() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.timbrature_non_si_svuota() TO service_role;
+GRANT EXECUTE ON FUNCTION public.timbrature_correzione_stesso_giorno() TO service_role;
+
 REVOKE ALL ON FUNCTION public.timbrature_non_si_modifica() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.timbrature_cancella_solo_vecchie() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.timbrature_non_si_modifica() TO service_role;
@@ -283,6 +339,21 @@ DROP TRIGGER IF EXISTS timbrature_personale_cancella_solo_vecchie ON public.timb
 CREATE TRIGGER timbrature_personale_cancella_solo_vecchie
   BEFORE DELETE ON public.timbrature_personale
   FOR EACH ROW EXECUTE FUNCTION public.timbrature_cancella_solo_vecchie();
+
+DROP TRIGGER IF EXISTS timbrature_personale_non_si_svuota ON public.timbrature_personale;
+CREATE TRIGGER timbrature_personale_non_si_svuota
+  BEFORE TRUNCATE ON public.timbrature_personale
+  FOR EACH STATEMENT EXECUTE FUNCTION public.timbrature_non_si_svuota();
+
+DROP TRIGGER IF EXISTS timbrature_personale_correzione_stesso_giorno ON public.timbrature_personale;
+CREATE TRIGGER timbrature_personale_correzione_stesso_giorno
+  BEFORE INSERT ON public.timbrature_personale
+  FOR EACH ROW EXECUTE FUNCTION public.timbrature_correzione_stesso_giorno();
+
+DROP TRIGGER IF EXISTS ritardi_decisioni_non_si_svuota ON public.ritardi_decisioni;
+CREATE TRIGGER ritardi_decisioni_non_si_svuota
+  BEFORE TRUNCATE ON public.ritardi_decisioni
+  FOR EACH STATEMENT EXECUTE FUNCTION public.timbrature_non_si_svuota();
 
 DROP TRIGGER IF EXISTS ritardi_decisioni_non_si_modifica ON public.ritardi_decisioni;
 CREATE TRIGGER ritardi_decisioni_non_si_modifica
@@ -328,6 +399,8 @@ BEGIN
   SELECT t.* INTO v_ultima
     FROM public.timbrature_personale t
    WHERE t.utente_id = p_utente
+     AND t.avvenuta_il <= now()
+     AND t.avvenuta_il >= now() - interval '1 day'
      AND (t.avvenuta_il AT TIME ZONE 'Europe/Rome')::date = (now() AT TIME ZONE 'Europe/Rome')::date
      AND NOT t.solo_annulla
      AND NOT EXISTS (SELECT 1 FROM public.timbrature_personale s WHERE s.annulla_id = t.id)
@@ -357,8 +430,9 @@ GRANT EXECUTE ON FUNCTION public.timbratura_registra(uuid, uuid, text, text) TO 
 
 -- La conservazione a 12 mesi. Toglie timbrature, decisioni e variazioni più vecchie di 12 mesi (le variazioni secondo
 -- `al`, l'ultimo giorno del periodo). Rispetta il legame `annulla_id`: una riga vecchia che una riga RECENTE (o una
--- sua antenata nella catena) indica ancora resta, perché la chiave esterna non permette di toglierla. Scrive in
--- `app_log` quante ne ha tolte, solo numeri. Restituisce i conteggi.
+-- sua antenata nella catena) indica ancora resta, perché la chiave esterna non permette di toglierla; restano anche
+-- le righe che correggono una riga tenuta (la catena si tiene intera, a monte e a valle). Scrive in
+-- `app_log` (firma `cron:timbrature-pulizia`) quante ne ha tolte, solo numeri. Restituisce i conteggi.
 CREATE OR REPLACE FUNCTION public.timbrature_pulizia()
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -375,10 +449,11 @@ BEGIN
   WITH RECURSIVE da_tenere (id) AS (
     SELECT t.id FROM public.timbrature_personale t WHERE t.avvenuta_il >= v_taglio
     UNION
-    SELECT p.annulla_id
+    -- chi sta a monte (la riga sostituita) e a valle (le righe che correggono una riga tenuta)
+    SELECT x.id
       FROM da_tenere d
       JOIN public.timbrature_personale p ON p.id = d.id
-     WHERE p.annulla_id IS NOT NULL
+      JOIN public.timbrature_personale x ON x.id = p.annulla_id OR x.annulla_id = p.id
   ),
   tolte AS (
     DELETE FROM public.timbrature_personale t
@@ -402,7 +477,7 @@ BEGIN
 
   BEGIN
     INSERT INTO public.app_log (livello, evento, sorgente, messaggio, fingerprint, contesto)
-    VALUES ('info', 'cron', 'server', 'timbrature: pulizia dei 12 mesi eseguita', 'timbrature-pulizia',
+    VALUES ('info', 'cron', 'server', 'timbrature: pulizia dei 12 mesi eseguita', 'cron:timbrature-pulizia',
             jsonb_build_object('campi', jsonb_build_object('operazione', 'timbrature-pulizia', 'esito', 'ok',
               'timbrature', v_timbrature, 'decisioni', v_decisioni, 'variazioni', v_variazioni)))
     ON CONFLICT (fingerprint, giorno) DO UPDATE

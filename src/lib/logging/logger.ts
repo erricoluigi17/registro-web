@@ -197,6 +197,9 @@ export const EVENTI_PERSISTITI = new Set([
     'email', 'push', 'cron', 'fattura', 'pagamento', 'config', 'cassa', 'news', 'chat',
     'gdpr', 'segnalazione', 'galleria', 'modulistica', 'multi_sede', 'avvisi', 'storage',
     'registro',
+    // `timbrature` (16/12/2026): l'abbinamento dello schermo, le timbrature e l'avviso del mattino. Pochi eventi al giorno, e
+    // «nessun log» non distingue «nessuna entrata» da «il sistema non gira»: i successi si vedono in `app_log`.
+    'timbrature',
     // `candidatura` entra ORA, con la route che porta il battito — non prima, che
     // era l'errore descritto nel blocco ⚠️ qui sopra. Il ramo felice di
     // `POST /api/iscrizione/insegnanti` emette `logEvento('candidatura','info',…)`

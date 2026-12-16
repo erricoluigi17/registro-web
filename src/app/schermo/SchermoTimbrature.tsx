@@ -187,7 +187,7 @@ export function SchermoTimbrature() {
   return (
     <main
       data-testid="schermo-timbrature"
-      className="fixed inset-0 z-[2147483000] flex flex-col items-center justify-between overflow-hidden bg-white px-6 py-8 text-center text-black"
+      className="fixed inset-0 z-[9000] flex flex-col items-center justify-between overflow-hidden bg-white px-6 py-8 text-center text-black"
     >
       <header className="w-full">
         <p className="font-barlow text-5xl font-extrabold uppercase tracking-wide text-kidville-green-ink">

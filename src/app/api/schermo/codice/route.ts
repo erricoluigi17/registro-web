@@ -25,7 +25,7 @@ const nonSalvare = { 'Cache-Control': 'no-store' }
 const risposta = (corpo: Record<string, unknown>, status: number, extra: Record<string, string> = {}) =>
   NextResponse.json(corpo, { status, headers: { ...nonSalvare, ...extra } })
 
-export const GET = withRoute(OP, async (request: NextRequest) => {
+export const GET = withRoute('schermo/codice:GET', async (request: NextRequest) => {
   const tetto = await rateLimit(`schermo:${clientIp(request)}`, TETTO)
   if (!tetto.ok) {
     logEvento('timbrature', 'warn', { operazione: OP, esito: 'tetto-superato' })

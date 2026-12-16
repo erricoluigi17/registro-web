@@ -3440,6 +3440,11 @@ export const CODICI_ERRORE = {
      */
     ERRORE_INTERNO: 'erroreInterno',
     /**
+     * 409 — le timbrature delle insegnanti non sono accese per la sede, oppure le tabelle non ci sono ancora
+     * (database non migrato). Funzione spenta, non un guasto: la pagina nasconde la scheda.
+     */
+    TIMBRATURE_SPENTE: 'timbratureSpente',
+    /**
      * CRM della segreteria (sessione 1, 2026-10-30). I dodici codici che le sei sessioni del CRM mandano
      * al client sono dichiarati TUTTI QUI, in un colpo solo: dichiararli uno per sessione avrebbe fatto
      * toccare lo stesso punto di questo file e dei due cataloghi a cinque sessioni parallele, cioè

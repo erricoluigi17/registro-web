@@ -38,19 +38,25 @@ export async function abbinaSchermo(
   p: { scuolaId: string; abbinatoDa: string; adesso: Date },
 ): Promise<Esito<{ credenziale: string }>> {
   const nuova = generaCredenzialeSchermo()
-  const { error } = await db.from('timbrature_schermi').upsert(
-    {
-      scuola_id: p.scuolaId,
-      impronta: nuova.impronta,
-      segreto: nuova.segreto,
-      abbinato_da: p.abbinatoDa,
-      abbinato_il: p.adesso.toISOString(),
-      visto_il: null,
-    },
-    { onConflict: 'scuola_id' },
-  )
-  if (error) return fallimento(error)
-  return { ok: true, data: { credenziale: nuova.credenziale } }
+  const riga = {
+    impronta: nuova.impronta,
+    segreto: nuova.segreto,
+    abbinato_da: p.abbinatoDa,
+    abbinato_il: p.adesso.toISOString(),
+    visto_il: null,
+  }
+  // Prima si sostituisce la riga della sede (il vecchio abbinamento smette di valere), altrimenti la si crea.
+  // Niente `upsert`: due schede aperte che abbinano insieme non devono rompersi sulla chiave primaria.
+  for (let tentativo = 0; tentativo < 2; tentativo++) {
+    const upd = await db.from('timbrature_schermi').update(riga).eq('scuola_id', p.scuolaId).select('scuola_id')
+    if (upd.error) return fallimento(upd.error)
+    if ((upd.data ?? []).length > 0) return { ok: true, data: { credenziale: nuova.credenziale } }
+    const ins = await db.from('timbrature_schermi').insert({ scuola_id: p.scuolaId, ...riga })
+    if (!ins.error) return { ok: true, data: { credenziale: nuova.credenziale } }
+    if (codiceErrore(ins.error) !== '23505') return fallimento(ins.error)
+    // Un'altra richiesta ha creato la riga un attimo prima: si riprova con l'aggiornamento.
+  }
+  return fallimento({ code: '23505', message: 'abbinamento concorrente' })
 }
 
 export async function scollegaSchermo(db: SupabaseClient, scuolaId: string): Promise<Esito<{ eraAbbinato: boolean }>> {
