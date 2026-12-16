@@ -184,6 +184,12 @@ risultati ci sono solo uuid e conteggi. Si chiamano con una `SELECT`, che il fre
    una timbratura che corregge una della Demo, la funzione si ferma con un errore di chiave esterna e non toglie niente: si guarda quella riga, non si aggira.
    Una `SELECT` per volta, come le altre.
 
+   ⚠️ **Gli avvisi di prova dei veri.** Gli avvisi `timbrature_*` della Demo arrivano anche al responsabile e alle segreterie **vere** che sono abbinati
+   alla Demo (la direzione e la segreteria hanno più sedi): sono righe di `notifiche` con la sede nel campo `entita_id`, e la funzione le toglie **tutte**,
+   comprese quelle che quelle persone non hanno ancora letto. Dopo il ripristino non le vedono più, e non c'è modo di ridarle: le righe sono perse. Se serve
+   salvare qualcosa, prima si guardano con una `SELECT count(*) … WHERE entita_id = '<D>' AND entita_tipo = 'timbrature'` e si dice alle persone interessate che
+   l'avviso di prova sparirà. Gli avvisi delle sedi vere non si toccano (il filtro è sull'uuid della sede di prova).
+
 **Ogni funzione si chiama da sola**, una `SELECT` per volta, non dentro un blocco di più istruzioni dell'editor: per giudicare subito i vincoli
 differiti la funzione li mette «immediati» e li rimette «differiti» (solo quelli nati differiti), e l'interruttore `anno_chiuso.oblio` torna al valore
 che aveva. Sono locali alla transazione, ma un blocco di più istruzioni condivide la transazione e ne risentirebbe.

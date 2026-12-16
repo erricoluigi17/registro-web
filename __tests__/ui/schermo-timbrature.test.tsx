@@ -373,7 +373,7 @@ describe('SchermoTimbrature', () => {
     it('N10: due versioni a turno non fanno ricaricare più di una volta ogni 10 minuti', async () => {
       let n = 0
       const base = servendo(NUOVA, { codice: 'strano' })
-      fetchFinto.mockImplementation(async (url: string, init?: RequestInit) => {
+      fetchFinto.mockImplementation(async (url: string) => {
         if (url === '/api/versione') {
           const v = String(1 + (n++ % 9)).repeat(40) // ogni richiesta una versione diversa dal bundle e dalla precedente
           return new Response(JSON.stringify({ versione: v }), { status: 200 })

@@ -242,6 +242,8 @@ describe('correzioni 1', () => {
       statoGiornata({ giorno: G, turno: t0, timbrature: [ent(iso)], variazioni: [], decisioni: [], adesso: new Date('2027-03-26T11:00:00Z') })
     expect(run('2027-03-26T06:55:00Z')).toMatchObject({ stato: 'puntuale', minutiRitardo: 0 })
     expect(run('2027-03-26T07:00:00Z')).toMatchObject({ stato: 'puntuale', minutiRitardo: 0 })
+    // 08:00:59: il minuto non è ancora finito, la soglia è di un minuto intero (non di un secondo)
+    expect(run('2027-03-26T07:00:59Z')).toMatchObject({ stato: 'puntuale', minutiRitardo: 0 })
     expect(run('2027-03-26T07:01:00Z')).toMatchObject({ stato: 'ritardo_da_decidere', minutiRitardo: 1 })
   })
 
