@@ -301,6 +301,22 @@ describe('lock — backup Android', () => {
     });
 });
 
+describe('lock — fotocamera Android (lettore QR delle timbrature, app 1.3)', () => {
+    // Si legge il manifest SENZA i commenti: i commenti nominano i permessi vietati per spiegarli, e un test sul testo grezzo
+    // si immunizzerebbe (o si accuserebbe) da solo.
+    const manifest = leggi('android/app/src/main/AndroidManifest.xml').replace(/<!--[\s\S]*?-->/g, '');
+
+    it('dichiara CAMERA, e la fotocamera non è obbligatoria (anche autofocus)', () => {
+        expect(manifest).toMatch(/<uses-permission\s+android:name="android\.permission\.CAMERA"\s*\/>/);
+        expect(manifest).toMatch(/<uses-feature\s+android:name="android\.hardware\.camera"\s+android:required="false"\s*\/>/);
+        expect(manifest).toMatch(/<uses-feature\s+android:name="android\.hardware\.camera\.autofocus"\s+android:required="false"\s*\/>/);
+    });
+
+    it('non dichiara permessi su media o spazio esterno: CAMERA non apre la policy «Foto e video»', () => {
+        expect(manifest).not.toMatch(/READ_MEDIA_|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|RECORD_AUDIO/);
+    });
+});
+
 describe('lock — z-index dell’overlay biometrico', () => {
     it('il gate sta sopra a tutto, e nessun altro file lo supera', () => {
         // A z-[100] veniva sormontato dalla chrome admin (105/110) e dai toast

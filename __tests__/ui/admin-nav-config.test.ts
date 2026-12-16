@@ -70,7 +70,8 @@ describe('Menu a 7 voci — struttura decisa il 31/10', () => {
     ['navgruppo_registro', ['/admin/appello', '/admin/diary', '/admin/primaria', '/admin/competenze', '/admin/gallery']],
     ['navgruppo_comunicazione', ['/admin/messaggi', '/admin/avvisi', '/admin/news', '/admin/compiti', '/admin/votazioni', '/admin/moderazione']],
     ['navgruppo_contabilita_servizi', ['/admin/pagamenti', '/admin/coda-fatture', '/admin/mensa', '/admin/mensa/cucina', '/admin/armadietto', '/admin/merchandise']],
-    ['navgruppo_segreteria', ['/admin/crm', '/admin/candidature', '/admin/modulistica', '/admin/documenti-firmati', '/admin/protocolli', '/admin/storici', '/admin/students/conferme', '/admin/students/anno-prossimo', '/admin/students/passaggio']],
+    ['navgruppo_segreteria', ['/admin/crm', '/admin/candidature', '/admin/modulistica', '/admin/documenti-firmati', '/admin/protocolli', '/admin/storici',
+      '/admin/timbrature', '/admin/students/conferme', '/admin/students/anno-prossimo', '/admin/students/passaggio']],
     ['navgruppo_impostazioni', ['/admin/impostazioni', '/admin/tools', '/admin/gdpr']],
   ];
 
@@ -78,10 +79,10 @@ describe('Menu a 7 voci — struttura decisa il 31/10', () => {
     expect(NAV_GROUPS.map((g) => [g.titleKey ?? null, g.items.map((i) => i.href)])).toEqual(ATTESO);
   });
 
-  // 27 rotte il 31/10, più `/admin/votazioni` (Comunicazione), `/admin/students/conferme` (4.5.6), `/admin/students/anno-prossimo` (4.7.3) e `/admin/students/passaggio` (4.8, B4) = 31.
-  it('nessuna voce persa: le 27 rotte di prima più Votazioni, Conferme, Anno prossimo e Passaggio d’anno, nessuna doppia', () => {
-    expect(ALL_HREFS).toHaveLength(31);
-    expect(new Set(ALL_HREFS).size).toBe(31);
+  // 27 rotte il 31/10, più `/admin/votazioni` (Comunicazione), `/admin/students/conferme` (4.5.6), `/admin/students/anno-prossimo` (4.7.3) e `/admin/students/passaggio` (4.8, B4) = 31, più `/admin/timbrature` (Compito 6) = 32.
+  it('nessuna voce persa: le 27 rotte di prima più Votazioni, Conferme, Anno prossimo, Passaggio d’anno e Timbrature (Compito 6), nessuna doppia', () => {
+    expect(ALL_HREFS).toHaveLength(32);
+    expect(new Set(ALL_HREFS).size).toBe(32);
   });
 
   it.each(['it', 'en'])('link diretti con una voce sola; ogni gruppo con titolo ha icona e titolo nel catalogo %s', async (lingua) => {
@@ -310,5 +311,25 @@ describe('Votazioni — voce nel gruppo Comunicazione', () => {
   it('la cuoca non le trova nemmeno nel gruppo visibile', () => {
     const gruppo = gruppiVisibili('cuoca').find((g) => g.titleKey === 'navgruppo_comunicazione');
     expect(gruppo?.items.map((i) => i.href) ?? []).not.toContain('/admin/votazioni');
+  });
+});
+
+// Le timbrature delle insegnanti (`/admin/timbrature`, Compito 6): una voce nel gruppo Segreteria, per i tre ruoli di `requireStaff`.
+describe('Timbrature — voce nel gruppo Segreteria', () => {
+  const segreteria = NAV_GROUPS.find((g) => g.titleKey === 'navgruppo_segreteria');
+  const timbrature = (segreteria?.items ?? []).find((i) => i.href === '/admin/timbrature') as NavItem;
+
+  it('esiste e la vedono admin, coordinatrice e segreteria, non la cuoca', () => {
+    expect(timbrature).toBeDefined();
+    expect(visibleItem(timbrature, 'admin')).toBe(true);
+    expect(visibleItem(timbrature, 'coordinator')).toBe(true);
+    expect(visibleItem(timbrature, 'segreteria')).toBe(true);
+    expect(visibleItem(timbrature, 'cuoca')).toBe(false);
+  });
+
+  it.each(['it', 'en'])("l'etichetta nav_timbrature esiste nel catalogo %s", async (lingua) => {
+    const catalogo = (await import(`../../messages/${lingua}/etichette.json`)).default as Record<string, unknown>;
+    expect(timbrature.labelKey).toBe('nav_timbrature');
+    expect(typeof catalogo.nav_timbrature).toBe('string');
   });
 });

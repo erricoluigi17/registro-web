@@ -216,6 +216,8 @@ type MotivoDegrado =
   | 'rpc_errore'
   | 'rpc_scaduta'
   | 'rpc_malformata'
+  | 'lettura_errore'
+  | 'lettura_scaduta'
   | 'eccezione';
 
 let clientCondiviso: Promise<ClientConRpc | null> | null = null;
@@ -249,7 +251,7 @@ function degrada(motivo: MotivoDegrado, gruppo: string, codice?: string, err?: u
   if (adesso - ultimoLogDegrado < SILENZIO_LOG_MS) return;
   ultimoLogDegrado = adesso;
   // Il timeout è un degrado previsto: si conta in locale e la richiesta prosegue.
-  const livello = motivo === 'rpc_scaduta' ? 'warn' : 'error';
+  const livello = motivo === 'rpc_scaduta' || motivo === 'lettura_scaduta' ? 'warn' : 'error';
   const soloMetadati = contestoCrmAiAttivo();
   const campi = {
     operazione: 'security/rate-limit:degrado',
@@ -422,6 +424,55 @@ export async function rateLimit(
     : consuma());
   if (condiviso) return condiviso;
   return consumaLocale(key, opts, now);
+}
+
+/**
+ * Il tetto `key` è già PIENO? Una LETTURA: non consuma niente.
+ *
+ * Serve a chi vuole fermare un percorso dopo N esiti sbagliati senza far pagare gli esiti giusti: si consuma (con
+ * `rateLimit`) solo quando l'esito è sbagliato, e PRIMA di valutare la richiesta si chiede qui se il tetto è pieno.
+ * Legge i colpi vivi della finestra dalla stessa tabella del contatore condiviso (`tetto_frequenza`: un istante si appende
+ * solo quando la richiesta passa, quindi pieno = `limit` colpi vivi). Se il database non risponde ripiega sul conteggio in
+ * memoria dell'istanza, e lo dice una volta con la riga di degrado (`degrada`, come ogni altra strada di questo file).
+ */
+export async function tettoRaggiunto(
+  key: string,
+  opts: RateLimitOptions,
+  now: number = Date.now(),
+): Promise<boolean> {
+  const gruppo = gruppoDi(key);
+  try {
+    const supabase = (await prendiClient()) as unknown as {
+      from: (t: string) => {
+        select: (c: string) => { eq: (c: string, v: string) => { maybeSingle: () => unknown } }
+      }
+    } | null;
+    if (!supabase) {
+      degrada('client_assente', gruppo);
+    } else {
+      // Lo stesso tetto di tempo della scrittura: una lettura che non risponde non può trattenere la richiesta di chi sta timbrando.
+      const query = supabase.from('tetto_frequenza').select('colpi').eq('chiave', key).maybeSingle() as BuilderPostgrest;
+      const segnale = segnaleConTetto(ATTESA_MASSIMA_DB_MS);
+      const conSegnale =
+        segnale !== undefined && typeof query?.abortSignal === 'function' ? query.abortSignal(segnale) : query;
+      const esito = await conTettoDiTempo(conSegnale as Promise<unknown>, ATTESA_MASSIMA_DB_MS);
+      if (esito.scaduto) {
+        degrada('lettura_scaduta', gruppo);
+      } else {
+        const { data, error } = (esito.valore ?? {}) as { data?: { colpi?: unknown } | null; error?: unknown };
+        if (!error) {
+          const colpi = Array.isArray(data?.colpi) ? (data?.colpi as string[]) : []
+          const vivi = colpi.filter((c) => now - new Date(c).getTime() < opts.windowMs).length
+          return vivi >= opts.limit
+        }
+        degrada('lettura_errore', gruppo);
+      }
+    }
+  } catch (err) {
+    degrada('eccezione', gruppo, undefined, err);
+  }
+  const locali = (store.get(key)?.colpi ?? []).filter((t) => now - t < opts.windowMs);
+  return locali.length >= opts.limit;
 }
 
 /**

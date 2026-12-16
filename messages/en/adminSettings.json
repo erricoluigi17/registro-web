@@ -48,6 +48,7 @@
   "voceGalleria": "Gallery",
   "voceNotifiche": "Notifications",
   "voceAnno": "School year",
+  "voceTimbrature": "Teacher clock-in",
   "sedeRequiredPagamenti": "payments & billing",
   "sedeRequiredRette": "fees & discounts",
   "sedeRequiredDidattica": "primary teaching",
@@ -65,6 +66,7 @@
   "sedeRequiredGalleria": "the gallery",
   "sedeRequiredNotifiche": "notifications",
   "sedeRequiredAnno": "the school years",
+  "sedeRequiredTimbrature": "the teachers’ clock-in",
   "sedeInConfigurazione": "You are configuring",
   "sedeSconosciuta": "Unknown location",
 

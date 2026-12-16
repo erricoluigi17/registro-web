@@ -3440,6 +3440,72 @@ export const CODICI_ERRORE = {
      */
     ERRORE_INTERNO: 'erroreInterno',
     /**
+     * 409 — le timbrature delle insegnanti non sono accese per la sede, oppure le tabelle non ci sono ancora
+     * (database non migrato). Funzione spenta, non un guasto: la pagina nasconde la scheda.
+     */
+    TIMBRATURE_SPENTE: 'timbratureSpente',
+    SCHERMO_NON_ABBINATO: 'timbratureSchermoNonAbbinato',
+    /**
+     * Timbrature, route della segreteria e del responsabile (Compito 5).
+     *  · 409 `GIORNATA_NON_IN_RITARDO` — la decisione riguarda solo una giornata in ritardo;
+     *  · 409 `VARIAZIONE_GIA_PRESENTE` — per quel giorno c'è già un'entrata concordata, o un'assenza (e viceversa);
+     *  · 409 `RESPONSABILE_NON_NOMINATO` — senza responsabile non si accende la sede e nessuno vede il quadro del mese;
+     *  · 403 `SOLO_RESPONSABILE` — il quadro mensile e il cambio di responsabile sono di chi lo è;
+     *  · 403 `INSEGNANTE_NON_DELLA_SEDE` — la persona indicata non è un'insegnante di quella sede (non è `PERSONA_NON_DELLA_SEDE` del CRM);
+     *  · 409 `TIMBRATURA_GIA_SOSTITUITA` — quella timbratura è già stata corretta o annullata;
+     *  · 400 `DATA_ORA_NON_AMMESSA` — la timbratura a mano è nel futuro o la correzione cambia giorno;
+     *  · 404 `TIMBRATURE_NON_TROVATO` — la riga indicata non esiste in questa sede.
+     */
+    GIORNATA_NON_IN_RITARDO: 'timbratureGiornataNonInRitardo',
+    VARIAZIONE_GIA_PRESENTE: 'timbratureVariazioneGiaPresente',
+    RESPONSABILE_NON_NOMINATO: 'timbratureResponsabileNonNominato',
+    SOLO_RESPONSABILE: 'timbratureSoloResponsabile',
+    INSEGNANTE_NON_DELLA_SEDE: 'timbratureInsegnanteNonDellaSede',
+    TIMBRATURA_GIA_SOSTITUITA: 'timbraturaGiaSostituita',
+    DATA_ORA_NON_AMMESSA: 'timbratureDataOraNonAmmessa',
+    TIMBRATURE_NON_TROVATO: 'timbratureNonTrovato',
+    /**
+     * Correzioni 1 della segreteria: il passato non si cambia senza traccia.
+     *  · 400 `DATA_NON_MODIFICABILE` — orari, turni, variazioni e prova si cambiano solo da oggi o da domani in poi;
+     *  · 400 `DATA_TROPPO_INDIETRO` — chiusure e timbrature a mano al massimo 60 giorni indietro;
+     *  · 400 `ORA_CONCORDATA_FUORI_TURNO` — l'ora concordata sta dentro il turno di quel giorno;
+     *  · 403 `RESPONSABILE_NON_DELLA_DIREZIONE` — il responsabile deve essere della direzione della sede;
+     *  · 409 `TIMBRATURA_FUORI_SEQUENZA` — due entrate o due uscite di fila nello stesso giorno;
+     *  · 409 `ENTRATA_GIA_REGISTRATA` — la persona è già entrata: si usa «Comunicato», non un'entrata concordata;
+     *  · 409 `CONFLITTO_CONCORRENTE` — un'altra modifica uguale è arrivata nello stesso momento.
+     */
+    DATA_NON_MODIFICABILE: 'timbratureDataNonModificabile',
+    DATA_TROPPO_INDIETRO: 'timbratureDataTroppoIndietro',
+    ORA_CONCORDATA_FUORI_TURNO: 'timbratureOraConcordataFuoriTurno',
+    RESPONSABILE_NON_DELLA_DIREZIONE: 'timbratureResponsabileNonDellaDirezione',
+    TIMBRATURA_FUORI_SEQUENZA: 'timbraturaFuoriSequenza',
+    ENTRATA_GIA_REGISTRATA: 'timbratureEntrataGiaRegistrata',
+    CONFLITTO_CONCORRENTE: 'timbratureConflittoConcorrente',
+    /** 409 — un'eccezione d'orario già iniziata non si toglie: si chiude (`al` = oggi) e da domani torna l'orario di sede. */
+    TURNO_GIA_INIZIATO: 'timbratureTurnoGiaIniziato',
+    /**
+     * Correzioni 2 della segreteria: 409 `VERSO_NON_MODIFICABILE` (una correzione a mano non cambia entrata in uscita
+     * o viceversa: si annulla e si registra l'altra) e 400 `INTERVALLO_NON_VALIDO` (la data di fine viene prima dell'inizio).
+     */
+    VERSO_NON_MODIFICABILE: 'timbratureVersoNonModificabile',
+    INTERVALLO_NON_VALIDO: 'timbratureIntervalloNonValido',
+    /** 500 `REGOLE_SALVATE_A_META` — l'orario o la chiusura sono scritti ma le regole no: si riprova lo stesso salvataggio, senza doppioni. */
+    REGOLE_SALVATE_A_META: 'timbratureRegoleSalvateAMeta',
+    /**
+     * Timbrature dell'insegnante, correzioni 1: 409 `VERSO_NON_ATTESO` (la scheda era rimasta aperta: ora tocca all'altro
+     * verso) e 429 `TROPPI_CODICI_SBAGLIATI` (venti codici rifiutati in 24 ore: ci si fa segnare dalla segreteria).
+     */
+    VERSO_NON_ATTESO: 'timbratureVersoNonAtteso',
+    TROPPI_CODICI_SBAGLIATI: 'timbratureTroppiCodiciSbagliati',
+    /**
+     * Timbrature dell'insegnante (Compito 4). 422 `CODICE_NON_VALIDO`: il QR o le sei cifre sono scaduti o non sono di
+     * nessuna sede accesa. 409 `GIA_TIMBRATO`: stesso verso già registrato oggi (non un doppio tocco, che è `giaRegistrata`).
+     * 409 `INFORMATIVA_DA_LEGGERE`: manca la presa visione, la scheda mostra l'informativa.
+     */
+    CODICE_NON_VALIDO: 'timbratureCodiceNonValido',
+    GIA_TIMBRATO: 'timbratureGiaTimbrato',
+    INFORMATIVA_DA_LEGGERE: 'timbratureInformativaDaLeggere',
+    /**
      * CRM della segreteria (sessione 1, 2026-10-30). I dodici codici che le sei sessioni del CRM mandano
      * al client sono dichiarati TUTTI QUI, in un colpo solo: dichiararli uno per sessione avrebbe fatto
      * toccare lo stesso punto di questo file e dei due cataloghi a cinque sessioni parallele, cioè

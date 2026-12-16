@@ -56,6 +56,23 @@ const AMMESSE: { file: string; funzione: string; ragione: string }[] = [
     ragione:
       'è l\'unione stessa: sede primaria + ponte utenti_scuole, con log su ponte assente e su zero destinatari',
   },
+  {
+    file: 'src/lib/timbrature/dati.ts',
+    funzione: 'personaleSede',
+    ragione:
+      'non è un elenco di destinatari: è il personale che ha un turno atteso in QUESTA sede. Il turno vale nella sede madre ' +
+      '(`utenti.scuola_id`), mentre `utenti_scuole` ha solo le sedi aggiuntive, dove si può timbrare ma non si è attese ' +
+      '(decisione del progetto timbrature, 16/12/2026): includere il ponte darebbe un «non timbrato» in una sede in cui ' +
+      'la persona non lavora',
+  },
+  {
+    file: 'src/lib/timbrature/lettura-admin.ts',
+    funzione: 'utentiDellaSedeMadre',
+    ragione:
+      'non è un elenco di destinatari: serve a verificare che UNA persona indicata dalla segreteria sia un\'insegnante di ' +
+      'QUESTA sede (il turno atteso vale solo nella sede madre: col ponte si scriverebbero decisioni su chi qui non è ' +
+      'attesa) e, dentro `direzioneDellaSede`, è METÀ di un\'unione con `utenti_scuole` per scegliere il responsabile'
+  },
 ]
 
 export interface DestinatarioSenzaPonte {

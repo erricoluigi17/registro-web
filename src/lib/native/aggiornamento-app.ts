@@ -146,7 +146,7 @@ function versioneIllegibile(motivo: string): null {
  * Capacitor dentro una promise la lascia appesa (`App.then()` is not implemented — #166 → #168,
  * lock `plugin-capacitor-mai-risolto-da-promise`).
  */
-async function leggiVersione(): Promise<string | 'timeout'> {
+export async function leggiVersione(): Promise<string | 'timeout'> {
   const { App } = await import('@capacitor/app')
   // Il tetto è quello già condiviso del repo (lock `logging-tetto`): il bridge non accetta un
   // `AbortSignal`, quindi la chiamata non si annulla, si ABBANDONA.

@@ -171,6 +171,14 @@
   "notifica_video_esito_desc": "Quando un video che hai caricato in galleria viene pubblicato, oppure non si riesce a pubblicarlo",
   "notifica_galleria_programmata_trattenuta_label": "Contenuti programmati fermi",
   "notifica_galleria_programmata_trattenuta_desc": "Quando una foto o un video che hai programmato non esce perché manca una liberatoria.",
+  "notifica_timbrature_promemoria_label": "Promemoria di timbratura",
+  "notifica_timbrature_promemoria_desc": "Quando non risulta la tua entrata o la tua uscita del giorno.",
+  "notifica_timbrature_non_timbrate_label": "Insegnanti non timbrate",
+  "notifica_timbrature_non_timbrate_desc": "Quando, passata la tolleranza, alcune insegnanti non hanno ancora timbrato.",
+  "notifica_timbrature_nessuna_label": "Nessuna timbratura in sede",
+  "notifica_timbrature_nessuna_desc": "Quando nessuna delle insegnanti attese ha timbrato: sede chiusa o problema.",
+  "notifica_timbrature_schermo_spento_label": "Schermo delle timbrature spento",
+  "notifica_timbrature_schermo_spento_desc": "Quando lo schermo all’ingresso non risponde in orario di lavoro.",
   "notifica_video_liberatoria_revocata_label": "Video pubblicato senza liberatoria",
   "notifica_video_liberatoria_revocata_desc": "Quando viene pubblicato un video con bambini che nel frattempo hanno perso la liberatoria fotografica",
   "notifica_crm_visita_assegnata_label": "CRM: visita assegnata",
@@ -223,5 +231,6 @@
   "nav_conferme_anno": "Conferme anno prossimo",
   "nav_cruscotto_anno": "Anno prossimo, a che punto siamo",
   "nav_passaggio_anno": "Passaggio d’anno",
-  "nav_votazioni": "Votazioni"
+  "nav_votazioni": "Votazioni",
+  "nav_timbrature": "Timbrature"
 }

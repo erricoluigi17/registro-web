@@ -241,13 +241,19 @@ export const TIPI_PUSH_STAFF: ReadonlySet<string> = new Set<string>([
   'video_liberatoria_revocata',
   // Contenuti programmati rimasti fermi (2026-12): chi carica può essere la segreteria; il testo ha solo un numero.
   'galleria_programmata_trattenuta',
+  // Timbrature delle insegnanti (2026-12): l'avviso del mattino va al responsabile e alla segreteria; il testo ha solo numeri,
+  // ore e la sede, mai un nome. `timbrature_promemoria` è dell'insegnante (ruolo `educator`, che la push la riceve già).
+  'timbrature_non_timbrate',
+  'timbrature_nessuna',
+  'timbrature_schermo_spento',
+  'timbrature_promemoria',
 ])
 
 /**
  * Chi ha chiesto il giro. `cron` è il job ogni 5 minuti (pg_net → `/api/push/dispatch`); ogni
  * altra origine (la chat, da PS3) scrive i suoi log sotto un nome DIVERSO, vedi `operazioneDi`.
  */
-export type OrigineDispatch = 'cron' | 'chat'
+export type OrigineDispatch = 'cron' | 'chat' | 'timbrature'
 
 export interface OpzioniDispatch {
   /** Predefinito `cron`. */

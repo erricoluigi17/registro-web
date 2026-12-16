@@ -21,6 +21,7 @@
       "/assistenza": "Assistenza",
       "/iscrizione": "Iscrizione",
       "/lavora-con-noi": "Lavora con noi",
+      "/schermo": "Schermo all’ingresso",
       "/anagrafica-personale": "La tua anagrafica",
       "/cancellazione-account": "Cancellazione account",
       "/cancellazione-account/conferma": "Conferma cancellazione",
@@ -87,7 +88,8 @@
       "submissions": "Domande",
       "tasks": "Attività",
       "tools": "Strumenti",
-      "valutazioni": "Valutazioni"
+      "valutazioni": "Valutazioni",
+      "timbrature": "Timbrature"
     }
   }
 }

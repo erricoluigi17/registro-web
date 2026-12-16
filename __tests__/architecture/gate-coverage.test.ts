@@ -510,6 +510,13 @@ const PUBBLICHE: Record<string, string> = {
     // La risposta è sempre 204 vuota, che l'identificativo esista o no; la ricerca e la scrittura vanno dopo la risposta.
     'public/visita/ritiro:POST':
         "il «No» ai cookie dato dopo aver inviato il modulo delle visite: chi lo dà non ha un account, ha solo l'identificativo CASUALE della sua richiesta (uuid, nel corpo, mai nell'indirizzo). L'anonimo può solo far passare una scheda da «sì» a «no» sui cookie, cioè far mandare MENO dati a Meta e Google, e solo conoscendo un uuid che solo il suo browser ha visto. Risposta SEMPRE 204 vuota (nessuna lettura, non rivela se l'identificativo esiste: ricerca e scrittura dopo la risposta, con `after`). Perimetro: tetto 10/10 min per IP consumato PRIMA del corpo + zod stretto `{ r: uuid }` + ricerca solo fra le sedi note (`sediReali`) + evento nella storia della scheda",
+    // ── Schermo all'ingresso per le timbrature delle insegnanti (16/12/2026) ──
+    // COSA OTTIENE UN ANONIMO CHE PASSA: niente. Senza il cookie `kv_schermo` (credenziale casuale di 32 byte, nel database
+    // solo l'impronta SHA-256) risponde 401 e non legge nulla; con il cookie giusto vede solo QR e cifre della finestra
+    // attuale della SUA sede, mai il segreto né valori futuri. Il cookie lo crea solo `POST admin/timbrature/schermo`,
+    // dietro `requireStaff` e dentro la sede del chiamante. Tetto per IP prima di tutto (`__tests__/api/schermo-codice.test.ts`).
+    'schermo/codice:GET':
+        "lo schermo all'ingresso gira sul computer della segreteria e non ha una sessione: il gate è il cookie `kv_schermo` (credenziale casuale, nel database solo l'impronta), 401 senza. Restituisce solo QR e cifre correnti della sede abbinata, mai il segreto né valori futuri; tetto per IP",
     'public/cancellazione-account/conferma:POST': 'conferma della cancellazione: il gate è un ticket firmato HMAC, con scadenza e a uso singolo (anti-replay). L\'email è FIRMATA nel ticket, non arriva dal client',
 
     // ── Nessun dato da proteggere ───────────────────────────────────────────
@@ -969,12 +976,17 @@ describe('coverage-lock dei gate di autenticazione', () => {
         // regia). Mi sono fermato, e la domanda è «cosa ottiene un anonimo che passa?»: niente da leggere, e la risposta è la
         // stessa che l'identificativo esista o no. Può solo far mandare MENO dati a Meta e Google per una scheda di cui
         // conosce l'identificativo casuale. Tetto per IP prima del corpo, zod stretto (`__tests__/api/public-visita-ritiro.test.ts`).
+        // 🔺 26 → 27 il 2026-12-16, una SALITA: `schermo/codice:GET` (lo schermo all'ingresso per le timbrature delle
+        // insegnanti, piano approvato dal titolare il 16/12/2026). Mi sono fermato, e la domanda è «cosa ottiene un anonimo
+        // che passa?»: niente. Senza il cookie di abbinamento è un 401; con il cookie vede QR e cifre correnti della sola sua
+        // sede (mai il segreto, mai finestre future), e il cookie lo mette solo la segreteria o la direzione di quella sede.
+        // Tetto per IP, `Cache-Control: no-store`, nessun log per i successi (`__tests__/api/schermo-codice.test.ts`).
         expect(
             Object.keys(PUBBLICHE).length,
             'Il numero di handler senza gate è cambiato. Se è SALITO, fermati: hai appena ' +
             'tolto un pezzo di questo lock, e questo test esiste perché la cosa passi sotto ' +
             'gli occhi di qualcuno invece che in silenzio.',
-        ).toBe(26)
+        ).toBe(27)
     })
 
     it('la motivazione di `iscrizione/insegnanti/upload:POST` dichiara il tetto VERO', () => {

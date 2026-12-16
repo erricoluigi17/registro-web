@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { Camera } from 'lucide-react';
 import { fotocameraNativaDisponibile, scegliFotoNativa } from '@/lib/native/camera';
 import { useClientValue } from '@/lib/hooks/use-client-value';
+import { useAvvisoFotocameraNegata } from './AvvisoFotocameraNegata';
 
 interface Props {
   /** Chiamato per OGNI File scelto dalla fotocamera nativa (0..n). È lo STESSO
@@ -92,6 +93,7 @@ export function ScattaFotoButton({
 }: Props) {
   const t = useTranslations('shared');
   const nativo = useClientValue(() => fotocameraNativaDisponibile(), false);
+  const { segnala, azzera, avviso } = useAvvisoFotocameraNegata();
   if (!nativo) return null;
 
   const testo = soloIcona ? null : (label ?? t('scattaFoto'));
@@ -100,9 +102,10 @@ export function ScattaFotoButton({
   const nome = nomeAccessibile ?? t('scattaFoto');
 
   const scatta = async () => {
+    azzera();
     const files = await scegliFotoNativa({
       multiplo,
-      onErrore,
+      onErrore: (codice) => { segnala(codice); onErrore?.(codice); },
       etichette: {
         intestazione: t('cameraTitolo'),
         scatta: t('cameraScatta'),
@@ -114,6 +117,7 @@ export function ScattaFotoButton({
   };
 
   return (
+    <>
     <button
       type="button"
       aria-label={nome}
@@ -125,5 +129,7 @@ export function ScattaFotoButton({
       <Camera size={iconSize} strokeWidth={2} aria-hidden="true" />
       {testo ? <span>{testo}</span> : null}
     </button>
+    {avviso}
+    </>
   );
 }

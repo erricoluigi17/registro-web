@@ -48,6 +48,7 @@
   "voceGalleria": "Galleria",
   "voceNotifiche": "Notifiche",
   "voceAnno": "Anno scolastico",
+  "voceTimbrature": "Timbrature insegnanti",
   "sedeRequiredPagamenti": "pagamenti & fatturazione",
   "sedeRequiredRette": "rette & sconti",
   "sedeRequiredDidattica": "la didattica primaria",
@@ -65,6 +66,7 @@
   "sedeRequiredGalleria": "la galleria",
   "sedeRequiredNotifiche": "le notifiche",
   "sedeRequiredAnno": "gli anni scolastici",
+  "sedeRequiredTimbrature": "le timbrature delle insegnanti",
   "sedeInConfigurazione": "Stai configurando",
   "sedeSconosciuta": "Sede sconosciuta",
 

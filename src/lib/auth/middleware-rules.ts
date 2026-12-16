@@ -105,6 +105,10 @@ const PUBLIC_PREFIXES = [
   // `prefissi-pubblici.test.ts` le riconosce come pagine per questo. Il modulo posta a `/api/public/visita`, che passa
   // già da `/api/public`.
   '/visita',
+  // Lo schermo all'ingresso per le timbrature delle insegnanti (16/12/2026): gira sul computer della segreteria, che
+  // non ha una sessione dell'utente ma un cookie di abbinamento (`kv_schermo`). La pagina non mostra nessun dato:
+  // chiede i codici a `/api/schermo/codice`, che è la porta vera e risponde 401 senza il cookie.
+  '/schermo',
 ];
 
 export function isPublicPath(pathname: string): boolean {

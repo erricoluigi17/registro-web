@@ -78,6 +78,8 @@ export const SCRITTURE_DOCENTI_SENZA_GATE: Record<string, string> = {
   'app/api/agenda/route.ts': 'la DELETE toglie un evento d’agenda DELLA SEDE (`eventi_agenda` non ha una classe): solo il creatore o la Direzione, controllato nella route; la POST che lo crea su una classe è gate-ata',
   'app/api/video-uploads/[id]/route.ts': 'agisce su un intento già aperto dal POST, che è gate-ato su `destinatari.classi`',
   'app/api/video-uploads/[id]/firma/route.ts': 'firma un intento già aperto dal POST, che è gate-ato su `destinatari.classi`',
+  'app/api/teacher/timbrature/route.ts': 'la POST registra l’entrata o l’uscita DELLA PERSONA IN SESSIONE (`timbratura_registra`, con il codice della porta): scrive in `timbrature_personale`, non su un registro di classe e senza sezione né alunno; la sede la decide il codice dello schermo',
+  'app/api/teacher/timbrature/informativa/route.ts': 'registra la presa visione dell’informativa della persona in sessione: nessuna sezione né alunno',
 }
 
 /** Il gate di sezione scrivibile, in una delle sue forme (o delegato a un helper che lo contiene e ha il suo test). */
