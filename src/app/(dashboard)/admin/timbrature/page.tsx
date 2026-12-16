@@ -45,7 +45,7 @@ function ApplicaLink({ link, onApplicato }: { link: Link; onApplicato: (trovata:
     onApplicato(trovata)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- si applica una volta per link, appena l'elenco è pronto
   }, [link.n, link.inAttesa, loading, errore, sedi])
-  if (loading || !errore) return <p className="p-8 font-maven text-kidville-muted">{t('adminCaricamento')}</p>
+  if (loading || !errore) return <p className="p-8 font-maven text-kidville-sub">{t('adminCaricamento')}</p>
   return (
     <div className="grid gap-3 p-4">
       <p role="alert" className="font-maven text-[14px] font-bold text-kidville-error">{t('adminSedeLinkErrore')}</p>

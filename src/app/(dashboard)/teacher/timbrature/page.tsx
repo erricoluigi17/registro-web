@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { dataCivile, intlDateTime } from '@/i18n/config'
 import { logClient, nomeErrore } from '@/lib/logging/client'
+import { conIniziale } from '@/lib/i18n/date'
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina'
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard'
 import { Card } from '@/components/ui/Card'
@@ -141,7 +142,7 @@ export default function TimbratureMesePage() {
         <button type="button" aria-label={t('insegnanteMesePrecedente')} onClick={() => cambia(-1)} className="flex h-12 w-12 items-center justify-center rounded-full bg-kidville-green-soft text-kidville-green">
           <ChevronLeft className="h-6 w-6" aria-hidden="true" />
         </button>
-        <h2 className="font-barlow text-lg font-bold capitalize text-kidville-ink">{titoloMese}</h2>
+        <h2 className="font-barlow text-lg font-bold text-kidville-ink">{conIniziale(titoloMese)}</h2>
         <button type="button" aria-label={t('insegnanteMeseSuccessivo')} onClick={() => cambia(1)} className="flex h-12 w-12 items-center justify-center rounded-full bg-kidville-green-soft text-kidville-green">
           <ChevronRight className="h-6 w-6" aria-hidden="true" />
         </button>
@@ -175,7 +176,7 @@ export default function TimbratureMesePage() {
                 <li key={g.giorno}>
                   <Card className="p-3">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-barlow font-bold capitalize text-kidville-ink">{formaGiorno.format(new Date(`${g.giorno}T12:00:00Z`))}</span>
+                      <span className="font-barlow font-bold text-kidville-ink">{conIniziale(formaGiorno.format(new Date(`${g.giorno}T12:00:00Z`)))}</span>
                       <span className="font-maven text-sm text-kidville-ink">
                         {orari(g)}
                       </span>
