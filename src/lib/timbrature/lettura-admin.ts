@@ -80,6 +80,12 @@ export async function leggiSchermo(
   return ok({ abbinato: !!riga, vistoIl: riga?.visto_il ?? null })
 }
 
+export interface PersonaDirezione {
+  id: string
+  nome: string
+  cognome: string
+}
+
 /**
  * Le persone non archiviate con uno dei `ruoli` la cui SEDE MADRE (`utenti.scuola_id`) è questa. Sta in un punto solo
  * perché il lock `destinatari-con-ponte` ammette quella query per funzione: chi vuole il ponte lo aggiunge sopra.
