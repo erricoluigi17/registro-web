@@ -15,6 +15,12 @@ export type MotivoNonDisponibile = 'negato' | 'assente' | 'non_supportato' | 'er
 const FORMATO_QR = /^KVT1:([A-Za-z0-9_-]{16})$/
 const INTERVALLO_MS = 125 // circa 8 fotogrammi al secondo
 const LATO_MAX = 640
+/** Quanto si aspetta una richiesta di un altro giro prima di dichiararla appesa e chiedere di nuovo. */
+const ATTESA_RICHIESTA_MS = 20_000
+/** Quanto può restare senza risposta la PROPRIA richiesta prima di una riga di log (la persona può star leggendo il dialogo). */
+const RICHIESTA_LENTA_MS = 30_000
+/** Android toglie la fotocamera alle app in secondo piano: la fine della traccia può arrivare un attimo prima del cambio di visibilità. */
+const PAUSA_FINE_TRACCIA_MS = 300
 /** Dalla 1.3 il manifest Android dichiara CAMERA; la 1.2 no, e il sistema nega senza nemmeno mostrare il dialogo. */
 const PRIMA_VERSIONE_ANDROID_CON_CAMERA = '1.3'
 
@@ -79,6 +85,19 @@ export function LettoreQr(p: {
     let timer: ReturnType<typeof setTimeout> | null = null
     let giro = 0
     const apertoAlle = Date.now()
+    // I timer dell'effetto: allo smontaggio si annullano tutti, e chi aspettava un'attesa viene sbloccato.
+    const annullatori = new Set<() => void>()
+    const timerPulibile = (f: () => void, ms: number) => {
+      const id = setTimeout(() => { annullatori.delete(annulla); f() }, ms)
+      const annulla = () => { clearTimeout(id); annullatori.delete(annulla) }
+      annullatori.add(annulla)
+      return annulla
+    }
+    const attendiConTetto = (p: Promise<unknown>, ms: number) =>
+      new Promise<'finita' | 'scaduta'>(risolvi => {
+        const annulla = timerPulibile(() => risolvi('scaduta'), ms)
+        void p.then(() => { annulla(); risolvi('finita') })
+      })
 
     const ferma = () => {
       giro++
@@ -135,14 +154,34 @@ export function LettoreQr(p: {
         if (superato()) return
         // Una richiesta alla volta: se un'altra è ancora in volo (la persona sta decidendo sul permesso), si aspetta.
         while (inVoloRef.current) {
-          await inVoloRef.current.catch(() => undefined)
+          const corrente = inVoloRef.current
+          const esito = await attendiConTetto(corrente.catch(() => undefined), ATTESA_RICHIESTA_MS)
           if (superato()) return
+          if (esito === 'scaduta') {
+            // Una richiesta che non risponde mai non deve lasciare «Riprova» fermo su un riquadro nero: si libera il lucchetto.
+            logClient({
+              livello: 'error',
+              evento: 'js',
+              messaggio: 'timbrature-lettore-richiesta-appesa',
+              campi: { esito: 'appesa', ms: Date.now() - apertoAlle },
+            })
+            if (inVoloRef.current === corrente) inVoloRef.current = null
+          }
         }
         const richiesta = navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' } },
           audio: false,
         })
         inVoloRef.current = richiesta
+        // Solo una riga di log: la richiesta NON si annulla, la persona può star leggendo il dialogo.
+        const annullaLenta = timerPulibile(() => {
+          logClient({
+            livello: 'warn',
+            evento: 'js',
+            messaggio: 'timbrature-lettore-richiesta-lenta',
+            campi: { esito: 'lenta', ms: Date.now() - apertoAlle },
+          })
+        }, RICHIESTA_LENTA_MS)
         let s: MediaStream
         try {
           s = await richiesta
@@ -150,6 +189,7 @@ export function LettoreQr(p: {
           if (!superato()) nonDisponibile(motivoDaErrore(err), { err })
           return
         } finally {
+          annullaLenta()
           if (inVoloRef.current === richiesta) inVoloRef.current = null
         }
         // Smontato (o fermato) mentre la persona decideva sul permesso: la fotocamera appena aperta si spegne subito.
@@ -162,7 +202,10 @@ export function LettoreQr(p: {
         // Una traccia che finisce da sola (un'altra app prende la fotocamera, una telefonata) lascerebbe l'anteprima ferma in silenzio.
         s.getTracks().forEach(tr =>
           tr.addEventListener('ended', () => {
-            if (stream === s && !consegnato) nonDisponibile('errore')
+            // Se la fine arriva prima del «nascosto» non è un guasto: si aspetta un attimo e si guarda se l'app è ancora in primo piano.
+            timerPulibile(() => {
+              if (stream === s && !consegnato && !superato() && !document.hidden) nonDisponibile('errore')
+            }, PAUSA_FINE_TRACCIA_MS)
           }),
         )
         const video = videoRef.current
@@ -232,6 +275,7 @@ export function LettoreQr(p: {
     return () => {
       vivo = false
       document.removeEventListener('visibilitychange', suVisibilita)
+      annullatori.forEach(annulla => annulla())
       ferma()
     }
   }, [attivo])

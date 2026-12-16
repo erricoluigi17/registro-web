@@ -120,7 +120,7 @@ const FILE = {
 /**
  * Le versioni (spec §5.8, §6.4): iOS `1.2 (6)` (la 1.2 dei caricamenti nativi), Android `1.3` / `versionCode 5` (la 1.2 era `versionCode 4`, la 1.3 porta CAMERA per il lettore QR).
  *
- * ⚠️ Il `4` e il `6` sono il «primo libero SECONDO IL REPO»: l'orchestratore li conferma in sola lettura su Play Console e su App
+ * ⚠️ Il `5` e il `6` sono il «primo libero SECONDO IL REPO»: l'orchestratore li conferma in sola lettura su Play Console e su App
  * Store Connect prima di costruire. Se uno dei due fosse già usato, si alza in un branch di correzione (mai forzato) e questo lock si
  * aggiorna NELLO STESSO COMMIT, con la ragione scritta accanto al numero: un numero che cambia qui senza una riga di spiegazione è
  * un lock che si è arreso, non uno che si è aggiornato.

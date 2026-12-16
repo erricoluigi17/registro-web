@@ -409,7 +409,7 @@ describe('LettoreQr', () => {
       render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={onNon} />)
       await waitFor(() => expect(jsQR).toHaveBeenCalled())
       act(() => { traccia.termina() })
-      expect(onNon).toHaveBeenCalledWith('errore')
+      await waitFor(() => expect(onNon).toHaveBeenCalledWith('errore'))
       expect(traccia.stop).toHaveBeenCalled()
     })
 
@@ -436,6 +436,145 @@ describe('LettoreQr', () => {
       expect(riga).toBeDefined()
       expect(typeof riga!.campi!.ms).toBe('number')
       expect(JSON.stringify(riga)).not.toContain(CODICE)
+    })
+  })
+
+  describe('richiesta che non risponde mai', () => {
+    afterEach(() => { vi.useRealTimers() })
+    const passa = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+    it('dopo 20 secondi si libera il lucchetto, si logga error e si chiede di nuovo; la prima, se arriva tardi, si spegne senza toccare la nuova', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const risolutori: Array<(s: MediaStream) => void> = []
+      const gum = vi.fn(() => new Promise<MediaStream>(r => { risolutori.push(r) }))
+      conCamera(gum)
+      const { rerender } = render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={vi.fn()} />)
+      await passa(50)
+      expect(gum).toHaveBeenCalledTimes(1)
+      rerender(<LettoreQr attivo={false} onCodice={vi.fn()} onNonDisponibile={vi.fn()} />)
+      rerender(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={vi.fn()} />)
+      await passa(19_000)
+      expect(gum).toHaveBeenCalledTimes(1)
+      await passa(1_500)
+      expect(gum).toHaveBeenCalledTimes(2)
+      const riga = vi.mocked(logClient).mock.calls.map(c => c[0]).find(r => r.messaggio === 'timbrature-lettore-richiesta-appesa')
+      expect(riga).toMatchObject({ livello: 'error' })
+      const nuova = nuovoStream()
+      await act(async () => { risolutori[1](nuova.stream) })
+      await passa(300)
+      const tardiva = nuovoStream()
+      await act(async () => { risolutori[0](tardiva.stream) })
+      expect(tardiva.traccia.stop).toHaveBeenCalled()
+      expect(nuova.traccia.stop).not.toHaveBeenCalled()
+    })
+
+    it('la propria richiesta, dopo 30 secondi senza risposta: solo una riga di log, non si annulla', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      let risolvi: (s: MediaStream) => void = () => {}
+      const gum = vi.fn(() => new Promise<MediaStream>(r => { risolvi = r }))
+      conCamera(gum)
+      const onNon = vi.fn()
+      render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={onNon} />)
+      await passa(29_000)
+      expect(vi.mocked(logClient).mock.calls.some(c => c[0].messaggio === 'timbrature-lettore-richiesta-lenta')).toBe(false)
+      await passa(1_500)
+      expect(vi.mocked(logClient).mock.calls.some(c => c[0].messaggio === 'timbrature-lettore-richiesta-lenta')).toBe(true)
+      expect(onNon).not.toHaveBeenCalled()
+      const { stream, traccia } = nuovoStream()
+      await act(async () => { risolvi(stream) })
+      await passa(300)
+      expect(traccia.stop).not.toHaveBeenCalled() // la persona stava leggendo il dialogo: la richiesta vale ancora
+    })
+
+    it('i timer si puliscono allo smontaggio: nessuna riga dopo', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      conCamera(vi.fn(() => new Promise<MediaStream>(() => {})))
+      const { unmount } = render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={vi.fn()} />)
+      await passa(50)
+      unmount()
+      vi.mocked(logClient).mockClear()
+      await passa(60_000)
+      expect(logClient).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('fine della traccia e secondo piano (Android toglie la fotocamera da solo)', () => {
+    afterEach(() => { vi.useRealTimers() })
+    const passa = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    const nascondi = (nascosto: boolean) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => nascosto })
+      act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    }
+
+    it('la traccia finisce PRIMA del cambio di visibilità: nessun falso guasto', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { stream, traccia } = nuovoStream()
+      conCamera(vi.fn().mockResolvedValue(stream))
+      const onNon = vi.fn()
+      render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={onNon} />)
+      await passa(300)
+      act(() => { traccia.termina() })
+      await passa(100)
+      nascondi(true)
+      await passa(1_000)
+      expect(onNon).not.toHaveBeenCalled()
+    })
+
+    it('il cambio di visibilità arriva PRIMA della fine della traccia: nessun falso guasto', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { stream, traccia } = nuovoStream()
+      conCamera(vi.fn().mockResolvedValue(stream))
+      const onNon = vi.fn()
+      render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={onNon} />)
+      await passa(300)
+      nascondi(true)
+      act(() => { traccia.termina() })
+      await passa(1_000)
+      expect(onNon).not.toHaveBeenCalled()
+    })
+
+    it('app già in secondo piano ma l\'evento di visibilità non è ancora arrivato: nessun falso guasto', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { stream, traccia } = nuovoStream()
+      conCamera(vi.fn().mockResolvedValue(stream))
+      const onNon = vi.fn()
+      render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={onNon} />)
+      await passa(300)
+      act(() => { traccia.termina() })
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }) // senza `visibilitychange`
+      await passa(1_000)
+      expect(onNon).not.toHaveBeenCalled()
+    })
+
+    it('la traccia finisce con l\'app in primo piano: dopo 300 ms è un guasto', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const { stream, traccia } = nuovoStream()
+      conCamera(vi.fn().mockResolvedValue(stream))
+      const onNon = vi.fn()
+      render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={onNon} />)
+      await passa(300)
+      act(() => { traccia.termina() })
+      await passa(200)
+      expect(onNon).not.toHaveBeenCalled()
+      await passa(200)
+      expect(onNon).toHaveBeenCalledWith('errore')
+    })
+  })
+
+  describe('«visibile» senza «nascosto» mentre la richiesta è in volo', () => {
+    it('una sola richiesta, e la prima traccia non si ferma', async () => {
+      let risolvi: (s: MediaStream) => void = () => {}
+      const gum = vi.fn(() => new Promise<MediaStream>(r => { risolvi = r }))
+      conCamera(gum)
+      render(<LettoreQr attivo onCodice={vi.fn()} onNonDisponibile={vi.fn()} />)
+      await waitFor(() => expect(gum).toHaveBeenCalledTimes(1))
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
+      act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+      const { stream, traccia } = nuovoStream()
+      await act(async () => { risolvi(stream) })
+      await waitFor(() => expect(jsQR).toHaveBeenCalled())
+      expect(gum).toHaveBeenCalledTimes(1)
+      expect(traccia.stop).not.toHaveBeenCalled()
     })
   })
 })
