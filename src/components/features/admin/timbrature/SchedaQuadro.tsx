@@ -1,11 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { useTranslations } from 'next-intl'
-import { Btn } from '@/components/ui/Btn'
+import { useLocale, useTranslations } from 'next-intl'
 import { meseCivile } from '@/i18n/config'
+import { logClient, nomeErrore } from '@/lib/logging/client'
+import { fileConsegnato, scaricaDocumento } from '@/lib/native/scarica'
+import { Bottone } from './Bottone'
 import { url } from './chiamate'
-import { sommaMesi } from './date'
+import { dataCorta, sommaMesi } from './date'
 import { useLettura } from './useLettura'
 import type { PersonaMese, RispostaMese } from './tipi'
 
@@ -23,22 +25,46 @@ const TOTALI: Array<[keyof PersonaMese['riepilogo'], string]> = [
 export function SchedaQuadro({ scuolaId }: { scuolaId: string }) {
   const t = useTranslations('timbrature')
   const [mese, setMese] = useState(meseCivile())
+  const [erroreExcel, setErroreExcel] = useState<string | null>(null)
+  const [scarico, setScarico] = useState(false)
   const [aperta, setAperta] = useState<string | null>(null)
   const { esito, ricarica } = useLettura<RispostaMese>(url('mese', scuolaId, { mese }))
   const excel = url('esporta', scuolaId, { mese })
 
+  // Il file passa dall'helper unico (come gli altri export della segreteria): sul telefono nativo un'ancora su un blob non scarica niente.
+  const scarica = async () => {
+    if (scarico) return
+    setScarico(true)
+    setErroreExcel(null)
+    try {
+      const esito = await scaricaDocumento({
+        sorgente: excel,
+        nomeFile: `timbrature-${mese}.xlsx`,
+        mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        etichetta: 'timbrature-mese',
+      })
+      if (!fileConsegnato(esito)) setErroreExcel(t('adminExcelErrore'))
+    } catch (err) {
+      logClient({ livello: 'error', evento: 'js', messaggio: 'admin-timbrature-excel', campi: { tipo: nomeErrore(err) } })
+      setErroreExcel(t('adminExcelErrore'))
+    } finally {
+      setScarico(false)
+    }
+  }
+
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Btn size="sm" variant="secondary" onClick={() => setMese(sommaMesi(mese, -1))}>{t('adminMesePrima')}</Btn>
+        <Bottone size="sm" variant="secondary" onClick={() => setMese(sommaMesi(mese, -1))}>{t('adminMesePrima')}</Bottone>
         <input type="month" aria-label={t('adminMese')} value={mese} onChange={(e) => e.target.value && setMese(e.target.value)}
           className="min-h-[44px] rounded-xl border border-kidville-line bg-kidville-white px-3 font-maven text-[15px]" />
-        <Btn size="sm" variant="secondary" onClick={() => setMese(sommaMesi(mese, 1))}>{t('adminMeseDopo')}</Btn>
-        <a href={excel} download className="inline-flex min-h-[44px] items-center rounded-pill bg-kidville-green px-5 font-barlow text-[14px] font-extrabold uppercase text-kidville-white">{t('adminScaricaExcel')}</a>
+        <Bottone size="sm" variant="secondary" onClick={() => setMese(sommaMesi(mese, 1))}>{t('adminMeseDopo')}</Bottone>
+        <Bottone aria-disabled={scarico} onClick={() => void scarica()}>{scarico ? t('adminAttendi') : t('adminScaricaExcel')}</Bottone>
       </div>
+      {erroreExcel && <p role="alert" className="font-maven text-[14px] font-bold text-kidville-error">{erroreExcel}</p>}
       {!esito && <p role="status" className="font-maven text-[14px]">{t('adminCaricamento')}</p>}
       {esito && !esito.ok && (
-        <div className="grid gap-2"><p role="alert" className="font-maven text-[14px] font-bold text-kidville-error">{esito.testo}</p><Btn size="sm" onClick={ricarica}>{t('adminRiprova')}</Btn></div>
+        <div className="grid gap-2"><p role="alert" className="font-maven text-[14px] font-bold text-kidville-error">{esito.testo}</p><Bottone size="sm" onClick={() => void ricarica()}>{t('adminRiprova')}</Bottone></div>
       )}
       {esito?.ok && !esito.dati.attiva && <p className="font-maven text-[15px]">{t('adminSedeSpenta')}</p>}
       {esito?.ok && esito.dati.attiva && esito.dati.persone.length === 0 && <p className="font-maven text-[15px]">{t('adminQuadroVuoto')}</p>}
@@ -63,6 +89,7 @@ export function SchedaQuadro({ scuolaId }: { scuolaId: string }) {
 
 function PersonaRiga({ p, aperta, onApri }: { p: PersonaMese; aperta: boolean; onApri: () => void }) {
   const t = useTranslations('timbrature')
+  const locale = useLocale()
   return (
     <>
       <tr className="mb-2 block rounded-card bg-kidville-white p-3 md:table-row">
@@ -84,7 +111,7 @@ function PersonaRiga({ p, aperta, onApri }: { p: PersonaMese; aperta: boolean; o
             <ul className="grid gap-1 font-maven text-[13.5px]">
               {p.giornate.map((g) => (
                 <li key={g.giorno}>
-                  {g.giorno} · {t(`adminStato_${g.stato}`, { minuti: g.minutiRitardo })}
+                  {dataCorta(g.giorno, locale)} · {t(`adminStato_${g.stato}`, { minuti: g.minutiRitardo })}
                   {g.inProva ? ` · ${t('adminProvaNonConta')}` : ''}
                 </li>
               ))}

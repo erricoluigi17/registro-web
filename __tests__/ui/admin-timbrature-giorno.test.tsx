@@ -18,6 +18,11 @@ const SEDE = 'sede-uno'
 const json = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } })
 
+const ieri = () => {
+  const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
+  const [a, m, g] = oggi.split('-').map(Number)
+  return new Date(Date.UTC(a, m - 1, g - 1, 12)).toISOString().slice(0, 10)
+}
 const persona = (id: string, cognome: string, stato: string, extra: Record<string, unknown> = {}) => ({
   utenteId: id, nome: 'Anna', cognome, stato, minutiRitardo: 0, oraAttesa: '08:00',
   turno: { inizio: '08:00', fine: '16:00', tolleranzaMin: 10 }, timbrature: [], decisione: null, variazione: null, ...extra,
@@ -54,7 +59,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 const monta = async () => {
-  const r = render(<TimbratureShell scuolaId={SEDE} />)
+  const r = render(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
   await screen.findByText(/Ritardataria/)
   return r
 }
@@ -67,7 +72,7 @@ describe('Scheda Giorno', () => {
     expect(screen.getByText('ritardo da decidere')).toBeInTheDocument()
     expect(righe().map((r) => r.getAttribute('data-stato'))).toEqual(['ritardo_da_decidere', 'non_timbrato', 'puntuale'])
     expect(within(righe()[0]).getByText(/Entrata 0?8:17 · 17 minuti di ritardo/)).toBeInTheDocument()
-    expect(within(righe()[1]).getByText('Non ha ancora timbrato')).toBeInTheDocument()
+    expect(within(righe()[1]).getByText(/Non ha ancora timbrato · attesa alle 08:00/)).toBeInTheDocument()
   })
 
   it('«Comunicato» manda la decisione e la riga si aggiorna dalla risposta del server', async () => {
@@ -89,13 +94,22 @@ describe('Scheda Giorno', () => {
     expect(screen.queryByRole('button', { name: 'Non comunicato' })).not.toBeInTheDocument()
   })
 
-  it('se il server rifiuta si vede il messaggio e la riga resta com’era, senza un secondo giro di lettura', async () => {
+  it('se il server rifiuta (409) si vede il messaggio e la riga si rilegge dal server, restando com’era', async () => {
     await monta()
     const letture = richieste.filter((r) => r.url.includes('/giorno')).length
     rispostaScrittura = () => json({ error: 'x', codice: 'GIORNATA_NON_IN_RITARDO' }, 409)
     fireEvent.click(within(righe()[0]).getByRole('button', { name: 'Comunicato' }))
     expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(richieste.filter((r) => r.url.includes('/giorno')).length).toBe(letture + 1))
     expect(righe()[0].getAttribute('data-stato')).toBe('ritardo_da_decidere')
+  })
+
+  it('un rifiuto che non è un 409 non fa rileggere: il messaggio si vede e basta', async () => {
+    await monta()
+    const letture = richieste.filter((r) => r.url.includes('/giorno')).length
+    rispostaScrittura = () => json({ error: 'x', codice: 'ERRORE_INTERNO' }, 500)
+    fireEvent.click(within(righe()[0]).getByRole('button', { name: 'Comunicato' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(richieste.filter((r) => r.url.includes('/giorno')).length).toBe(letture)
   })
 
@@ -131,7 +145,7 @@ describe('Scheda Giorno', () => {
       if (chiamate === 1) return new Promise<Response>((ok) => { vecchia = ok })
       return json({ ...iniziale, persone: [persona('u9', 'Soloieri', 'puntuale')] })
     }
-    render(<TimbratureShell scuolaId={SEDE} />)
+    render(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
     fireEvent.click(screen.getByRole('button', { name: 'Giorno prima' }))
     await screen.findByText(/Soloieri/)
     await act(async () => vecchia(json(iniziale)))
@@ -179,5 +193,120 @@ describe('Scheda Giorno', () => {
     const riga = righe()[0]
     fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
     expect(within(riga).getByRole('button', { name: 'Correggi l’ora' })).toBeInTheDocument()
+  })
+
+  it('«in attesa» dice «Attesa alle 10:00», non conta fra chi non ha timbrato e non propone «Assente»', async () => {
+    giorno = { ...giorno, daDecidere: 0, persone: [persona('u5', 'Inattesa', 'in_attesa', { oraAttesa: '10:00' })] }
+    render(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
+    expect(await screen.findByText('Attesa alle 10:00')).toBeInTheDocument()
+    expect(screen.getAllByText('0').length).toBeGreaterThan(0)
+    const riga = righe()[0]
+    expect(within(riga).queryByRole('button', { name: 'Assente' })).not.toBeInTheDocument()
+    expect(within(riga).getByRole('button', { name: 'Inserisci a mano' })).toBeInTheDocument()
+  })
+
+  it('su un giorno passato dice «Non ha timbrato», senza «ancora»', async () => {
+    render(<TimbratureShell scuolaId={SEDE} link={{ giorno: ieri(), n: 0 }} />)
+    await screen.findByText(/Ritardataria/)
+    expect(screen.getByText('persona non ha timbrato')).toBeInTheDocument()
+    expect(screen.queryByText(/ancora timbrato/)).not.toBeInTheDocument()
+    expect(within(righe()[1]).getByText(/Non ha timbrato/)).toBeInTheDocument()
+  })
+
+  it('«Assente» su un giorno passato chiede conferma e solo dopo il sì scrive', async () => {
+    render(<TimbratureShell scuolaId={SEDE} link={{ giorno: ieri(), n: 0 }} />)
+    await screen.findByText(/Ritardataria/)
+    fireEvent.click(within(righe()[1]).getByRole('button', { name: 'Assente' }))
+    expect(within(righe()[1]).getByText(/già passato/)).toBeInTheDocument()
+    expect(richieste.filter((r) => r.metodo === 'POST')).toHaveLength(0)
+    fireEvent.click(within(righe()[1]).getByRole('button', { name: 'Sì, segna assente' }))
+    await waitFor(() => expect(richieste.find((r) => r.metodo === 'POST')?.corpo).toMatchObject({ tipo: 'assenza', dal: ieri(), al: ieri(), utente_id: 'u2' }))
+  })
+
+  it('«Annulla assenza» chiede conferma e manda DELETE variazioni?id=', async () => {
+    giorno = { ...giorno, persone: [persona('u6', 'Assenta', 'assente', { variazione: { id: 'v1', tipo: 'assenza', dal: '2026-12-10', al: '2026-12-12', ora: null } })] }
+    render(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
+    const riga = (await screen.findAllByRole('listitem')).find((li) => li.hasAttribute('data-stato'))!
+    fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+    fireEvent.click(within(riga).getByRole('button', { name: 'Annulla assenza' }))
+    expect(within(riga).getByText(/tornano da contare/)).toBeInTheDocument()
+    expect(richieste.some((r) => r.metodo === 'DELETE')).toBe(false)
+    fireEvent.click(within(riga).getByRole('button', { name: 'Sì, annulla' }))
+    await waitFor(() => expect(richieste.find((r) => r.metodo === 'DELETE')?.url).toMatch(/\/variazioni\?.*id=v1/))
+  })
+
+  it('un giorno di chiusura mostra l’avviso con le date in italiano', async () => {
+    giorno = { ...giorno, chiusura: { dal: '2026-12-08', al: '2026-12-09' } }
+    await monta()
+    expect(screen.getByRole('note')).toHaveTextContent('8 dicembre 2026 – 9 dicembre 2026')
+  })
+
+  it('una decisione senza nome e una presa un altro giorno si leggono con la data', async () => {
+    giorno = { ...giorno, persone: [
+      persona('u7', 'Senzanome', 'ritardo_comunicato', { minutiRitardo: 15, decisione: { esito: 'comunicato', decisaDaNome: null, decisaIl: '2026-12-03T07:30:00Z' } }),
+    ] }
+    render(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
+    expect(await screen.findByText(/Deciso il 3 dicembre 2026, alle 08:30/)).toBeInTheDocument()
+    expect(screen.queryByText(/Deciso da:/)).not.toBeInTheDocument()
+  })
+
+  it('durante l’invio il pulsante dice «Invio…»; fra il successo e la nuova lettura i pulsanti non ci sono; la riga decisa resta al suo posto e la decisione è annunciata', async () => {
+    await monta()
+    let postOk: (r: Response) => void = () => {}
+    let letturaOk: (r: Response) => void = () => {}
+    rispostaScrittura = () => new Promise<Response>((ok) => { postOk = ok })
+    fireEvent.click(within(righe()[0]).getByRole('button', { name: 'Comunicato' }))
+    expect(within(righe()[0]).getByRole('button', { name: 'Invio…' })).toBeInTheDocument()
+    const dopo = {
+      ...giorno, daDecidere: 0,
+      persone: (giorno.persone as Array<Record<string, unknown>>).map((p) =>
+        p.utenteId === 'u3' ? { ...p, stato: 'ritardo_comunicato', decisione: { esito: 'comunicato', decisaDaNome: 'Luisa', decisaIl: new Date().toISOString() } } : p),
+    }
+    rispostaGiorno = () => new Promise<Response>((ok) => { letturaOk = ok })
+    await act(async () => postOk(json({ success: true }, 201)))
+    // Successo, ma la nuova lettura non è arrivata: nessun pulsante di decisione sulla riga.
+    expect(within(righe()[0]).queryByRole('button', { name: /Comunicato/ })).not.toBeInTheDocument()
+    expect(within(righe()[0]).queryByRole('button', { name: 'Invio…' })).not.toBeInTheDocument()
+    await act(async () => letturaOk(json(dopo)))
+    await waitFor(() => expect(righe()[0].getAttribute('data-stato')).toBe('ritardo_comunicato'))
+    // Resta al suo posto (in alto) anche se ora peserebbe meno di chi non ha timbrato.
+    expect(righe()[0]).toHaveTextContent('Ritardataria')
+    expect(within(righe()[0]).getByRole('status')).toHaveTextContent('Deciso: Comunicato')
+  })
+
+  it('una rilettura di sfondo non chiude un pannello aperto', async () => {
+    const { rerender } = await monta()
+    fireEvent.click(within(righe()[0]).getByRole('button', { name: 'Altre azioni' }))
+    fireEvent.click(within(righe()[0]).getByRole('button', { name: 'Inserisci a mano' }))
+    expect(within(righe()[0]).getByLabelText('Ora')).toBeInTheDocument()
+    rerender(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+    const prima = richieste.filter((r) => r.url.includes('/giorno')).length
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await waitFor(() => expect(richieste.filter((r) => r.url.includes('/giorno')).length).toBeGreaterThan(prima))
+    expect(within(righe()[0]).getByLabelText('Ora')).toBeInTheDocument()
+  })
+
+  it('un link nuovo porta al suo giorno anche a pagina già aperta, e il giorno scelto a mano non cambia da solo', async () => {
+    const { rerender } = render(<TimbratureShell scuolaId={SEDE} link={{ giorno: null, n: 0 }} />)
+    await screen.findByText(/Ritardataria/)
+    fireEvent.change(screen.getByLabelText('Giorno da guardare'), { target: { value: '2026-11-02' } })
+    await waitFor(() => expect((screen.getByLabelText('Giorno da guardare') as HTMLInputElement).value).toBe('2026-11-02'))
+    // Una rilettura (ritorno in primo piano) non tocca il giorno scelto.
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect((screen.getByLabelText('Giorno da guardare') as HTMLInputElement).value).toBe('2026-11-02')
+    rerender(<TimbratureShell scuolaId={SEDE} link={{ giorno: '2026-12-10', n: 1 }} />)
+    await waitFor(() => expect((screen.getByLabelText('Giorno da guardare') as HTMLInputElement).value).toBe('2026-12-10'))
+    expect(richieste.some((r) => r.url.includes('giorno=2026-12-10'))).toBe(true)
+  })
+
+  it('«Oggi» riporta al giorno di oggi', async () => {
+    render(<TimbratureShell scuolaId={SEDE} link={{ giorno: '2025-01-08', n: 0 }} />)
+    await screen.findByText(/Ritardataria/)
+    fireEvent.click(screen.getByRole('button', { name: 'Oggi' }))
+    const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
+    await waitFor(() => expect((screen.getByLabelText('Giorno da guardare') as HTMLInputElement).value).toBe(oggi))
   })
 })

@@ -77,7 +77,8 @@ export function SchedaGiorno({
     )
   }
   const d = esito.dati
-  if (!d.attiva) {
+  // Una sede spenta mostra ancora i giorni fino allo spegnimento: il messaggio compare solo se non c'è niente da vedere.
+  if (!d.attiva && d.persone.length === 0) {
     return <div className="grid gap-3">{navigazione}<p className="font-maven text-[15px]">{t(eraAccesa ? 'adminSedeSpentaDopoAccesa' : 'adminSedeSpenta')}</p></div>
   }
 

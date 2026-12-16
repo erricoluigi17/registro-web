@@ -54,6 +54,11 @@ async function popola(s: string, u: string, imp: string): Promise<void> {
       VALUES ('${u}', '${s}', current_date, 'comunicato', '${SEGRETERIA}');
     INSERT INTO public.timbrature_chiusure (scuola_id, dal, al) VALUES ('${s}', current_date, current_date);
     INSERT INTO public.informative_personale_viste (utente_id, versione) VALUES ('${u}', '2026-12');
+    INSERT INTO public.notifiche (utente_id, tipo, titolo, entita_tipo, entita_id) VALUES
+      ('${u}', 'timbrature_promemoria', 'x', 'timbrature', '${s}'),
+      ('${u}', 'timbrature_nessuna', 'x', 'timbrature', '${s}'),
+      ('${u}', 'avviso_generico', 'x', 'timbrature', '${s}'),
+      ('${u}', 'timbratureXpromemoria', 'x', 'timbrature', '${s}');
   `)
   // La correzione punta alla riga di prima: la catena `annulla_id` è ciò che rende la cancellazione delicata.
   await db.exec(`
@@ -76,11 +81,16 @@ beforeAll(async () => {
     CREATE TABLE public.app_log (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       giorno date NOT NULL DEFAULT (now() AT TIME ZONE 'UTC')::date,
-      livello text NOT NULL, evento text NOT NULL, sorgente text NOT NULL DEFAULT 'server',
+      scuola_id uuid, livello text NOT NULL, evento text NOT NULL, sorgente text NOT NULL DEFAULT 'server',
       messaggio text NOT NULL, fingerprint text NOT NULL, occorrenze int NOT NULL DEFAULT 1,
       visto_l_ultima timestamptz NOT NULL DEFAULT now(), contesto jsonb NOT NULL DEFAULT '{}'::jsonb
     );
     CREATE UNIQUE INDEX app_log_impronta_giorno_key ON public.app_log (fingerprint, giorno);
+    -- notifiche non ha scuola_id: la sede di un avviso delle timbrature sta in entita_id.
+    CREATE TABLE public.notifiche (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(), utente_id uuid NOT NULL, tipo text NOT NULL, titolo text NOT NULL,
+      entita_tipo text, entita_id uuid, creato_il timestamptz DEFAULT now()
+    );
   `)
   await db.exec(migrazione(SUFFISSO_TIMBRATURE))
   await db.exec(funzione(migrazione(SUFFISSO_GUARDIA), 'demo_i_guardia'))
@@ -105,7 +115,7 @@ beforeEach(async () => {
     DELETE FROM public.timbrature_regole; DELETE FROM public.informative_personale_viste;
     ALTER TABLE public.timbrature_personale ENABLE TRIGGER timbrature_personale_cancella_solo_vecchie;
     ALTER TABLE public.ritardi_decisioni ENABLE TRIGGER ritardi_decisioni_cancella_solo_vecchie;
-    DELETE FROM public.app_log; DELETE FROM public.utenti; DELETE FROM public.schools;
+    DELETE FROM public.notifiche; DELETE FROM public.app_log; DELETE FROM public.utenti; DELETE FROM public.schools;
     INSERT INTO public.schools (id) VALUES ('${PROVA}'), ('${ALTRA_PROVA}'), ('${VERA}');
     INSERT INTO public.utenti (id, scuola_id) VALUES
       ('${U_PROVA}', '${PROVA}'), ('${U_PROVA2}', '${PROVA}'), ('${U_ALTRA}', '${ALTRA_PROVA}'),
@@ -130,7 +140,7 @@ describe('demo_ripristina_timbrature', () => {
     expect(rows[0].r).toMatchObject({
       timbrature_personale: 2, ritardi_decisioni: 1, variazioni_personale: 1, timbrature_regole: 1,
       timbrature_schermi: 1, turni_personale: 1, timbrature_chiusure: 1, timbrature_orari_sede: 1,
-      informative_personale_viste: 1,
+      informative_personale_viste: 1, notifiche: 2,
     })
   })
 
@@ -178,6 +188,58 @@ describe('demo_ripristina_timbrature', () => {
     await expect(chiama(PROVA, false)).rejects.toThrow(/violates foreign key|23503/)
     expect(await conta('timbrature_personale', 'scuola_id = $1', [PROVA])).toBe(1)
     expect(await conta('timbrature_regole', 'scuola_id = $1', [PROVA])).toBe(1)
+    // Anche ciò che la funzione aveva già tolto PRIMA dell'errore (decisioni, variazioni) è tornato: tutto o niente.
+    expect(await conta('ritardi_decisioni', 'scuola_id = $1', [PROVA])).toBe(1)
+    expect(await conta('variazioni_personale', 'scuola_id = $1', [PROVA])).toBe(1)
+    expect(await conta('notifiche', 'entita_id = $1', [PROVA])).toBe(4)
+    expect(await conta('app_log')).toBe(0)
+  })
+
+  it('le notifiche: toglie solo i tipi timbrature_* della sede di prova, mai quelle di un\'altra sede o di un altro tipo', async () => {
+    await chiama(PROVA, false)
+    expect(await conta('notifiche', "entita_id = $1 AND tipo LIKE 'timbrature\\_%'", [PROVA])).toBe(0)
+    // Restano: l'altro tipo e il tipo con la lettera al posto del trattino basso (il `_` del LIKE non è un carattere qualsiasi).
+    expect(await conta('notifiche', 'entita_id = $1', [PROVA])).toBe(2)
+    expect(await conta('notifiche', 'entita_id = $1', [ALTRA_PROVA])).toBe(4)
+    expect(await conta('notifiche', 'entita_id = $1', [VERA])).toBe(4)
+  })
+
+  it('un avviso di una sede vera con lo stesso tipo non rientra mai, nemmeno se punta alla sede di prova per un altro tipo di entita', async () => {
+    await db.exec(`INSERT INTO public.notifiche (utente_id, tipo, titolo, entita_tipo, entita_id)
+                   VALUES ('${U_VERA}', 'timbrature_promemoria', 'x', 'altro', '${PROVA}')`)
+    await chiama(PROVA, false)
+    expect(await conta('notifiche', "entita_tipo = 'altro'")).toBe(1)
+    await expect(chiama(VERA, false)).rejects.toThrow(/DEMO_SEDE_NON_DI_PROVA/)
+    expect(await conta('notifiche', 'entita_id = $1', [VERA])).toBe(4)
+  })
+
+  it('il successo scrive una riga di log con sede, operazione ed esito; a secco e rifiuti no', async () => {
+    await expect(chiama(PROVA)).rejects.toThrow(/DEMO_PROVA_A_SECCO/)
+    await expect(chiama(VERA, false)).rejects.toThrow(/DEMO_SEDE_NON_DI_PROVA/)
+    expect(await conta('app_log')).toBe(0)
+    await chiama(PROVA, false)
+    const [riga] = await righe<{ scuola_id: string, contesto: { campi: Record<string, unknown> } }>('SELECT scuola_id, contesto FROM public.app_log')
+    expect(riga.scuola_id).toBe(PROVA)
+    expect(riga.contesto.campi).toMatchObject({ operazione: 'demo-ripristina-timbrature', esito: 'ok', timbrature_personale: 2, notifiche: 2 })
+    expect(JSON.stringify(riga.contesto)).not.toContain(U_PROVA)
+  })
+
+  it('p_prova_a_secco nullo vale a secco', async () => {
+    await expect(chiama(PROVA, null as unknown as boolean)).rejects.toThrow(/DEMO_PROVA_A_SECCO/)
+    expect(await conta('timbrature_personale', 'scuola_id = $1', [PROVA])).toBe(2)
+    expect(await conta('notifiche', 'entita_id = $1', [PROVA])).toBe(4)
+  })
+
+  it('la sede vera resta intatta dopo una chiamata riuscita sulla sede di prova (conteggio per conteggio)', async () => {
+    const prima: number[] = []
+    for (const t of TABELLE_CON_SEDE) prima.push(await conta(t, 'scuola_id = $1', [VERA]))
+    const notifichePrima = await conta('notifiche', 'entita_id = $1', [VERA])
+    await chiama(PROVA, false)
+    const dopo: number[] = []
+    for (const t of TABELLE_CON_SEDE) dopo.push(await conta(t, 'scuola_id = $1', [VERA]))
+    expect(dopo).toEqual(prima)
+    expect(await conta('notifiche', 'entita_id = $1', [VERA])).toBe(notifichePrima)
+    expect(await conta('informative_personale_viste', 'utente_id = $1', [U_VERA])).toBe(1)
   })
 
   it('anon e authenticated non la possono chiamare; solo service_role', async () => {

@@ -209,9 +209,9 @@ export function RigaPersona({
           <Bottone size="lg" variant="secondary" aria-disabled={inVolo} onClick={() => void decidi('non_comunicato')}>{etichetta('non_comunicato', t('adminNonComunicato'))}</Bottone>
         </div>
       )}
-      {!inRilettura && (p.stato === 'non_timbrato' || p.stato === 'in_attesa') && puoMano && (
-        <div className={`mt-3 grid grid-cols-1 gap-3 ${p.stato === 'non_timbrato' ? 'min-[400px]:grid-cols-2' : ''}`}>
-          <Bottone size="lg" aria-disabled={inVolo} onClick={() => apri('manuale')}>{t('adminInserisciAMano')}</Bottone>
+      {!inRilettura && (p.stato === 'non_timbrato' || p.stato === 'in_attesa') && (puoMano || (p.stato === 'non_timbrato' && puoAssente)) && (
+        <div className={`mt-3 grid grid-cols-1 gap-3 ${p.stato === 'non_timbrato' && puoMano && puoAssente ? 'min-[400px]:grid-cols-2' : ''}`}>
+          {puoMano && <Bottone size="lg" aria-disabled={inVolo} onClick={() => apri('manuale')}>{t('adminInserisciAMano')}</Bottone>}
           {p.stato === 'non_timbrato' && puoAssente && (
             <Bottone size="lg" variant="secondary" aria-disabled={inVolo} onClick={() => (passato ? apri('assente') : void assente())}>{etichetta('assente', t('adminAssente'))}</Bottone>
           )}

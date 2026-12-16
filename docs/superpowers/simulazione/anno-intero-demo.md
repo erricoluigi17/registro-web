@@ -179,7 +179,7 @@ risultati ci sono solo uuid e conteggi. Si chiamano con una `SELECT`, che il fre
    avuto le timbrature accese, o una prova con QR, codici, turni, chiusure o decisioni sui ritardi, si ripuliscono con una funzione a parte, **dopo** i passi
    precedenti. Prima **a secco**: `SELECT public.demo_ripristina_timbrature('D');` → l'esito giusto è **un errore** `DEMO_PROVA_A_SECCO` con i
    conteggi per tabella (si leggono; non resta scritto niente). Poi **quella vera**: `SELECT public.demo_ripristina_timbrature('D', false);` → restituisce
-   i conteggi. Toglie, per la sede `D`, le righe delle otto tabelle con `scuola_id` e la presa visione delle persone di quella sede; **la Demo torna con le
+   i conteggi. Toglie, per la sede `D`, le righe delle otto tabelle con `scuola_id`, la presa visione delle persone di quella sede e gli avvisi `timbrature_*` della sede in `notifiche` (senza, riaccendendo la Demo lo stesso giorno gli avvisi non ripartirebbero); un parametro nullo vale a secco; il successo scrive una riga in `app_log`; **la Demo torna con le
    timbrature spente** (senza riga in `timbrature_regole`). Una sede il cui uuid non comincia per `e2e00000` è rifiutata (`DEMO_SEDE_NON_DI_PROVA`). Se un'altra sede ha
    una timbratura che corregge una della Demo, la funzione si ferma con un errore di chiave esterna e non toglie niente: si guarda quella riga, non si aggira.
    Una `SELECT` per volta, come le altre.

@@ -48,6 +48,8 @@ export interface RegoleSede {
   qrSecondi: number
   cifreSecondi: number
   responsabileId: string | null
+  /** L'ultimo giorno in cui la sede era accesa, se oggi è spenta. */
+  spentaDal?: string | null
 }
 
 export interface OrarioSede {

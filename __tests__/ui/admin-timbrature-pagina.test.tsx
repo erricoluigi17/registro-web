@@ -12,9 +12,11 @@ const h = vi.hoisted(() => ({
   soloSede: vi.fn(),
   push: vi.fn(),
   sedeCorrente: 'sede-uno' as string | null,
+  scarica: vi.fn(),
 }))
 
 vi.mock('@/lib/logging/client', () => ({ logClient: vi.fn(), nomeErrore: () => 'ignoto' }))
+vi.mock('@/lib/native/scarica', () => ({ scaricaDocumento: h.scarica, fileConsegnato: (e: { esito: string }) => e.esito !== 'non-riuscito' }))
 vi.mock('next/navigation', () => ({ useSearchParams: () => h.params, useRouter: () => ({ push: h.push }) }))
 vi.mock('@/lib/context/sede-context', () => ({
   useSediAttive: () => ({ sedi: [{ id: 'sede-uno', nome: 'Uno' }, { id: 'sede-due', nome: 'Due' }], sedeCorrente: h.sedeCorrente, soloSede: h.soloSede }),
@@ -22,6 +24,13 @@ vi.mock('@/lib/context/sede-context', () => ({
 }))
 
 import AdminTimbraturePage from '@/app/(dashboard)/admin/timbrature/page'
+
+/** Il giorno di Roma, `n` giorni da oggi, calcolato qui (non con gli aiuti della pagina) perché il test non ripeta il codice. */
+const giornoRoma = (n: number) => {
+  const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
+  const [a, m, g] = oggi.split('-').map(Number)
+  return new Date(Date.UTC(a, m - 1, g + n, 12)).toISOString().slice(0, 10)
+}
 
 const json = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } })
@@ -32,6 +41,7 @@ const regole = (extra: Record<string, unknown> = {}, regoleSede: Record<string, 
 })
 
 let corpoRegole: unknown
+let corpoTurni: unknown[]
 let richieste: Array<{ url: string; metodo: string; corpo: Record<string, unknown> | null }>
 let rispostaPost: (url: string, metodo: string) => Response | Promise<Response>
 let rispostaCodice: () => Response
@@ -41,8 +51,12 @@ beforeEach(() => {
   h.sedeCorrente = 'sede-uno'
   h.soloSede.mockReset()
   h.push.mockReset()
+  h.scarica.mockReset()
+  h.scarica.mockResolvedValue({ esito: 'web' })
   richieste = []
   corpoRegole = regole()
+  corpoTurni = []
+  window.history.replaceState(null, '', '/admin/timbrature')
   rispostaPost = () => json({ success: true }, 200)
   rispostaCodice = () => json({}, 409)
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -52,7 +66,7 @@ beforeEach(() => {
     if (metodo !== 'GET') return rispostaPost(url, metodo)
     if (url.includes('/regole')) return json(corpoRegole)
     if (url.includes('/giorno')) return json({ attiva: true, inProva: false, chiusura: null, schermo: { abbinato: false, vistoIl: null }, daDecidere: 0, persone: [] })
-    if (url.includes('/turni')) return json({ turni: [], persone: [{ utenteId: 'u7', nome: 'Elena', cognome: 'Verdi' }] })
+    if (url.includes('/turni')) return json({ turni: corpoTurni, persone: [{ utenteId: 'u7', nome: 'Elena', cognome: 'Verdi' }] })
     if (url.includes('/chiusure')) return json({ chiusure: [{ id: 'c1', dal: '2026-12-01', al: '2026-12-02' }] })
     if (url.includes('/mese')) return json({ mese: '2026-12', attiva: true, persone: [{ utenteId: 'u1', nome: 'Anna', cognome: 'Bianchi',
       riepilogo: { giorniLavorati: 5, ritardiNonComunicati: 2, minutiNonComunicati: 31, ritardiComunicati: 1, minutiComunicati: 12, daDecidere: 0, assenze: 1, nonTimbrate: 0 },
@@ -107,8 +121,11 @@ describe('Pagina Timbrature', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Bianchi Anna/ }))
     expect(await screen.findByText(/prova, non conta/)).toBeInTheDocument()
     expect(screen.getAllByText('31').length).toBeGreaterThan(0)
-    const excel = screen.getByRole('link', { name: 'Scarica Excel' })
-    expect(excel.getAttribute('href')).toMatch(/^\/api\/admin\/timbrature\/esporta\?.*mese=\d{4}-\d{2}/)
+    fireEvent.click(screen.getByRole('button', { name: 'Scarica Excel' }))
+    await waitFor(() => expect(h.scarica).toHaveBeenCalled())
+    const arg = h.scarica.mock.calls[0][0]
+    expect(arg.sorgente).toMatch(/^\/api\/admin\/timbrature\/esporta\?.*mese=\d{4}-\d{2}/)
+    expect(arg.nomeFile).toMatch(/^timbrature-\d{4}-\d{2}\.xlsx$/)
   })
 
   it('senza responsabile la prima cosa è nominarlo e l’accensione dice perché è bloccata', async () => {
@@ -176,13 +193,26 @@ describe('Adeguamenti 1', () => {
     expect(min).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 
-  it('il nuovo orario parte da domani, non da oggi', async () => {
+  it('il nuovo orario e le eccezioni partono da domani in ora di Roma, e le chiusure da 60 giorni indietro (date esatte)', async () => {
     await monta()
     await vaiA('Orari e chiusure')
     const campi = (await screen.findAllByLabelText('Da')) as HTMLInputElement[]
-    expect(campi[0].value > campi[0].min || campi[0].value === campi[0].min).toBe(true)
-    const oggi = new Date().toISOString().slice(0, 10)
-    expect(campi[0].min > oggi || campi[0].min === oggi).toBe(true)
+    // [orario di sede, eccezione, chiusura]
+    expect(campi[0].min).toBe(giornoRoma(1))
+    expect(campi[0].value).toBe(giornoRoma(1))
+    expect(campi[1].min).toBe(giornoRoma(1))
+    expect(campi[1].value).toBe(giornoRoma(1))
+    expect(campi[2].min).toBe(giornoRoma(-60))
+    expect(campi[2].value).toBe(giornoRoma(0))
+    expect(((await screen.findAllByLabelText('A')) as HTMLInputElement[])[0].min).toBe(giornoRoma(-60))
+  })
+
+  it('se la sede non è mai stata accesa l’orario può partire da oggi', async () => {
+    corpoRegole = regole({}, { attivaDal: null, attiva: false })
+    await monta()
+    await vaiA('Orari e chiusure')
+    const campi = (await screen.findAllByLabelText('Da')) as HTMLInputElement[]
+    await waitFor(() => expect(campi[0].min).toBe(giornoRoma(0)))
   })
 
   it('con puoModificare falso orari e regole sono in sola lettura, senza moduli né interruttore', async () => {
@@ -211,7 +241,136 @@ describe('Adeguamenti 1', () => {
     corpoRegole = regole({}, { provaFinoAl: '2026-01-10' })
     await monta()
     await vaiA('Schermo e regole')
-    expect(await screen.findByText(/La prova è finita il 2026-01-10/)).toBeInTheDocument()
+    expect(await screen.findByText(/La prova è finita il 10 gennaio 2026/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Prova fino al')).not.toBeInTheDocument()
   })
+
+describe('Correzioni 1', () => {
+  it('un’eccezione già iniziata si chiude da domani (al = oggi); una non ancora iniziata si elimina con DELETE turni?id=', async () => {
+    corpoTurni = [
+      { id: 'tA', utenteId: 'u7', nome: 'Elena', cognome: 'Verdi', giornoSettimana: 2, inizio: '09:00', fine: '17:00', dal: giornoRoma(-10), al: null },
+      { id: 'tB', utenteId: 'u7', nome: 'Elena', cognome: 'Verdi', giornoSettimana: 3, inizio: null, fine: null, dal: giornoRoma(5), al: null },
+    ]
+    await monta()
+    await vaiA('Orari e chiusure')
+    fireEvent.click(await screen.findByRole('button', { name: 'Chiudi da domani' }))
+    await waitFor(() => expect(richieste.find((r) => r.metodo === 'PATCH')?.corpo).toMatchObject({ id: 'tA', al: giornoRoma(0) }))
+    // Si aspetta che la scrittura sia finita e la lista riletta: un secondo invio mentre il primo è in corso non parte.
+    await waitFor(() => expect(richieste.filter((r) => r.metodo === 'GET' && r.url.includes('/turni')).length).toBeGreaterThan(1))
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: 'Elimina' }))
+    await waitFor(() => expect(richieste.find((r) => r.metodo === 'DELETE')?.url).toMatch(/\/turni\?.*id=tB/))
+    expect(screen.queryByRole('button', { name: 'Chiudi da oggi' })).not.toBeInTheDocument()
+  })
+
+  it('annullare una chiusura chiede conferma e dice che i giorni tornano da contare; oltre i 60 giorni non si propone', async () => {
+    await monta()
+    await vaiA('Orari e chiusure')
+    fireEvent.click(await screen.findByRole('button', { name: 'Annulla chiusura' }))
+    expect(screen.getByText(/tornano da contare per tutta la sede/)).toBeInTheDocument()
+    expect(richieste.some((r) => r.metodo === 'DELETE')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Sì, annulla la chiusura' }))
+    await waitFor(() => expect(richieste.find((r) => r.metodo === 'DELETE')?.url).toMatch(/\/chiusure\?.*id=c1/))
+  })
+
+  it('una chiusura con date passate chiede conferma prima di partire', async () => {
+    await monta()
+    await vaiA('Orari e chiusure')
+    const da = (await screen.findAllByLabelText('Da'))[2] as HTMLInputElement
+    fireEvent.change(da, { target: { value: giornoRoma(-3) } })
+    fireEvent.click(screen.getByRole('button', { name: 'Aggiungi chiusura' }))
+    expect(screen.getByText(/giorni già passati/)).toBeInTheDocument()
+    expect(richieste.some((r) => r.metodo === 'POST')).toBe(false)
+  })
+
+  it('sostituire uno schermo già collegato e scollegarlo chiedono conferma e dicono cosa succede', async () => {
+    const giornoConSchermo = { attiva: true, inProva: false, chiusura: null, schermo: { abbinato: true, vistoIl: '2026-12-10T06:00:00Z' }, daDecidere: 0, persone: [] }
+    ;(globalThis.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (url: string, init?: RequestInit) => {
+      const metodo = init?.method ?? 'GET'
+      richieste.push({ url, metodo, corpo: init?.body ? JSON.parse(String(init.body)) : null })
+      if (url.includes('/regole')) return json(corpoRegole)
+      if (url.includes('/giorno')) return json(giornoConSchermo)
+      return json({ success: true })
+    })
+    await monta()
+    await vaiA('Schermo e regole')
+    fireEvent.click(await screen.findByRole('button', { name: 'Usa questo computer come schermo' }))
+    expect(screen.getByText(/smette di mostrare il codice/)).toBeInTheDocument()
+    expect(richieste.some((r) => r.metodo === 'POST')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Indietro' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Scollega' }))
+    expect(screen.getByText(/nessuna può timbrare/)).toBeInTheDocument()
+    expect(richieste.some((r) => r.metodo === 'DELETE')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Sì, scollega' }))
+    await waitFor(() => expect(richieste.some((r) => r.metodo === 'DELETE')).toBe(true))
+  })
+
+  it('la conferma di accensione dice quale orario vale, se lo schermo è collegato e che dopo gli orari cambiano da domani', async () => {
+    corpoRegole = regole({}, { attiva: false })
+    await monta()
+    await vaiA('Schermo e regole')
+    expect(await screen.findByText(/Per cominciare, in quest’ordine/)).toBeInTheDocument()
+    expect(document.querySelector('[data-passo="resp"]')).toHaveTextContent('fatto')
+    expect(document.querySelector('[data-passo="orari"]')).toHaveTextContent('8–16 dal lunedì al venerdì')
+    expect(document.querySelector('[data-passo="schermo"]')).toHaveTextContent('da fare')
+    fireEvent.click(screen.getByRole('button', { name: 'Accendi le timbrature' }))
+    const dialogo = screen.getByRole('alertdialog')
+    expect(dialogo).toHaveTextContent('8–16 dal lunedì al venerdì')
+    expect(dialogo).toHaveTextContent('non è ancora collegato')
+    expect(dialogo).toHaveTextContent('solo da domani')
+  })
+
+  it('chi non può accendere legge a chi chiederlo; la segreteria vede le regole in sola lettura', async () => {
+    corpoRegole = regole({ puoModificare: false }, { attiva: false, provaFinoAl: '2099-01-10', qrSecondi: 12, cifreSecondi: 25 })
+    await monta()
+    await vaiA('Schermo e regole')
+    expect(await screen.findByText(/chiedi alla direzione/)).toBeInTheDocument()
+    expect(screen.getByText('Prova fino al 10 gennaio 2099')).toBeInTheDocument()
+    expect(screen.getByText(/ogni 12 secondi, le cifre ogni 25 secondi/)).toBeInTheDocument()
+  })
+
+  it('dopo che ci si nomina responsabile il «Quadro mensile» compare senza ricaricare la pagina', async () => {
+    corpoRegole = regole({ responsabile: null }, { responsabileId: null, attiva: false })
+    await monta()
+    await vaiA('Schermo e regole')
+    expect(screen.queryByRole('button', { name: 'Quadro mensile' })).not.toBeInTheDocument()
+    corpoRegole = regole({ sonoResponsabile: true })
+    fireEvent.click(await screen.findByRole('button', { name: 'Nomina' }))
+    expect(await screen.findByRole('button', { name: 'Quadro mensile' })).toBeInTheDocument()
+  })
+
+  it('se il file Excel non arriva si vede l’errore', async () => {
+    corpoRegole = regole({ sonoResponsabile: true })
+    h.scarica.mockResolvedValue({ esito: 'non-riuscito' })
+    await monta()
+    await vaiA('Quadro mensile')
+    fireEvent.click(await screen.findByRole('button', { name: 'Scarica Excel' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Excel non è stato scaricato')
+  })
+
+  it('il link della notifica si applica una volta e si toglie dall’indirizzo; una data impossibile ripiega su oggi', async () => {
+    window.history.replaceState(null, '', '/admin/timbrature?sede=sede-due&giorno=2026-02-30')
+    h.params = new URLSearchParams('sede=sede-due&giorno=2026-02-30')
+    await monta()
+    expect(h.soloSede).toHaveBeenCalledWith('sede-due')
+    expect((screen.getByLabelText('Giorno da guardare') as HTMLInputElement).value).toBe(giornoRoma(0))
+    expect(window.location.search).toBe('')
+  })
+
+  it('con la pagina già aperta, un link nuovo porta al suo giorno e rilegge', async () => {
+    const r = render(<AdminTimbraturePage />)
+    await screen.findByRole('button', { name: 'Giorno prima' })
+    h.params = new URLSearchParams(`sede=sede-uno&giorno=${giornoRoma(-2)}`)
+    r.rerender(<AdminTimbraturePage />)
+    await waitFor(() => expect((screen.getByLabelText('Giorno da guardare') as HTMLInputElement).value).toBe(giornoRoma(-2)))
+    expect(richieste.some((q) => q.url.includes(`giorno=${giornoRoma(-2)}`))).toBe(true)
+  })
+
+  it('il tocco su una notifica con la pagina aperta fa rileggere', async () => {
+    await monta()
+    const prima = richieste.filter((q) => q.url.includes('/giorno')).length
+    await act(async () => { window.dispatchEvent(new CustomEvent('kv:notifica-aperta', { detail: { percorso: '/admin/timbrature' } })) })
+    await waitFor(() => expect(richieste.filter((q) => q.url.includes('/giorno')).length).toBeGreaterThan(prima))
+  })
+})
 })
