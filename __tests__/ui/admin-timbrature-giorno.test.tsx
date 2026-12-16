@@ -156,4 +156,28 @@ describe('Scheda Giorno', () => {
     await monta()
     expect(screen.getByRole('note')).toHaveTextContent('non contano nei totali')
   })
+
+  it('«Inserisci a mano» respinto per fuori sequenza: si vede il messaggio e si propone di correggere quella che c’è; la correzione manda sostituisce_id', async () => {
+    await monta()
+    const riga = righe()[0]
+    fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+    fireEvent.click(within(riga).getByRole('button', { name: 'Inserisci a mano' }))
+    fireEvent.change(within(riga).getByLabelText('Ora'), { target: { value: '08:05' } })
+    rispostaScrittura = () => json({ error: 'x', codice: 'TIMBRATURA_FUORI_SEQUENZA' }, 409)
+    fireEvent.click(within(riga).getByRole('button', { name: 'Salva' }))
+    expect(await within(riga).findByRole('alert')).toBeInTheDocument()
+    rispostaScrittura = () => json({ id: 'n' }, 201)
+    fireEvent.click(within(riga).getByRole('button', { name: 'Correggi la timbratura che c’è già' }))
+    fireEvent.change(within(riga).getByLabelText('Ora giusta'), { target: { value: '08:05' } })
+    fireEvent.click(within(riga).getByRole('button', { name: 'Salva' }))
+    await waitFor(() => expect(richieste.filter((r) => r.metodo === 'POST')).toHaveLength(2))
+    expect(richieste.filter((r) => r.metodo === 'POST')[1].corpo).toMatchObject({ sostituisce_id: 't-u3', ora: '08:05', verso: 'entrata' })
+  })
+
+  it('«Correggi l’ora» è disponibile su ogni timbratura', async () => {
+    await monta()
+    const riga = righe()[0]
+    fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+    expect(within(riga).getByRole('button', { name: 'Correggi l’ora' })).toBeInTheDocument()
+  })
 })

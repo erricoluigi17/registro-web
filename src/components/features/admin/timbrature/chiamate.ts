@@ -5,7 +5,7 @@ import { erroreDaRisposta } from '@/lib/ui/esito-fetch'
  * Le chiamate della pagina Timbrature. Ogni rifiuto torna come TESTO già pronto (catalogo se il codice è dichiarato,
  * altrimenti il fallback): la schermata lo mostra e non fa sembrare riuscito niente. Senza rete lo dice a parte.
  */
-export type Esito<T> = { ok: true; dati: T } | { ok: false; testo: string }
+export type Esito<T> = { ok: true; dati: T } | { ok: false; testo: string; codice?: string | null }
 
 export function url(percorso: string, scuolaId: string, extra: Record<string, string> = {}): string {
   return `/api/admin/timbrature/${percorso}?${new URLSearchParams({ scuola_id: scuolaId, ...extra }).toString()}`
@@ -26,7 +26,7 @@ export async function chiama<T = unknown>(
     if (!res.ok) {
       const e = await erroreDaRisposta(res, opzioni.fallback)
       logClient({ livello: 'warn', evento: 'js', messaggio: 'admin-timbrature-rifiutata', campi: { stato: res.status } })
-      return { ok: false, testo: e.testo }
+      return { ok: false, testo: e.testo, codice: e.codice }
     }
     const dati = (await res.json().catch(() => ({}))) as T
     return { ok: true, dati }

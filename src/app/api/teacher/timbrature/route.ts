@@ -58,13 +58,13 @@ export const GET = withRoute('teacher/timbrature:GET', async (request: Request) 
   }
   if (!regole.data) return spente()
 
-  const g = await leggiGiornate(db, {
-    regole: regole.data,
-    dal: `${q.data.mese}-01`,
-    al: ultimoDelMese(q.data.mese),
-    utenteIds: [auth.user.id],
-    adesso: new Date(),
-  })
+  // Il mese si ferma a OGGI, come il quadro del responsabile: le assenze future già registrate non entrano nei totali di uno
+  // solo dei due (le due viste devono dare gli stessi numeri).
+  const adesso = new Date()
+  const dal = `${q.data.mese}-01`
+  const al = [ultimoDelMese(q.data.mese), dataCivile(adesso)].sort()[0]
+  if (dal > al) return NextResponse.json({ giornate: [], riepilogo: riepilogoMese([]) })
+  const g = await leggiGiornate(db, { regole: regole.data, dal, al, utenteIds: [auth.user.id], adesso })
   if (!g.ok) {
     if (g.motivo === 'funzione-assente') return spente()
     logErrore({ operazione: OP, stato: 500 }, g.error)

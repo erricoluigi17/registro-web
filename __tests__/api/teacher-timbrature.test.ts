@@ -359,6 +359,20 @@ describe('GET /api/teacher/timbrature?mese', () => {
     expect(JSON.stringify(j)).not.toContain(ALTRA)
   })
 
+  it('il mese si ferma a oggi: nessuna giornata futura, così i totali sono quelli del quadro del responsabile', async () => {
+    h.db.variazioni_personale = [{ id: 'v9', utente_id: IO, tipo: 'assenza', dal: '2026-11-20', al: '2026-11-21', ora: null, registrata_il: '2026-11-09T10:00:00Z', annullata_il: null }]
+    const j = await (await mese()).json()
+    const giorni = j.giornate.map((g: { giorno: string }) => g.giorno)
+    expect(Math.max(...giorni.map((g: string) => Number(g.slice(8))))).toBeLessThanOrEqual(10)
+    expect(j.riepilogo.assenze).toBe(0)
+  })
+
+  it('un mese interamente futuro: vuoto, non un errore', async () => {
+    const res = await mese('?mese=2027-01')
+    expect(res.status).toBe(200)
+    expect((await res.json()).giornate).toEqual([])
+  })
+
   it('accensione fissata nel futuro: 409 come sede spenta', async () => {
     h.db.timbrature_regole[0].attiva_dal = '2026-11-20'
     expect((await mese()).status).toBe(409)

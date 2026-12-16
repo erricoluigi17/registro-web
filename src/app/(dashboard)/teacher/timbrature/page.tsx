@@ -8,6 +8,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client'
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina'
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard'
 import { Card } from '@/components/ui/Card'
+import { InformativaTimbrature } from '@/components/features/teacher/InformativaTimbrature'
 
 /**
  * Il proprio mese di timbrature, in SOLA LETTURA: chi la apre non può cambiare niente, e la pagina lo dice.
@@ -20,6 +21,7 @@ interface Giornata {
   entrata: string | null
   uscita: string | null
   inProva: boolean
+  chiusura: boolean
   turno: { inizio: string; fine: string } | null
   timbrature: { verso: 'entrata' | 'uscita'; avvenutaIl: string }[]
 }
@@ -111,7 +113,11 @@ export default function TimbratureMesePage() {
       case 'ritardo_da_decidere': return t('insegnanteStatoRitardo', { minuti: g.minutiRitardo })
       case 'assente': return t('insegnanteStatoAssente')
       case 'non_timbrato': return t('insegnanteStatoNonTimbrato')
-      default: return t('insegnanteStatoInAttesa')
+      // Un riposo o una chiusura con una timbratura sopra non è «in attesa»: non c'era un turno da aspettare.
+      default:
+        if (g.chiusura) return t('insegnanteStatoChiusura')
+        if (g.turno === null) return t('insegnanteStatoRiposo')
+        return t('insegnanteStatoInAttesa')
     }
   }
 
@@ -176,6 +182,15 @@ export default function TimbratureMesePage() {
             </ul>
           )}
         </>
+      ) : null}
+
+      {dati.stato === 'ok' ? (
+        <details className="mt-6">
+          <summary className="font-maven cursor-pointer text-[15px] font-semibold text-kidville-green underline">{t('insegnanteInformativaRileggi')}</summary>
+          <Card className="mt-2 p-4">
+            <InformativaTimbrature />
+          </Card>
+        </details>
       ) : null}
     </div>
   )

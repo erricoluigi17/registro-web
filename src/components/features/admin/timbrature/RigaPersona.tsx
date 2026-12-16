@@ -9,7 +9,7 @@ import { useAzione } from './useAzione'
 import type { PersonaGiorno } from './tipi'
 
 const MOTIVI = ['dimenticata', 'telefono_non_disponibile', 'senza_rete', 'schermo_spento', 'errore_di_timbratura'] as const
-type Pannello = 'menu' | 'manuale' | 'concordata' | 'annulla' | null
+type Pannello = 'menu' | 'manuale' | 'concordata' | 'annulla' | 'correggi' | null
 
 /** Chi richiede un'azione sta in alto: ritardo da decidere, poi non timbrato; chi è puntuale sta in fondo. */
 export function pesoStato(s: PersonaGiorno['stato']): number {
@@ -44,7 +44,7 @@ export function RigaPersona({
   const [verso, setVerso] = useState<'entrata' | 'uscita'>('entrata')
   const [motivo, setMotivo] = useState<(typeof MOTIVI)[number]>('dimenticata')
   const [daAnnullare, setDaAnnullare] = useState<string>('')
-  const { esegui, inVolo, errore, azzeraErrore } = useAzione(() => {
+  const { esegui, inVolo, errore, codice, azzeraErrore } = useAzione(() => {
     setPannello(null)
     onAggiorna()
   })
@@ -63,6 +63,9 @@ export function RigaPersona({
     esegui(() => chiama(api('variazioni'), { ...opzioni, metodo: 'POST', corpo: { scuola_id: scuolaId, utente_id: p.utenteId, tipo: 'entrata_concordata', dal: giorno, al: giorno, ora } }))
   const manuale = () =>
     esegui(() => chiama(api('manuale'), { ...opzioni, metodo: 'POST', corpo: { scuola_id: scuolaId, utente_id: p.utenteId, giorno, ora, verso, motivo } }))
+  const originale = p.timbrature.find((x) => x.id === daAnnullare)
+  const correggi = () =>
+    esegui(() => chiama(api('manuale'), { ...opzioni, metodo: 'POST', corpo: { scuola_id: scuolaId, utente_id: p.utenteId, giorno, ora, verso: originale?.verso ?? verso, motivo, sostituisce_id: daAnnullare } }))
   const annulla = () =>
     esegui(() => chiama(api('manuale'), { ...opzioni, metodo: 'POST', corpo: { scuola_id: scuolaId, sostituisce_id: daAnnullare, solo_annulla: true, motivo } }))
 
@@ -142,6 +145,11 @@ export function RigaPersona({
           <Btn size="sm" variant="secondary" aria-disabled={inVolo} onClick={() => void assente()}>{t('adminAssente')}</Btn>
           <Btn size="sm" variant="secondary" onClick={() => setPannello('manuale')}>{t('adminInserisciAMano')}</Btn>
           {p.timbrature.length > 0 && (
+            <Btn size="sm" variant="secondary" onClick={() => { setDaAnnullare(p.timbrature[0].id); setOra(''); setMotivo('errore_di_timbratura'); setPannello('correggi') }}>
+              {t('adminCorreggiOra')}
+            </Btn>
+          )}
+          {p.timbrature.length > 0 && (
             <Btn size="sm" variant="danger" onClick={() => { setDaAnnullare(p.timbrature[0].id); setMotivo('errore_di_timbratura'); setPannello('annulla') }}>
               {t('adminAnnullaTimbratura')}
             </Btn>
@@ -179,6 +187,29 @@ export function RigaPersona({
         </div>
       )}
 
+      {pannello === 'correggi' && (
+        <div className="mt-2 grid gap-2">
+          {p.timbrature.length > 1 && (
+            <label className="font-maven text-[14px]">{t('adminQualeTimbratura')}
+              <select className={CAMPO} value={daAnnullare} onChange={(e) => setDaAnnullare(e.target.value)}>
+                {p.timbrature.map((x) => (
+                  <option key={x.id} value={x.id}>{t(x.verso === 'entrata' ? 'adminVersoEntrata' : 'adminVersoUscita')} {oraCivile(x.avvenutaIl)}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="font-maven text-[14px]">{t('adminOraGiusta')}
+            <input type="time" className={CAMPO} value={ora} onChange={(e) => setOra(e.target.value)} />
+          </label>
+          <label className="font-maven text-[14px]">{t('adminMotivo')}
+            <select className={CAMPO} value={motivo} onChange={(e) => setMotivo(e.target.value as (typeof MOTIVI)[number])}>
+              {MOTIVI.map((m) => <option key={m} value={m}>{t(`adminMotivo_${m}`)}</option>)}
+            </select>
+          </label>
+          <Btn aria-disabled={inVolo || !ora} onClick={() => { if (ora) void correggi() }}>{t('adminSalva')}</Btn>
+        </div>
+      )}
+
       {pannello === 'annulla' && (
         <div className="mt-2 grid gap-2" role="alertdialog" aria-label={t('adminAnnullaTimbratura')}>
           {p.timbrature.length > 1 && (
@@ -200,6 +231,11 @@ export function RigaPersona({
         </div>
       )}
 
+      {codice === 'TIMBRATURA_FUORI_SEQUENZA' && pannello === 'manuale' && p.timbrature.length > 0 && (
+        <Btn size="sm" variant="secondary" onClick={() => { const uguale = p.timbrature.find((x) => x.verso === verso) ?? p.timbrature[0]; setDaAnnullare(uguale.id); setPannello('correggi') }}>
+          {t('adminCorreggiEsistente')}
+        </Btn>
+      )}
       {errore && <p role="alert" className="mt-2 font-maven text-[14px] font-bold text-kidville-error">{errore}</p>}
     </li>
   )

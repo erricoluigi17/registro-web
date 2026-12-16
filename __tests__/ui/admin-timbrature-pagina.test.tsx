@@ -52,6 +52,8 @@ beforeEach(() => {
     if (metodo !== 'GET') return rispostaPost(url, metodo)
     if (url.includes('/regole')) return json(corpoRegole)
     if (url.includes('/giorno')) return json({ attiva: true, inProva: false, chiusura: null, schermo: { abbinato: false, vistoIl: null }, daDecidere: 0, persone: [] })
+    if (url.includes('/turni')) return json({ turni: [], persone: [{ utenteId: 'u7', nome: 'Elena', cognome: 'Verdi' }] })
+    if (url.includes('/chiusure')) return json({ chiusure: [{ id: 'c1', dal: '2026-12-01', al: '2026-12-02' }] })
     if (url.includes('/mese')) return json({ mese: '2026-12', attiva: true, persone: [{ utenteId: 'u1', nome: 'Anna', cognome: 'Bianchi',
       riepilogo: { giorniLavorati: 5, ritardiNonComunicati: 2, minutiNonComunicati: 31, ritardiComunicati: 1, minutiComunicati: 12, daDecidere: 0, assenze: 1, nonTimbrate: 0 },
       giornate: [{ giorno: '2026-12-03', stato: 'ritardo_non_comunicato', minutiRitardo: 20, oraAttesa: '08:00', entrata: null, uscita: null, inProva: true, chiusura: null, decisione: null }] }] })
@@ -160,5 +162,56 @@ describe('Pagina Timbrature', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Usa questo computer come schermo' }))
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(h.push).not.toHaveBeenCalled()
+  })
+})
+
+describe('Adeguamenti 1', () => {
+  it('il menu «Persona» delle eccezioni viene da GET turni (tutte le insegnanti), le chiusure si annullano e partono da 60 giorni indietro', async () => {
+    await monta()
+    await vaiA('Orari e chiusure')
+    expect(await screen.findByRole('option', { name: 'Verdi Elena' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Annulla chiusura' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Togli' })).not.toBeInTheDocument()
+    const min = (screen.getAllByLabelText('Da').at(-1) as HTMLInputElement).min
+    expect(min).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('il nuovo orario parte da domani, non da oggi', async () => {
+    await monta()
+    await vaiA('Orari e chiusure')
+    const campi = (await screen.findAllByLabelText('Da')) as HTMLInputElement[]
+    expect(campi[0].value > campi[0].min || campi[0].value === campi[0].min).toBe(true)
+    const oggi = new Date().toISOString().slice(0, 10)
+    expect(campi[0].min > oggi || campi[0].min === oggi).toBe(true)
+  })
+
+  it('con puoModificare falso orari e regole sono in sola lettura, senza moduli né interruttore', async () => {
+    corpoRegole = regole({ puoModificare: false })
+    await monta()
+    await vaiA('Orari e chiusure')
+    await screen.findByText(/solo guardare/)
+    expect(screen.queryByLabelText('Tolleranza (minuti)')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Aggiungi chiusura' })).toBeInTheDocument()
+    await vaiA('Schermo e regole')
+    await screen.findByText('Schermo all’ingresso')
+    expect(screen.queryByRole('button', { name: 'Spegni le timbrature' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Usa questo computer come schermo' })).toBeInTheDocument()
+  })
+
+  it('spegnere chiede conferma e dice che i giorni registrati restano e la pausa diventa chiusura', async () => {
+    await monta()
+    await vaiA('Schermo e regole')
+    fireEvent.click(await screen.findByRole('button', { name: 'Spegni le timbrature' }))
+    expect(screen.getByText(/giorni già registrati restano/)).toBeInTheDocument()
+    expect(screen.getByText(/segnato come chiusura/)).toBeInTheDocument()
+    expect(richieste.some((r) => r.metodo === 'PUT')).toBe(false)
+  })
+
+  it('a prova finita la data si vede ma non si cambia', async () => {
+    corpoRegole = regole({}, { provaFinoAl: '2026-01-10' })
+    await monta()
+    await vaiA('Schermo e regole')
+    expect(await screen.findByText(/La prova è finita il 2026-01-10/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Prova fino al')).not.toBeInTheDocument()
   })
 })

@@ -26,11 +26,12 @@ export function SchedaSchermo({ scuolaId }: { scuolaId: string }) {
   const rinfresca = () => { regole.ricarica(); giorno.ricarica() }
 
   const [chiedeAccensione, setChiedeAccensione] = useState(false)
+  const [chiedeSpegnimento, setChiedeSpegnimento] = useState(false)
   const [resp, setResp] = useState('')
   const [prova, setProva] = useState<string | null>(null)
   const [qr, setQr] = useState<number | null>(null)
   const [cifre, setCifre] = useState<number | null>(null)
-  const accensione = useAzione(() => { setChiedeAccensione(false); rinfresca() })
+  const accensione = useAzione(() => { setChiedeAccensione(false); setChiedeSpegnimento(false); rinfresca() })
   const nomina = useAzione(rinfresca)
   const impostazioni = useAzione(rinfresca)
   const scollega = useAzione(rinfresca)
@@ -41,6 +42,8 @@ export function SchedaSchermo({ scuolaId }: { scuolaId: string }) {
   const r = regole.esito.dati
   const schermo = giorno.esito?.ok ? giorno.esito.dati.schermo : null
   const senzaResponsabile = !r.responsabile
+  const soloLettura = r.puoModificare === false
+  const provaFinita = !!r.regole.provaFinoAl && r.regole.provaFinoAl < oggi
   const vistoIl = schermo?.vistoIl
     ? intlDateTime(locale, { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(schermo.vistoIl))
     : null
@@ -68,7 +71,8 @@ export function SchedaSchermo({ scuolaId }: { scuolaId: string }) {
 
   return (
     <div className="grid gap-4">
-      {senzaResponsabile && (
+      {senzaResponsabile && soloLettura && <p className="font-maven text-[14px]">{t('adminResponsabileDaNominare')}</p>}
+      {senzaResponsabile && !soloLettura && (
         <section className={`${sezione} border-l-4 border-kidville-yellow`} aria-labelledby="t-resp">
           <h3 id="t-resp" className={titolo}>{t('adminNominaResponsabile')}</h3>
           <p className="font-maven text-[14px]">{t('adminNominaAiuto')}</p>
@@ -88,9 +92,21 @@ export function SchedaSchermo({ scuolaId }: { scuolaId: string }) {
 
       <section className={sezione} aria-labelledby="t-acc">
         <h3 id="t-acc" className={titolo}>{t(r.regole.attiva ? 'adminTimbratureAcceso' : 'adminTimbratureSpento')}</h3>
+        {soloLettura ? <p className="font-maven text-[14px]">{t('adminSoloLettura')}</p> : (
+        <>
         {senzaResponsabile && !r.regole.attiva && <p className="font-maven text-[14px]">{t('adminAccensioneBloccata')}</p>}
         {r.regole.attiva ? (
-          <Btn variant="secondary" aria-disabled={accensione.inVolo} onClick={() => void accensione.esegui(() => chiama(api('regole'), { ...opz, metodo: 'PUT', corpo: { scuola_id: scuolaId, attiva: false } }))}>{t('adminSpegni')}</Btn>
+          !chiedeSpegnimento ? (
+            <Btn variant="secondary" onClick={() => setChiedeSpegnimento(true)}>{t('adminSpegni')}</Btn>
+          ) : (
+            <div className="grid gap-2" role="alertdialog" aria-label={t('adminSpegni')}>
+              <p className="font-maven text-[14px]">{t('adminSpegniAvviso')}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Btn aria-disabled={accensione.inVolo} onClick={() => void accensione.esegui(() => chiama(api('regole'), { ...opz, metodo: 'PUT', corpo: { scuola_id: scuolaId, attiva: false } }))}>{t('adminSpegniConferma')}</Btn>
+                <Btn variant="secondary" onClick={() => setChiedeSpegnimento(false)}>{t('adminIndietro')}</Btn>
+              </div>
+            </div>
+          )
         ) : !chiedeAccensione ? (
           <Btn aria-disabled={senzaResponsabile} onClick={() => { if (!senzaResponsabile) setChiedeAccensione(true) }}>{t('adminAccendi')}</Btn>
         ) : (
@@ -103,13 +119,21 @@ export function SchedaSchermo({ scuolaId }: { scuolaId: string }) {
           </div>
         )}
         <Errore testo={accensione.errore} />
+      </>
+        )}
       </section>
 
       <section className={sezione} aria-labelledby="t-imp">
         <h3 id="t-imp" className={titolo}>{t('adminImpostazioni')}</h3>
-        <label className="font-maven text-[14px]">{t('adminProvaFinoAl')}
-          <input type="date" className={CAMPO} value={prova ?? r.regole.provaFinoAl ?? ''} min={oggi} onChange={(e) => setProva(e.target.value)} />
-        </label>
+        {soloLettura ? <p className="font-maven text-[14px]">{t('adminSoloLettura')}</p> : (
+        <>
+        {provaFinita ? (
+          <p className="font-maven text-[14px]">{t('adminProvaFinita', { data: r.regole.provaFinoAl ?? '' })}</p>
+        ) : (
+          <label className="font-maven text-[14px]">{t('adminProvaFinoAl')}
+            <input type="date" className={CAMPO} value={prova ?? r.regole.provaFinoAl ?? ''} min={oggi} onChange={(e) => setProva(e.target.value)} />
+          </label>
+        )}
         <label className="font-maven text-[14px]">{t('adminQrSecondi')}
           <input type="number" min={5} max={60} className={CAMPO} value={qr ?? r.regole.qrSecondi} onChange={(e) => setQr(Number(e.target.value))} />
         </label>
@@ -118,9 +142,11 @@ export function SchedaSchermo({ scuolaId }: { scuolaId: string }) {
         </label>
         <Btn aria-disabled={impostazioni.inVolo} onClick={() => void impostazioni.esegui(() => chiama(api('regole'), {
           ...opz, metodo: 'PUT',
-          corpo: { scuola_id: scuolaId, ...(prova ? { prova_fino_al: prova } : {}), qr_secondi: qr ?? r.regole.qrSecondi, cifre_secondi: cifre ?? r.regole.cifreSecondi },
+          corpo: { scuola_id: scuolaId, ...(prova && !provaFinita ? { prova_fino_al: prova } : {}), qr_secondi: qr ?? r.regole.qrSecondi, cifre_secondi: cifre ?? r.regole.cifreSecondi },
         }))}>{t('adminSalva')}</Btn>
         <Errore testo={impostazioni.errore} />
+      </>
+        )}
       </section>
 
       <section className={sezione} aria-labelledby="t-sch">

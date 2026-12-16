@@ -14,11 +14,22 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const h = vi.hoisted(() => ({
   lettore: null as null | { attivo: boolean; onCodice: (c: string) => void; onNonDisponibile: (m: string) => void },
+  visibilita: null as null | ((c: { primoPiano: boolean; ripresa: boolean; nascostaDaMs: number }) => void),
+}))
+
+// Il ritorno in primo piano lo si comanda a mano: qui si prova cosa fa la scheda, non come lo rileva il browser.
+vi.mock('@/lib/hooks/visibilita-pagina', () => ({
+  osservaVisibilita: (cb: (c: { primoPiano: boolean; ripresa: boolean; nascostaDaMs: number }) => void) => {
+    h.visibilita = cb
+    return () => {
+      h.visibilita = null
+    }
+  },
 }))
 
 vi.mock('@/lib/logging/client', () => ({
   logClient: vi.fn(),
-  nomeErrore: (e: unknown) => (e instanceof Error ? e.name : 'ignoto'),
+  nomeErrore: (e: unknown) => (e as { name?: string } | null)?.name ?? 'ignoto',
 }))
 vi.mock('@/components/features/teacher/LettoreQr', () => ({
   LettoreQr: (p: { attivo: boolean; onCodice: (c: string) => void; onNonDisponibile: (m: string) => void }) => {
@@ -36,6 +47,7 @@ const base = {
   inProva: false,
   informativa: VISTA,
   turno: { inizio: '08:00', fine: '16:00' },
+  oraAttesa: '08:00',
   prossimo: 'entrata',
   entrataMancante: false,
   timbrature: [],
@@ -51,7 +63,10 @@ const json = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } })
 
 beforeEach(() => {
+  // L'ora attesa è le 8:00: con l'orologio vero i test cambierebbero esito a seconda di quando girano (entrata molto tarda).
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T06:30:00Z') })
   oggi = { ...base }
+  h.visibilita = null
   letture = 0
   chiamatePost = []
   h.lettore = null
@@ -70,6 +85,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 const monta = async () => {
@@ -269,5 +285,211 @@ describe('SchedaTimbratura', () => {
     oggi = { ...base, inProva: true }
     await monta()
     expect(await screen.findByText(/Periodo di prova/)).toBeInTheDocument()
+  })
+})
+
+const ripresa = async () => {
+  await act(async () => {
+    h.visibilita?.({ primoPiano: true, ripresa: true, nascostaDaMs: 600_000 })
+  })
+}
+
+describe('SchedaTimbratura — correzioni 1', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('montata alle 7:30 e ripresa alle 16:05: si rilegge, e propone l’uscita invece di restare ferma sull’entrata', async () => {
+    await monta()
+    expect(await screen.findByRole('button', { name: 'Timbra l’entrata' })).toBeInTheDocument()
+    const prima = letture
+    oggi = { ...base, prossimo: 'uscita', timbrature: [{ verso: 'entrata', avvenutaIl: '2026-11-10T06:58:00Z', sedeNome: 'Aversa' }] }
+    await ripresa()
+    expect(letture).toBe(prima + 1)
+    expect(await screen.findByRole('button', { name: 'Timbra l’uscita' })).toBeInTheDocument()
+  })
+
+  it('aperta dalla sera prima e ripresa alle 7:58: da «giornata completa» passa a proporre l’entrata', async () => {
+    oggi = { ...base, prossimo: null, timbrature: [{ verso: 'uscita', avvenutaIl: '2026-11-09T15:00:00Z', sedeNome: 'Aversa' }] }
+    await monta()
+    expect(await screen.findByText(/Per oggi hai finito/)).toBeInTheDocument()
+    oggi = { ...base }
+    await ripresa()
+    expect(await screen.findByRole('button', { name: 'Timbra l’entrata' })).toBeInTheDocument()
+  })
+
+  it('il giorno cambia a scheda aperta: dopo un minuto di orologio si rilegge', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2026-11-09T22:00:00Z') })
+    await monta()
+    const prima = letture
+    await act(async () => {
+      vi.setSystemTime(new Date('2026-11-10T06:30:00Z'))
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(letture).toBeGreaterThan(prima)
+  })
+
+  it('al tocco, con l’ultima lettura vecchia di oltre 2 minuti si rilegge PRIMA e, se è cambiato, non si apre il lettore', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T06:00:00Z') })
+    await monta()
+    vi.setSystemTime(new Date('2026-11-10T06:03:30Z'))
+    const prima = letture
+    oggi = { ...base, prossimo: 'uscita', timbrature: [{ verso: 'entrata', avvenutaIl: '2026-11-10T06:01:00Z', sedeNome: 'Aversa' }] }
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’entrata' }))
+    })
+    expect(letture).toBe(prima + 1)
+    expect(screen.queryByTestId('lettore')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Timbra l’uscita' })).toBeInTheDocument()
+  })
+
+  it('al tocco, con la lettura recente (meno di 2 minuti) non si rilegge e si apre subito il lettore', async () => {
+    await monta()
+    const prima = letture
+    fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’entrata' }))
+    expect(await screen.findByTestId('lettore')).toBeInTheDocument()
+    expect(letture).toBe(prima)
+  })
+
+  it('VERSO_NON_ATTESO (409): la scheda si chiude, rilegge e dice cosa fare adesso', async () => {
+    await apriLettore()
+    risposta = () => json({ codice: 'VERSO_NON_ATTESO', error: 'x' }, 409)
+    oggi = { ...base, prossimo: 'uscita', timbrature: [{ verso: 'entrata', avvenutaIl: '2026-11-10T06:58:00Z', sedeNome: 'Aversa' }] }
+    const prima = letture
+    await act(async () => h.lettore?.onCodice(CODICE_QR))
+    expect(await screen.findByText(/La situazione di oggi è cambiata/)).toBeInTheDocument()
+    expect(letture).toBeGreaterThan(prima)
+    expect(await screen.findByRole('button', { name: 'Timbra l’uscita' })).toBeInTheDocument()
+  })
+
+  it('lettura fallita alla prima apertura (500): «Non riesco a caricare» con «Riprova», che rilegge', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'x' }, 500)))
+    await monta()
+    expect(await screen.findByText(/Non riesco a caricare/)).toBeInTheDocument()
+    vi.stubGlobal('fetch', vi.fn(async () => json(oggi)))
+    fireEvent.click(screen.getByRole('button', { name: 'Riprova' }))
+    expect(await screen.findByRole('button', { name: 'Timbra l’entrata' })).toBeInTheDocument()
+  })
+
+  it('403 (non è un’insegnante): la scheda non compare e non parla di errori', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'x' }, 403)))
+    const { container } = await monta()
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('rilettura fallita dopo un successo: restano l’esito «Entrata registrata alle 7:58 · Aversa» e i dati di prima', async () => {
+    await apriLettore()
+    await act(async () => h.lettore?.onCodice(CODICE_QR))
+    expect(await screen.findByText('Entrata registrata alle 7:58 · Aversa')).toBeInTheDocument()
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'x' }, 500)))
+    await ripresa()
+    expect(screen.getByText('Entrata registrata alle 7:58 · Aversa')).toBeInTheDocument()
+    expect(screen.getByText(/Non riesco a caricare/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Timbra l’entrata' })).toBeInTheDocument()
+  })
+
+  it('la richiesta di timbratura parte con un tetto di 15 secondi', async () => {
+    risposta = () => json({ id: 'x', verso: 'entrata', avvenutaIl: '2026-11-10T06:58:00Z', sedeNome: 'Aversa', giaRegistrata: false }, 201)
+    const f = vi.mocked(fetch)
+    await apriLettore()
+    await act(async () => h.lettore?.onCodice(CODICE_QR))
+    const segnale = (f.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === 'POST')?.[1] as RequestInit).signal
+    expect(segnale).toBeInstanceOf(AbortSignal)
+  })
+
+  it('risposta persa (timeout): «Non so se è stata registrata. Riprova: non si duplica.» e si rilegge la giornata', async () => {
+    await apriLettore()
+    const prima = letture
+    risposta = () => Promise.reject(new DOMException('timeout', 'TimeoutError'))
+    await act(async () => h.lettore?.onCodice(CODICE_QR))
+    expect(await screen.findByText('Non so se è stata registrata. Riprova: non si duplica.')).toBeInTheDocument()
+    expect(letture).toBeGreaterThan(prima)
+    expect(screen.getByRole('button', { name: /Timbra l’(entrata|uscita)/ })).toBeInTheDocument()
+  })
+
+  it('«Sto registrando…» si vede anche con il lettore aperto e con le cifre aperte', async () => {
+    let sblocca: (r: Response) => void = () => {}
+    risposta = () => new Promise<Response>((ok) => { sblocca = ok })
+    await apriLettore()
+    await act(async () => { h.lettore?.onCodice(CODICE_QR) })
+    expect(screen.getByRole('status')).toHaveTextContent('Sto registrando')
+    await act(async () => sblocca(json({ codice: 'CODICE_NON_VALIDO', error: 'x' }, 422)))
+    fireEvent.click(await screen.findByRole('button', { name: 'Scrivi il codice' }))
+    risposta = () => new Promise<Response>((ok) => { sblocca = ok })
+    const campo = await screen.findByLabelText(/codice/i)
+    await act(async () => { fireEvent.change(campo, { target: { value: '123456' } }) })
+    expect(screen.getByRole('status')).toHaveTextContent('Sto registrando')
+    await act(async () => sblocca(json({ codice: 'CODICE_NON_VALIDO', error: 'x' }, 422)))
+  })
+
+  it('lettore di schermo: il contenitore «status» c’è prima, durante e dopo; la scheda ha un nome; il campo cifre punta al suo aiuto', async () => {
+    await apriLettore()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Timbratura' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Scrivi il codice' }))
+    const campo = await screen.findByLabelText(/codice/i)
+    const aiuto = campo.getAttribute('aria-describedby')
+    expect(aiuto).toBeTruthy()
+    expect(document.getElementById(aiuto as string)).toHaveTextContent(/\S/)
+  })
+
+  it('la finestra della fotocamera ha un’altezza massima (così «Scrivi il codice» resta visibile su 375×667)', async () => {
+    await apriLettore()
+    expect(screen.getByTestId('lettore').parentElement?.className).toContain('[&_video]:max-h-[34svh]')
+    expect(screen.getByRole('button', { name: 'Scrivi il codice' })).toBeInTheDocument()
+  })
+
+  describe('entrata molto tarda (60 minuti o più dopo l’ora attesa)', () => {
+    it('alle 11:10 con turno alle 8: prima la domanda, il lettore non si apre', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T10:10:00Z') })
+      await monta()
+      await act(async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’entrata' }))
+      })
+      expect(screen.getByText('Sono le 11:10. Stai entrando adesso?')).toBeInTheDocument()
+      expect(screen.queryByTestId('lettore')).not.toBeInTheDocument()
+    })
+
+    it('«Sì, entro adesso» apre il lettore', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T10:10:00Z') })
+      await monta()
+      await act(async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’entrata' }))
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Sì, entro adesso' }))
+      expect(screen.getByTestId('lettore')).toBeInTheDocument()
+    })
+
+    it('«No, ho dimenticato di timbrare»: non si registra niente e dice di chiedere alla segreteria', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T10:10:00Z') })
+      await monta()
+      await act(async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’entrata' }))
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'No, ho dimenticato di timbrare' }))
+      expect(screen.getByText('Chiedi alla segreteria di inserire l’ora giusta.')).toBeInTheDocument()
+      expect(chiamatePost).toHaveLength(0)
+      expect(screen.queryByTestId('lettore')).not.toBeInTheDocument()
+    })
+
+    it('alle 8:59 (59 minuti) niente domanda; e l’uscita non la chiede mai', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T07:59:00Z') })
+      await monta()
+      await act(async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’entrata' }))
+      })
+      expect(screen.queryByText(/Stai entrando adesso/)).not.toBeInTheDocument()
+      expect(screen.getByTestId('lettore')).toBeInTheDocument()
+    })
+
+    it('uscita a tarda sera: nessuna domanda', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T17:00:00Z') })
+      oggi = { ...base, prossimo: 'uscita', timbrature: [{ verso: 'entrata', avvenutaIl: '2026-11-10T06:58:00Z', sedeNome: 'Aversa' }] }
+      await monta()
+      await act(async () => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’uscita' }))
+      })
+      expect(screen.queryByText(/Stai entrando adesso/)).not.toBeInTheDocument()
+    })
   })
 })

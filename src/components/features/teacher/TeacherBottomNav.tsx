@@ -8,7 +8,7 @@ import { useTranslations } from 'next-intl';
 import {
   Home, NotebookPen, MessageCircle, BookOpen, LayoutGrid,
   Image, Package, FileText, FileSignature, ClipboardCheck, Users, Megaphone,
-  ListTodo, UtensilsCrossed, CalendarDays, User, X, Newspaper, Contact, Clock,
+  ListTodo, UtensilsCrossed, CalendarDays, User, X, Newspaper, Contact,
 } from 'lucide-react';
 import { useTeacherIdentity } from '@/lib/auth/use-teacher-identity';
 import { useTeacherGradi } from '@/lib/auth/use-teacher-gradi';
@@ -120,7 +120,6 @@ export function useVociDocente() {
     {
       label: t('gruppoStrumenti'),
       items: [
-        { id: 'timbrature', label: t('voceTimbratureLabel'), sub: t('voceTimbratureSub'), icon: Clock, href: '/teacher/timbrature', tint: tintaFunzione('presenze'), grado: 'comune' },
         { id: 'attivita', label: t('voceAttivitaLabel'), sub: t('voceAttivitaSub'), icon: ListTodo, href: '/teacher/tasks', tint: tintaFunzione('attivita'), grado: 'comune' },
         { id: 'armadietto', label: t('voceArmadiettoLabel'), sub: t('voceArmadiettoSub'), icon: Package, href: '/teacher/locker', tint: tintaFunzione('armadietto'), grado: 'infanzia' },
         { id: 'moduli', label: t('voceModuliLabel'), sub: t('voceModuliSub'), icon: FileText, href: '/teacher/modulistica', tint: tintaFunzione('moduli'), grado: 'comune' },

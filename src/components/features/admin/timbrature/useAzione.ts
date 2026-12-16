@@ -12,16 +12,19 @@ export function useAzione(dopo: () => void) {
   const ref = useRef(false)
   const [inVolo, setInVolo] = useState(false)
   const [errore, setErrore] = useState<string | null>(null)
+  const [codice, setCodice] = useState<string | null>(null)
 
   const esegui = async (invio: () => Promise<Esito<unknown>>): Promise<boolean> => {
     if (ref.current) return false
     ref.current = true
     setInVolo(true)
     setErrore(null)
+    setCodice(null)
     try {
       const r = await invio()
       if (!r.ok) {
         setErrore(r.testo)
+        setCodice(r.codice ?? null)
         return false
       }
       dopo()
@@ -31,5 +34,5 @@ export function useAzione(dopo: () => void) {
       setInVolo(false)
     }
   }
-  return { esegui, inVolo, errore, azzeraErrore: () => setErrore(null) }
+  return { esegui, inVolo, errore, codice, azzeraErrore: () => { setErrore(null); setCodice(null) } }
 }

@@ -71,6 +71,8 @@ export interface RispostaRegole {
   responsabile: PersonaDirezione | null
   direzione: PersonaDirezione[]
   sonoResponsabile: boolean
+  /** Falso = la segreteria vede orari e regole in sola lettura (assente nelle risposte vecchie: si tratta come vero). */
+  puoModificare?: boolean
 }
 
 export interface TurnoEccezione {
