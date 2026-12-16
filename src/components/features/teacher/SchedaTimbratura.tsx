@@ -370,7 +370,7 @@ export function SchedaTimbratura() {
         <>
           {dati.entrataMancante ? <p className="font-maven mt-3 text-[15px] text-kidville-ink">{t('insegnanteEntrataMancante')}</p> : null}
           {eseguibile ? (
-            <Btn size="lg" className="mt-3 h-16 w-full text-lg" aria-disabled={inVolo} onClick={() => void apri()}>
+            <Btn size="lg" className="mt-3 h-16 w-full text-lg" aria-disabled={inVolo || controllando} onClick={() => void apri()}>
               {inVolo ? t('insegnanteInvio') : t(prossimo === 'entrata' ? 'insegnanteEntrata' : 'insegnanteUscita')}
             </Btn>
           ) : (
