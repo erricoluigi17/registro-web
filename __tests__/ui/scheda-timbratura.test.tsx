@@ -693,4 +693,36 @@ describe('SchedaTimbratura — il verso si fissa al tocco', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’uscita' }))
     expect(await screen.findByText('Stai timbrando l’uscita')).toBeInTheDocument()
   })
+
+  it('«No, ho dimenticato di timbrare» scioglie il verso fissato: una rilettura dopo non fa uscire messaggi senza senso', async () => {
+    vi.setSystemTime(new Date('2026-11-10T10:10:00Z'))
+    await monta()
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’entrata' }))
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'No, ho dimenticato di timbrare' }))
+    oggi = { ...base, prossimo: 'uscita', timbrature: [{ ...ENTRATA_ARRIVATA, avvenutaIl: '2026-11-10T10:09:00Z' }] }
+    await ripresa()
+    expect(await screen.findByRole('button', { name: 'Timbra l’uscita' })).toBeInTheDocument()
+    expect(screen.queryByText(/già registrata/)).not.toBeInTheDocument()
+    expect(screen.getByText('Chiedi alla segreteria di inserire l’ora giusta.')).toBeInTheDocument()
+  })
+
+  it('lettore o cifre senza verso fissato (corsa rara) valgono come scheda chiusa: il pulsante c’è', async () => {
+    await apriLettore()
+    const vecchio = h.lettore!.onNonDisponibile
+    fireEvent.click(await screen.findByRole('button', { name: 'Annulla' }))
+    // Il lettore, già smontato, dichiara «non disponibile» in ritardo: la fase diventa «cifre» a verso sciolto.
+    await act(async () => vecchio('x'))
+    expect(await screen.findByRole('button', { name: 'Timbra l’entrata' })).toBeInTheDocument()
+  })
+
+  it('«L’entrata era già registrata alle …» è una notizia, non un errore: stile neutro, nel contenitore status', async () => {
+    await finoAlSecondoTocco()
+    oggi = giaEntrata()
+    await ripresa()
+    const msg = await screen.findByText('L’entrata era già registrata alle 7:31 · Aversa')
+    expect(msg.className).not.toContain('error')
+    expect(msg.closest('[role="status"]')).not.toBeNull()
+  })
 })

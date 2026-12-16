@@ -48,7 +48,7 @@ type Oggi =
       entrataMancante: boolean
       timbrature: Timbrata[]
     }
-type Esito = { tipo: 'ok' | 'errore'; testo: string }
+type Esito = { tipo: 'ok' | 'errore' | 'info'; testo: string }
 type Fase = 'chiuso' | 'tardi' | 'lettore' | 'cifre'
 type Lettura = { tipo: 'ok'; dati: Oggi } | { tipo: 'nulla' } | { tipo: 'errore' }
 
@@ -140,7 +140,7 @@ export function SchedaTimbratura() {
         setFase('chiuso')
         setLettoreAttivo(false)
         setCifre('')
-        setEsito({ tipo: 'errore', testo: testoChiusura.current(fisso, gia) })
+        setEsito({ tipo: 'info', testo: testoChiusura.current(fisso, gia) })
       }
       setOggi(r.dati)
       setErroreCarico(false)
@@ -313,7 +313,11 @@ export function SchedaTimbratura() {
       className={
         testoStato
           ? `font-maven mt-3 rounded-2xl px-4 py-3 text-base font-semibold ${
-              esito?.tipo === 'errore' ? 'bg-kidville-error-soft text-kidville-error-strong' : 'bg-kidville-green-soft text-kidville-green'
+              esito?.tipo === 'errore'
+                ? 'bg-kidville-error-soft text-kidville-error-strong'
+                : esito?.tipo === 'info'
+                  ? 'bg-kidville-green-soft text-kidville-ink'
+                  : 'bg-kidville-green-soft text-kidville-green'
             }`
           : undefined
       }
@@ -419,7 +423,8 @@ export function SchedaTimbratura() {
         </p>
       ) : null}
 
-      {fase === 'chiuso' ? (
+      {/* Una fase lettore/cifre senza verso fissato (corsa rara) si comporta come scheda chiusa, con il suo pulsante. */}
+      {fase === 'chiuso' || ((fase === 'lettore' || fase === 'cifre') && !versoFisso) ? (
         <>
           {dati.entrataMancante ? <p className="font-maven mt-3 text-[15px] text-kidville-ink">{t('insegnanteEntrataMancante')}</p> : null}
           {eseguibile ? (
@@ -445,7 +450,7 @@ export function SchedaTimbratura() {
               className="w-full"
               onClick={() => {
                 // Non si registra niente: l'ora giusta la inserisce la segreteria.
-                setFase('chiuso')
+                chiudi()
                 setEsito({ tipo: 'errore', testo: t('insegnanteTardiSegreteria') })
               }}
             >
