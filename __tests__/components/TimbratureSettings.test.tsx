@@ -54,7 +54,7 @@ describe('Impostazioni · Timbrature insegnanti', () => {
   it('una sede mai accesa dice «Timbrature spente» e rimanda alla pagina Timbrature', async () => {
     await monta()
     expect(screen.getByRole('heading', { name: 'Timbrature spente' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Timbrature/ })).toHaveAttribute('href', expect.stringContaining('/admin/timbrature'))
+    expect(screen.getByRole('link', { name: 'Vai a orari, schermo e quadro' })).toHaveAttribute('href', expect.stringContaining('/admin/timbrature'))
   })
 
   it('accendere chiede conferma; il sì manda UNA PUT e poi lo stato diventa «Timbrature accese»', async () => {

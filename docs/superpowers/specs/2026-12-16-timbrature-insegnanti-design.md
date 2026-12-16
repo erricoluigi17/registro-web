@@ -37,6 +37,7 @@ entrata, e a fine mese avere un quadro dei ritardi **non comunicati**. Un avviso
 7. Una timbratura non si modifica: la correzione è una riga nuova che indica quella sostituita.
 8. Orario e tolleranza hanno una **data di inizio validità**: cambiarli non ricalcola i giorni passati.
 9. I giorni prima dell'accensione non contano. I giorni di prova si vedono, ma restano fuori dai totali.
+10. La funzione nasce spenta e si accende e si spegne per sede da Impostazioni → Timbrature insegnanti, oltre che dalla pagina Timbrature.
 
 ## Codici a rotazione
 
