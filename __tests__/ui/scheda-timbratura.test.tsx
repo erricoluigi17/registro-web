@@ -581,4 +581,38 @@ describe('SchedaTimbratura — correzioni 2', () => {
     expect(await screen.findByRole('button', { name: 'Timbra l’entrata' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toBe(contenitore)
   })
+
+  it('telefono già senza rete: non si manda niente e si dice che non è registrata (non «non so se»)', async () => {
+    await apriLettore()
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true })
+    try {
+      await act(async () => h.lettore?.onCodice(CODICE_QR))
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
+    }
+    expect(await screen.findByText('Non sei in rete, la timbratura non è stata registrata.')).toBeInTheDocument()
+    expect(screen.queryByText(/Non so se/)).not.toBeInTheDocument()
+    expect(chiamatePost).toHaveLength(0)
+  })
+
+  it('timeout e la segreteria ha inserito nel frattempo un’uscita a mano: non la si annuncia come appena fatta', async () => {
+    await apriLettore()
+    risposta = () => {
+      oggi = { ...base, prossimo: 'entrata', timbrature: [{ verso: 'uscita', avvenutaIl: '2026-11-10T06:31:00Z', sedeNome: 'Aversa' }] }
+      return Promise.reject(new DOMException('timeout', 'TimeoutError'))
+    }
+    await act(async () => h.lettore?.onCodice(CODICE_QR))
+    expect(await screen.findByText('Non so se è stata registrata. Riprova: non si duplica.')).toBeInTheDocument()
+    expect(screen.queryByText(/registrata alle/)).not.toBeInTheDocument()
+  })
+
+  it('timeout e la segreteria ha inserito un’entrata a mano con un’ora di prima dell’invio: non è la nostra', async () => {
+    await apriLettore()
+    risposta = () => {
+      oggi = { ...base, prossimo: 'uscita', timbrature: [{ verso: 'entrata', avvenutaIl: '2026-11-10T05:00:00Z', sedeNome: 'Aversa' }] }
+      return Promise.reject(new DOMException('timeout', 'TimeoutError'))
+    }
+    await act(async () => h.lettore?.onCodice(CODICE_QR))
+    expect(await screen.findByText('Non so se è stata registrata. Riprova: non si duplica.')).toBeInTheDocument()
+  })
 })

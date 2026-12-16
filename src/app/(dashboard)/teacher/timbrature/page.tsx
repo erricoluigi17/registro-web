@@ -105,6 +105,14 @@ export default function TimbratureMesePage() {
   const formaGiorno = useMemo(() => intlDateTime(locale, { weekday: 'short', day: 'numeric' }), [locale])
   const ora = (iso: string | null) => (iso ? formaOra.format(new Date(iso)) : '–')
 
+  // Mai «8:17 – –»: senza timbrature niente orari; con la sola entrata «uscita non timbrata» nei giorni passati e solo l'ora oggi.
+  const orari = (g: Giornata): string => {
+    if (g.entrata && g.uscita) return `${ora(g.entrata)} – ${ora(g.uscita)}`
+    if (g.entrata) return g.giorno < oggi ? `${ora(g.entrata)} – ${t('insegnanteMeseUscitaNonTimbrata')}` : ora(g.entrata)
+    if (g.uscita) return `${t('insegnanteMeseEntrataNonTimbrata')} – ${ora(g.uscita)}`
+    return ''
+  }
+
   const testoStato = (g: Giornata): string => {
     switch (g.stato) {
       case 'puntuale': return t('insegnanteStatoPuntuale')
@@ -169,7 +177,7 @@ export default function TimbratureMesePage() {
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="font-barlow font-bold capitalize text-kidville-ink">{formaGiorno.format(new Date(`${g.giorno}T12:00:00Z`))}</span>
                       <span className="font-maven text-sm text-kidville-ink">
-                        {ora(g.entrata)} – {ora(g.uscita)}
+                        {orari(g)}
                       </span>
                     </div>
                     <p className="font-maven text-sm text-kidville-ink">
@@ -186,7 +194,7 @@ export default function TimbratureMesePage() {
 
       {dati.stato === 'ok' ? (
         <details className="mt-6">
-          <summary className="font-maven cursor-pointer text-[15px] font-semibold text-kidville-green underline">{t('insegnanteInformativaRileggi')}</summary>
+          <summary className="font-maven flex min-h-[44px] cursor-pointer items-center text-[15px] font-semibold text-kidville-green underline">{t('insegnanteInformativaRileggi')}</summary>
           <Card className="mt-2 p-4">
             <InformativaTimbrature />
           </Card>

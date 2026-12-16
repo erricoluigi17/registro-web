@@ -10,6 +10,8 @@ const h = vi.hoisted(() => ({
   senzaClient: false,
   log: [] as string[],
   letture: 0,
+  muta: false,
+  campiLog: [] as Array<Record<string, unknown>>,
 }))
 
 vi.mock('@/lib/supabase/server-client', () => ({
@@ -19,9 +21,10 @@ vi.mock('@/lib/supabase/server-client', () => ({
       from: () => ({
         select: () => ({
           eq: () => ({
-            maybeSingle: async () => {
+            maybeSingle: () => {
               h.letture++
-              return { data: h.riga, error: h.errore }
+              if (h.muta) return new Promise(() => {})
+              return Promise.resolve({ data: h.riga, error: h.errore })
             },
           }),
         }),
@@ -31,7 +34,10 @@ vi.mock('@/lib/supabase/server-client', () => ({
   },
 }))
 vi.mock('@/lib/logging/logger', () => ({
-  logEvento: (_a: string, _l: string, c: { esito?: string }) => h.log.push(String(c.esito ?? '')),
+  logEvento: (_a: string, _l: string, c: { esito?: string }) => {
+    h.log.push(String(c.esito ?? ''))
+    h.campiLog.push(c as Record<string, unknown>)
+  },
   logErrore: (c: { operazione?: string }) => h.log.push(`errore:${c.operazione ?? ''}`),
   logOk: vi.fn(),
 }))
@@ -49,6 +55,8 @@ beforeEach(() => {
   h.senzaClient = false
   h.log = []
   h.letture = 0
+  h.muta = false
+  h.campiLog = []
 })
 
 describe('tettoRaggiunto', () => {
@@ -81,5 +89,20 @@ describe('tettoRaggiunto', () => {
     h.errore = { code: 'XX000', message: 'guasto' }
     expect(await tettoRaggiunto('timbratura-rifiuti:u', OPT, NOW)).toBe(false)
     expect(h.log.length).toBeGreaterThan(0)
+  })
+
+  it('l’errore di lettura ha un nome suo («lettura_errore»), non quello della scrittura («rpc_errore»)', async () => {
+    h.errore = { code: 'XX000', message: 'guasto' }
+    await tettoRaggiunto('timbratura-rifiuti:u', OPT, NOW)
+    expect(h.campiLog.some((c) => c.azione === 'lettura_errore')).toBe(true)
+    expect(h.campiLog.some((c) => c.azione === 'rpc_errore')).toBe(false)
+  })
+
+  it('una lettura che non risponde ha il tetto di tempo della scrittura: ritorna entro ~1 s col ripiego in memoria e lo dice', async () => {
+    h.muta = true
+    const inizio = Date.now()
+    expect(await tettoRaggiunto('timbratura-rifiuti:u', OPT, NOW)).toBe(false)
+    expect(Date.now() - inizio).toBeLessThan(3000)
+    expect(h.campiLog.some((c) => c.azione === 'lettura_scaduta')).toBe(true)
   })
 })

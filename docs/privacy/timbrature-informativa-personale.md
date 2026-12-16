@@ -45,7 +45,7 @@ La fotocamera serve solo a leggere il QR: non invia né salva immagini. Puoi usa
 
 ## Ritardi, trattenute, richiami
 
-Il sistema non decide niente. Un ritardo diventa «comunicato» o «non comunicato» solo per decisione di una persona, firmata; finché nessuno decide resta «da decidere». Chi non timbra risulta «non timbrato», non «in ritardo». Non ci sono trattenute né richiami automatici.
+Il sistema non decide niente. Un ritardo diventa «comunicato» o «non comunicato» per decisione di una persona, firmata; finché nessuno decide resta «da decidere». Fa eccezione l'entrata concordata prima: il ritardo entro quell'ora più la tolleranza risulta «comunicato» da solo. Chi non timbra risulta «non timbrato», non «in ritardo». Non ci sono trattenute né richiami automatici.
 
 ## Se c'è un errore
 

@@ -43,11 +43,46 @@ describe('mese insegnante', () => {
     expect(screen.getAllByText('In attesa')).toHaveLength(1)
   })
 
+  it('orari comprensibili: mai «8:17 – –» né «– – –»', async () => {
+    vi.mocked(fetch).mockImplementation(async () =>
+      new Response(JSON.stringify({
+        giornate: [
+          giorno('2026-11-09', { turno: { inizio: '08:00', fine: '16:00' }, entrata: '2026-11-09T07:17:00Z', uscita: null }),
+          giorno('2026-11-10', { turno: { inizio: '08:00', fine: '16:00' }, entrata: '2026-11-10T07:17:00Z', uscita: null, timbrature: [{ verso: 'entrata', avvenutaIl: '2026-11-10T07:17:00Z' }] }),
+          giorno('2026-11-06', { turno: { inizio: '08:00', fine: '16:00' }, entrata: null, uscita: null, timbrature: [], stato: 'non_timbrato' }),
+        ],
+        riepilogo,
+      }), { status: 200 }))
+    const { container } = render(<TimbratureMesePage />)
+    await act(async () => {})
+    expect(await screen.findByText('8:17 – uscita non timbrata')).toBeInTheDocument()
+    // oggi: solo l'entrata
+    expect(screen.getByText('8:17')).toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/–\s*–/)
+  })
+
+  it('un ritardo da decidere lo dice anche sulla riga del giorno, come il riepilogo in alto', async () => {
+    vi.mocked(fetch).mockImplementation(async () =>
+      new Response(JSON.stringify({
+        giornate: [giorno('2026-11-09', { turno: { inizio: '08:00', fine: '16:00' }, stato: 'ritardo_da_decidere', minutiRitardo: 75 })],
+        riepilogo,
+      }), { status: 200 }))
+    render(<TimbratureMesePage />)
+    await act(async () => {})
+    expect(await screen.findByText(/In ritardo di 75 minuti · da decidere/)).toBeInTheDocument()
+  })
+
+  it('«Il mio mese» e «Rileggi l’informativa» hanno un’area di tocco da 44 px', async () => {
+    render(<TimbratureMesePage />)
+    await act(async () => {})
+    expect((await screen.findByText('Rileggi l’informativa')).className).toContain('min-h-[44px]')
+  })
+
   it('l’informativa si rilegge dal mese', async () => {
     render(<TimbratureMesePage />)
     await act(async () => {})
     expect(await screen.findByText('Rileggi l’informativa')).toBeInTheDocument()
-    expect(screen.getByText(/La segreteria può correggere a mano/)).toBeInTheDocument()
+    expect(screen.getByText(/la segreteria la corregge a mano/)).toBeInTheDocument()
     expect(screen.getByText(/I tentativi con un codice sbagliato lasciano una traccia/)).toBeInTheDocument()
   })
 })

@@ -216,6 +216,8 @@ type MotivoDegrado =
   | 'rpc_errore'
   | 'rpc_scaduta'
   | 'rpc_malformata'
+  | 'lettura_errore'
+  | 'lettura_scaduta'
   | 'eccezione';
 
 let clientCondiviso: Promise<ClientConRpc | null> | null = null;
@@ -249,7 +251,7 @@ function degrada(motivo: MotivoDegrado, gruppo: string, codice?: string, err?: u
   if (adesso - ultimoLogDegrado < SILENZIO_LOG_MS) return;
   ultimoLogDegrado = adesso;
   // Il timeout è un degrado previsto: si conta in locale e la richiesta prosegue.
-  const livello = motivo === 'rpc_scaduta' ? 'warn' : 'error';
+  const livello = motivo === 'rpc_scaduta' || motivo === 'lettura_scaduta' ? 'warn' : 'error';
   const soloMetadati = contestoCrmAiAttivo();
   const campi = {
     operazione: 'security/rate-limit:degrado',
@@ -442,19 +444,29 @@ export async function tettoRaggiunto(
   try {
     const supabase = (await prendiClient()) as unknown as {
       from: (t: string) => {
-        select: (c: string) => { eq: (c: string, v: string) => { maybeSingle: () => Promise<{ data: { colpi?: unknown } | null; error: unknown }> } }
+        select: (c: string) => { eq: (c: string, v: string) => { maybeSingle: () => unknown } }
       }
     } | null;
     if (!supabase) {
       degrada('client_assente', gruppo);
     } else {
-      const { data, error } = await supabase.from('tetto_frequenza').select('colpi').eq('chiave', key).maybeSingle();
-      if (!error) {
-        const colpi = Array.isArray(data?.colpi) ? (data?.colpi as string[]) : []
-        const vivi = colpi.filter((c) => now - new Date(c).getTime() < opts.windowMs).length
-        return vivi >= opts.limit
+      // Lo stesso tetto di tempo della scrittura: una lettura che non risponde non può trattenere la richiesta del genitore.
+      const query = supabase.from('tetto_frequenza').select('colpi').eq('chiave', key).maybeSingle() as BuilderPostgrest;
+      const segnale = segnaleConTetto(ATTESA_MASSIMA_DB_MS);
+      const conSegnale =
+        segnale !== undefined && typeof query?.abortSignal === 'function' ? query.abortSignal(segnale) : query;
+      const esito = await conTettoDiTempo(conSegnale as Promise<unknown>, ATTESA_MASSIMA_DB_MS);
+      if (esito.scaduto) {
+        degrada('lettura_scaduta', gruppo);
+      } else {
+        const { data, error } = (esito.valore ?? {}) as { data?: { colpi?: unknown } | null; error?: unknown };
+        if (!error) {
+          const colpi = Array.isArray(data?.colpi) ? (data?.colpi as string[]) : []
+          const vivi = colpi.filter((c) => now - new Date(c).getTime() < opts.windowMs).length
+          return vivi >= opts.limit
+        }
+        degrada('lettura_errore', gruppo);
       }
-      degrada('rpc_errore', gruppo);
     }
   } catch (err) {
     degrada('eccezione', gruppo, undefined, err);

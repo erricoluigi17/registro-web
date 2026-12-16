@@ -168,6 +168,14 @@ export function SchedaTimbratura() {
 
   const invia = async (verso: Verso, canale: 'qr' | 'cifre', codice: string) => {
     if (inVoloRef.current) return
+    // Già senza rete al momento di premere: la richiesta non parte, e si può dire con certezza che NON è registrata.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      if (canale === 'qr') setLettoreAttivo(false)
+      setEsito({ tipo: 'errore', testo: t('insegnanteNonInRete') })
+      setCifre('')
+      return
+    }
+    const inizioInvio = Date.now()
     inVoloRef.current = true
     setInVolo(true)
     setEsito(null)
@@ -214,7 +222,11 @@ export function SchedaTimbratura() {
       const r = await leggiOggi(TIMEOUT_RILETTURA_MS)
       if (r.tipo !== 'errore') applica(r)
       const ultima = r.tipo === 'ok' && r.dati.attiva ? r.dati.timbrature[r.dati.timbrature.length - 1] : undefined
-      if (r.tipo === 'ok' && r.dati.attiva && ultima && r.dati.timbrature.length > timbratureViste) {
+      // Nostra solo se è del verso inviato ed è di adesso: una timbratura inserita a mano dalla segreteria nel frattempo non lo è.
+      if (
+        r.tipo === 'ok' && r.dati.attiva && ultima && r.dati.timbrature.length > timbratureViste &&
+        ultima.verso === verso && Date.parse(ultima.avvenutaIl) >= inizioInvio - 60_000
+      ) {
         // Era arrivata: si dice com'è andata davvero, altrimenti chi riprova timbra l'altro verso.
         const chiave = ultima.verso === 'entrata' ? 'insegnanteEntrataRegistrata' : 'insegnanteUscitaRegistrata'
         setEsito({ tipo: 'ok', testo: t(chiave, { ora: ora(ultima.avvenutaIl), luogo: suffissoSede(ultima.sedeNome) }) })
@@ -360,7 +372,7 @@ export function SchedaTimbratura() {
       {erroreCarico ? (
         <p className="font-maven mt-2 text-sm text-kidville-error-strong">
           {t('insegnanteNonRiesco')}{' '}
-          <button type="button" className="font-semibold underline" onClick={carica}>
+          <button type="button" className="inline-flex min-h-[44px] items-center font-semibold underline" onClick={carica}>
             {t('insegnanteRiprova')}
           </button>
         </p>
@@ -495,7 +507,7 @@ export function SchedaTimbratura() {
         </ul>
       ) : null}
 
-      <Link href="/teacher/timbrature" className="font-maven mt-3 inline-block text-[15px] font-semibold text-kidville-green underline">
+      <Link href="/teacher/timbrature" className="font-maven mt-3 inline-flex min-h-[44px] items-center text-[15px] font-semibold text-kidville-green underline">
         {t('insegnanteIlMioMese')}
       </Link>
         </>

@@ -44,7 +44,7 @@
   "insegnanteInformativaCosa": "What is recorded: the time you come in and go out, the location, and how you clocked in (QR, code, or by hand from the office). Also absences and agreed late starts, without the reason.",
   "insegnanteInformativaPerche": "Why: to give a warning the same morning if someone has not arrived yet, and to prepare the monthly overview of late arrivals.",
   "insegnanteInformativaChi": "Who sees it: the office and management can open any day, past ones too, and see the minutes of delay. The location manager sees the monthly overview and can download it as Excel. You see your own.",
-  "insegnanteInformativaQuanto": "For how long: 12 months, then clock-ins, decisions on late arrivals, absences and agreed late starts are deleted. What stays is the confirmation that you read this notice, and working hours. The Excel file the manager downloads is not deleted automatically.",
+  "insegnanteInformativaQuanto": "For how long: 12 months, then clock-ins, decisions on late arrivals, absences and agreed late starts are deleted. What stays is the confirmation that you read this notice, and working hours. The Excel file downloaded by the manager is not deleted automatically.",
   "insegnanteInformativaNonRegistra": "What is NOT recorded: your position, photos, phone data, health reasons or free text. The camera is only used to read the QR.",
   "insegnanteInformativaFacoltativo": "Using your phone is your choice. If you prefer not to, the office records you by hand.",
   "insegnanteInformativaLetto": "I have read it",
@@ -66,7 +66,7 @@
   "insegnanteMeseTotaleAssenze": "Absences",
   "insegnanteMeseTotaleNonTimbrate": "Days without clock-in",
   "insegnanteStatoPuntuale": "On time",
-  "insegnanteStatoRitardo": "{minuti, plural, one {# minute} other {# minutes}} late",
+  "insegnanteStatoRitardo": "{minuti, plural, one {# minute} other {# minutes}} late · to be decided",
   "insegnanteStatoRitardoComunicato": "{minuti, plural, one {# minute} other {# minutes}} late · reported",
   "insegnanteStatoRitardoNonComunicato": "{minuti, plural, one {# minute} other {# minutes}} late · not reported",
   "insegnanteStatoAssente": "Absent, recorded by the office",
@@ -199,8 +199,8 @@
   "adminStato_ritardo_da_decidere": "{minuti, plural, one {# minute} other {# minutes}} late · to decide",
   "adminStato_ritardo_comunicato": "{minuti, plural, one {# minute} other {# minutes}} late · notified",
   "adminStato_ritardo_non_comunicato": "{minuti, plural, one {# minute} other {# minutes}} late · not notified",
-  "insegnanteInformativaCorreggere": "If a clock-in is wrong or missing, the office corrects it by hand, within 60 days: who did it and when is kept. Whether a delay was reported is decided by a person, with name and time. The system does not decide and makes no deductions.",
-  "insegnanteInformativaAvviso": "If your clock-in is missing at the start of your shift, a notice goes to the office and the location manager. The app also sends you a reminder.",
+  "insegnanteInformativaCorreggere": "If a clock-in is wrong or missing, the office corrects it by hand, within 60 days: who did it and when is kept. Whether a delay was reported is decided by a person, with name and time; with an agreed late start it counts as reported automatically. The system makes no deductions.",
+  "insegnanteInformativaAvviso": "If your clock-in is missing at the expected time plus 10 minutes (the location can change this), a notice goes to the office and the location manager. You also get a reminder.",
   "insegnanteInformativaTraccia": "Attempts with a wrong code leave a trace.",
   "insegnanteInformativaRileggi": "Read the notice again",
   "insegnanteNonSoSeRegistrata": "I do not know if it was recorded. Try again: it will not be duplicated.",
@@ -271,5 +271,7 @@
   "adminSchermoSostituisciConferma": "Yes, use this computer",
   "adminScollegaAvviso": "The connected computer stops showing the code: until you connect another, nobody can clock in.",
   "adminScollegaConferma": "Yes, disconnect",
-  "adminExcelErrore": "The Excel file was not downloaded. Try again."
+  "adminExcelErrore": "The Excel file was not downloaded. Try again.",
+  "insegnanteMeseUscitaNonTimbrata": "exit not clocked",
+  "insegnanteMeseEntrataNonTimbrata": "entry not clocked"
 }
