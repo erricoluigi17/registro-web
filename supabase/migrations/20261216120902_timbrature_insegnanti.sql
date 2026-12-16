@@ -46,7 +46,7 @@
 --        'timbrature_schermi','timbrature_regole');
 --   Le funzioni e i trigger (atteso: 3 funzioni, 7 trigger):
 --     SELECT proname FROM pg_proc WHERE proname IN ('timbratura_registra','assenza_accorcia','timbrature_pulizia');
---   Nessuna delle due funzioni nuove è eseguibile da anon o authenticated (atteso: 0):
+--   Nessuna delle due funzioni è eseguibile da anon o authenticated (atteso: 0):
 --     SELECT count(*) FROM pg_proc p WHERE p.proname IN ('timbratura_registra','assenza_accorcia')
 --      AND (has_function_privilege('anon', p.oid, 'EXECUTE') OR has_function_privilege('authenticated', p.oid, 'EXECUTE'));
 --     SELECT tgname FROM pg_trigger WHERE tgname IN ('timbrature_personale_non_si_modifica',
