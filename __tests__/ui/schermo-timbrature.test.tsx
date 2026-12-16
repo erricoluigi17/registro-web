@@ -378,7 +378,7 @@ describe('SchermoTimbrature', () => {
           const v = String(1 + (n++ % 9)).repeat(40) // ogni richiesta una versione diversa dal bundle e dalla precedente
           return new Response(JSON.stringify({ versione: v }), { status: 200 })
         }
-        return base(url, init as never)
+        return base(url)
       })
       render(<SchermoTimbrature />)
       await avanza(0)
