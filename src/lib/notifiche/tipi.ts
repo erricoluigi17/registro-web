@@ -267,13 +267,15 @@ export const TIPI_NOTIFICA: Record<string, TipoNotifica> = {
     gruppo: 'docente',
     descrizione: 'Quando una foto o un video che hai programmato non esce perché manca una liberatoria.',
   },
-  // Timbrature delle insegnanti (2026-12): il promemoria è dell'insegnante (anche se il tipo nasce per l'avviso dello staff); gli
-  // altri tre vanno al responsabile e alla segreteria. Nessun testo contiene un nome: solo numeri, ore e la sede.
+  // Timbrature delle insegnanti (2026-12): il promemoria è dell'insegnante. Gli avvisi dello staff stanno sotto «Staff / Segreteria».
   timbrature_promemoria: {
     label: 'Promemoria di timbratura',
     gruppo: 'docente',
     descrizione: 'Quando non risulta la tua entrata o la tua uscita del giorno.',
   },
+  // ── Staff / Segreteria ────────────────────────────────────────────────────
+  // Timbrature delle insegnanti (2026-12): l'avviso del mattino va al responsabile e alla segreteria. Nessun testo contiene un nome:
+  // solo numeri, ore e la sede.
   timbrature_non_timbrate: {
     label: 'Insegnanti non timbrate',
     gruppo: 'staff',
@@ -289,8 +291,6 @@ export const TIPI_NOTIFICA: Record<string, TipoNotifica> = {
     gruppo: 'staff',
     descrizione: 'Quando lo schermo all’ingresso non risponde in orario di lavoro.',
   },
-
-  // ── Staff / Segreteria ────────────────────────────────────────────────────
   mensa_allergia: {
     label: 'Allergene nel menu del giorno',
     gruppo: 'staff',

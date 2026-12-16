@@ -5,7 +5,7 @@
 -- COSA FA:
 --   · `timbrature_controllo_tick(p_adesso)`: il giro. Stessa forma di `galleria_programmate_tick`
 --     (20261210194105_galleria_programmata_cron.sql): prima il filtro («c'è lavoro?»), poi, solo con lavoro, la
---     configurazione dal Vault e la chiamata a `/api/timbrature/controllo/cron` (timeout 60 s = `maxDuration` della route).
+--     configurazione dal Vault e la chiamata a `/api/timbrature/controllo/cron` (timeout 300 s = `maxDuration` della route, che spedisce anche la push).
 --     `p_adesso` esiste per provarlo con l'orologio finto; il job lo chiama senza argomenti (= now()).
 --   · il job `timbrature-controllo`, ogni 5 minuti, e il job `timbrature-pulizia`, una volta per notte, che chiama
 --     DIRETTAMENTE `timbrature_pulizia()` (SEZIONE 4 di 20261216120902_timbrature_insegnanti.sql: non passa dal server).
@@ -89,7 +89,7 @@ begin
       end;
       return;
     end if;
-    perform public.cron_http_post('timbrature-controllo', url:=origine||'/api/timbrature/controllo/cron',headers:=jsonb_build_object('Content-Type','application/json','x-cron-secret',segreto),body:='{}'::jsonb,timeout_milliseconds:=60000);
+    perform public.cron_http_post('timbrature-controllo', url:=origine||'/api/timbrature/controllo/cron',headers:=jsonb_build_object('Content-Type','application/json','x-cron-secret',segreto),body:='{}'::jsonb,timeout_milliseconds:=300000);
   exception when others then
     begin
       insert into public.app_log(livello,evento,sorgente,messaggio,fingerprint,contesto)

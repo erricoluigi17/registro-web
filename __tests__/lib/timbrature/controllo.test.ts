@@ -288,7 +288,16 @@ describe('decidiMessaggi · le uscite', () => {
 
 // ─── la parte che manda ────────────────────────────────────────────────────────
 
-function dbFinto(o: { sedi?: unknown; schermi?: { data?: unknown; error?: unknown } } = {}) {
+interface Fondale {
+  sedi?: unknown
+  schermi?: { data?: unknown; error?: unknown }
+  /** Le chiavi di deduplica che esistono già in `notifiche`. */
+  esistenti?: string[]
+  notificheErrore?: unknown
+  aggiornata?: { data?: unknown; error?: unknown }
+}
+
+function dbFinto(o: Fondale = {}) {
   const catena = (esito: { data?: unknown; error?: unknown }) => ({
     select: () => ({ in: () => Promise.resolve({ data: esito.data ?? null, error: esito.error ?? null }) }),
   })
@@ -296,10 +305,28 @@ function dbFinto(o: { sedi?: unknown; schermi?: { data?: unknown; error?: unknow
     from: (t: string) => {
       if (t === 'schools') return catena({ data: o.sedi ?? [{ id: SEDE, nome: 'Kidville Aversa' }] })
       if (t === 'timbrature_schermi') return catena(o.schermi ?? { data: [{ scuola_id: SEDE, visto_il: istante('08:09') }] })
+      if (t === 'timbrature_regole') return catena(o.aggiornata ?? { data: [{ scuola_id: SEDE, aggiornata_il: '2026-12-01T10:00:00Z' }] })
+      if (t === 'notifiche') {
+        return {
+          select: () => ({
+            in: (_c: string, chiavi: string[]) =>
+              Promise.resolve({
+                data: o.notificheErrore ? null : (o.esistenti ?? []).filter((k) => chiavi.includes(k)).map((k) => ({ chiave_dedup: k })),
+                error: o.notificheErrore ?? null,
+              }),
+          }),
+        }
+      }
       throw new Error(`tabella inattesa: ${t}`)
     },
   } as never
 }
+
+const chiaviDi = () =>
+  notifiche.notificaEvento.mock.calls.flatMap((c) => {
+    const p = c[1] as { utenteIds: string[]; chiaveDedup: (u: string) => string }
+    return p.utenteIds.map((u) => p.chiaveDedup(u))
+  })
 
 beforeEach(() => {
   for (const m of [log.logEvento, log.logErrore, notifiche.notificaEvento, staff.staffScuola, dati.leggiRegole, dati.leggiGiornate]) m.mockReset()
@@ -310,16 +337,15 @@ beforeEach(() => {
 })
 
 describe('eseguiControlloTimbrature', () => {
-  it('manda l’avviso allo staff (responsabile e segreteria, una volta sola) con buffer 0, poi la push subito', async () => {
+  it('manda l’avviso allo staff (responsabile e segreteria, una volta sola) con buffer 0 e dice quanti messaggi sono nuovi', async () => {
     const esito = await eseguiControlloTimbrature(dbFinto(), ora('08:10'))
-    expect(esito).toEqual({ ok: true, sedi: 1, avvisi: 1, promemoria: 3 })
+    expect(esito).toEqual({ ok: true, sedi: 1, avvisi: 1, promemoria: 3, nuovi: 4 })
     const chiamate = notifiche.notificaEvento.mock.calls.map((c) => c[1] as Record<string, unknown>)
     const avviso = chiamate.find((c) => c.tipo === 'timbrature_non_timbrate') as Record<string, unknown>
     expect(avviso.utenteIds).toEqual([RESP, SEGR])
     expect(avviso.bufferMin).toBe(0)
     expect(avviso.scuolaId).toBe(SEDE)
     expect(staff.staffScuola).toHaveBeenCalledWith(expect.anything(), SEDE, ['segreteria'])
-    expect(push.eseguiDispatch).toHaveBeenCalledTimes(1)
   })
 
   it('il responsabile che è anche segreteria riceve UNA notifica sola', async () => {
@@ -329,34 +355,54 @@ describe('eseguiControlloTimbrature', () => {
     expect(avviso.utenteIds).toEqual([RESP])
   })
 
-  it('secondo giro: stesse chiavi di deduplica (il database tiene una riga sola per chiave)', async () => {
-    const chiavi = async () => {
-      notifiche.notificaEvento.mockClear()
-      await eseguiControlloTimbrature(dbFinto(), ora('08:10'))
-      return notifiche.notificaEvento.mock.calls.flatMap((c) => {
-        const p = c[1] as { utenteIds: string[]; chiaveDedup: (u: string) => string }
-        return p.utenteIds.map((u) => p.chiaveDedup(u))
-      })
-    }
-    const primo = await chiavi()
-    const secondo = await chiavi()
+  it('secondo giro: le chiavi esistono già, quindi niente di nuovo (nessuna notifica, contatori a zero)', async () => {
+    await eseguiControlloTimbrature(dbFinto(), ora('08:10'))
+    const primo = chiaviDi()
     expect(primo.length).toBeGreaterThan(0)
-    expect(secondo).toEqual(primo)
     expect(new Set(primo).size).toBe(primo.length)
     expect(primo).toContain(`timbrature:timbrature_non_timbrate:${SEDE}:${GIORNO}:08:00:${RESP}`)
     expect(primo).toContain(`timbrature:timbrature_promemoria:${SEDE}:${GIORNO}:08:00:aaaaaaaa-0000-4000-8000-000000000001`)
+
+    notifiche.notificaEvento.mockClear()
+    const secondo = await eseguiControlloTimbrature(dbFinto({ esistenti: primo, schermi: { data: [{ scuola_id: SEDE, visto_il: istante('08:14') }] } }), ora('08:15'))
+    expect(secondo).toEqual({ ok: true, sedi: 1, avvisi: 0, promemoria: 0, nuovi: 0 })
+    expect(notifiche.notificaEvento).not.toHaveBeenCalled()
   })
 
-  it('un giro senza niente da dire non chiama né la notifica né la push, e resta ok', async () => {
+  it('solo i messaggi davvero nuovi contano: l’avviso c’era già, mancano i promemoria', async () => {
+    const esistenti = [`timbrature:timbrature_non_timbrate:${SEDE}:${GIORNO}:08:00:${RESP}`, `timbrature:timbrature_non_timbrate:${SEDE}:${GIORNO}:08:00:${SEGR}`]
+    const esito = await eseguiControlloTimbrature(dbFinto({ esistenti }), ora('08:10'))
+    expect(esito).toMatchObject({ avvisi: 0, promemoria: 3, nuovi: 3 })
+    expect(notifiche.notificaEvento.mock.calls.map((c) => (c[1] as { tipo: string }).tipo)).not.toContain('timbrature_non_timbrate')
+  })
+
+  it('un messaggio con un destinatario nuovo (un nuovo segretario) è ancora nuovo', async () => {
+    const esistenti = [`timbrature:timbrature_non_timbrate:${SEDE}:${GIORNO}:08:00:${RESP}`]
+    const esito = await eseguiControlloTimbrature(dbFinto({ esistenti }), ora('08:10'))
+    expect(esito.avvisi).toBe(1)
+  })
+
+  it('la lettura delle chiavi fallisce: si registra e si manda lo stesso (il database tiene una riga per chiave)', async () => {
+    const esito = await eseguiControlloTimbrature(dbFinto({ notificheErrore: { code: 'XX000' } }), ora('08:10'))
+    expect(esito).toMatchObject({ ok: true, nuovi: 4 })
+    expect(log.logEvento).toHaveBeenCalledWith('cron', 'warn', expect.objectContaining({ esito: 'chiavi-non-lette' }), expect.anything())
+  })
+
+  it('la colonna della chiave manca (database non migrato): tutto è nuovo, senza rumore', async () => {
+    const esito = await eseguiControlloTimbrature(dbFinto({ notificheErrore: { code: '42703' } }), ora('08:10'))
+    expect(esito.nuovi).toBe(4)
+    expect(log.logEvento.mock.calls.filter((c) => c[1] === 'warn' && (c[2] as { esito?: string }).esito === 'chiavi-non-lette')).toHaveLength(0)
+  })
+
+  it('un giro senza niente da dire non chiama la notifica e resta ok', async () => {
     const esito = await eseguiControlloTimbrature(dbFinto(), ora('08:04'))
-    expect(esito).toEqual({ ok: true, sedi: 1, avvisi: 0, promemoria: 0 })
+    expect(esito).toEqual({ ok: true, sedi: 1, avvisi: 0, promemoria: 0, nuovi: 0 })
     expect(notifiche.notificaEvento).not.toHaveBeenCalled()
-    expect(push.eseguiDispatch).not.toHaveBeenCalled()
   })
 
   it('tabelle assenti (database non migrato): giro vuoto con esito ok, nessun errore', async () => {
     dati.leggiRegole.mockResolvedValue({ ok: false, motivo: 'funzione-assente', error: { code: '42P01' } })
-    expect(await eseguiControlloTimbrature(dbFinto(), ora('08:10'))).toEqual({ ok: true, sedi: 0, avvisi: 0, promemoria: 0 })
+    expect(await eseguiControlloTimbrature(dbFinto(), ora('08:10'))).toEqual({ ok: true, sedi: 0, avvisi: 0, promemoria: 0, nuovi: 0 })
     expect(log.logErrore).not.toHaveBeenCalled()
     expect(notifiche.notificaEvento).not.toHaveBeenCalled()
   })
@@ -373,15 +419,15 @@ describe('eseguiControlloTimbrature', () => {
     expect(log.logErrore).toHaveBeenCalled()
   })
 
-  it('la push immediata che fallisce non fa fallire il giro', async () => {
-    push.eseguiDispatch.mockRejectedValue(new Error('push giù'))
-    expect((await eseguiControlloTimbrature(dbFinto(), ora('08:10'))).ok).toBe(true)
-    expect(log.logEvento).toHaveBeenCalledWith('cron', 'warn', expect.objectContaining({ esito: 'dispatch-non-eseguito' }), expect.any(Error))
-  })
-
   it('schermo spento: un solo avviso, nessun promemoria alle persone', async () => {
     const esito = await eseguiControlloTimbrature(dbFinto({ schermi: { data: [] } }), ora('08:10'))
-    expect(esito).toEqual({ ok: true, sedi: 1, avvisi: 1, promemoria: 0 })
+    expect(esito).toEqual({ ok: true, sedi: 1, avvisi: 1, promemoria: 0, nuovi: 1 })
     expect(notifiche.notificaEvento.mock.calls.map((c) => (c[1] as { tipo: string }).tipo)).toEqual(['timbrature_schermo_spento'])
+  })
+
+  it('sede accesa oggi alle 08:20: l’avviso delle 08:10 non parte (l’ora si legge da `aggiornata_il`)', async () => {
+    dati.leggiRegole.mockResolvedValue({ ok: true, data: [{ ...regole, attivaDal: GIORNO }] })
+    const esito = await eseguiControlloTimbrature(dbFinto({ schermi: { data: [{ scuola_id: SEDE, visto_il: istante('08:24') }] }, aggiornata: { data: [{ scuola_id: SEDE, aggiornata_il: istante('08:20') }] } }), ora('08:25'))
+    expect(esito.nuovi).toBe(0)
   })
 })

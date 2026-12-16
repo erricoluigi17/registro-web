@@ -102,7 +102,7 @@ async function chiusa(id: string, dal: string, al: string): Promise<void> {
 
 // Lunedì 14 dicembre 2026, ora solare: Roma = UTC+1. D'estate (CEST) Roma = UTC+2.
 const LUNEDI_8 = '2026-12-14T07:00:00Z'
-const ATTESA = [{ job: 'timbrature-controllo', percorso: '/api/timbrature/controllo/cron', timeout_ms: 60000 }]
+const ATTESA = [{ job: 'timbrature-controllo', percorso: '/api/timbrature/controllo/cron', timeout_ms: 300000 }]
 
 beforeAll(async () => {
   db = new PGlite()

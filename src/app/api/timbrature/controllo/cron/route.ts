@@ -3,15 +3,18 @@ import { z } from 'zod'
 
 import { prendiPresaCron, rilasciaPresaCron } from '@/lib/cron/presa'
 import { logErrore, logEvento } from '@/lib/logging/logger'
+import { eseguiDispatch } from '@/lib/push/dispatch'
 import { withRoute } from '@/lib/logging/with-route'
 import { segretoCronValido } from '@/lib/security/segreto-cron'
 import { createAdminClient } from '@/lib/supabase/server-client'
 import { eseguiControlloTimbrature, OPERAZIONE_CONTROLLO_TIMBRATURE } from '@/lib/timbrature/controllo'
 import { parseBody } from '@/lib/validation/http'
 
-// Il giro SQL (`timbrature_controllo_tick`, ogni 5 minuti) bussa qui solo con una sede accesa e aperta, con timeout 60000:
-// lo tiene fermo il lock `cron-max-duration`.
-export const maxDuration = 60
+// Il giro SQL (`timbrature_controllo_tick`, ogni 5 minuti) bussa qui solo con una sede accesa e aperta, con timeout 300000:
+// lo tiene fermo il lock `cron-max-duration`. La route spedisce anche la push (`eseguiDispatch`, qui sotto): 300 s è il minimo
+// che pretende `__tests__/lib/push-dispatch-durata.test.ts` da chi la chiama, perché una Function troncata dopo la presa
+// lascerebbe le notifiche marcate e mai spedite.
+export const maxDuration = 300
 
 const JOB = OPERAZIONE_CONTROLLO_TIMBRATURE
 const bodySchema = z.object({})
@@ -55,6 +58,20 @@ export const POST = withRoute('timbrature/controllo/cron:POST', async (request: 
       if (!esito.ok) {
         // La riga `error` col motivo l'ha già scritta il giro; qui niente battito `ok`.
         return NextResponse.json({ error: 'Giro non riuscito', codice: 'ERRORE_INTERNO' }, { status: 500 })
+      }
+      // La push subito, ma solo se questo giro ha creato qualcosa di nuovo: la chiamata sta QUI e non nella libreria, perché il
+      // lock della durata cerca `eseguiDispatch` nel testo della route. Non lancia: restituisce uno stato. Se è 500 le righe sono
+      // già in coda e le spedisce il giro normale entro 5 minuti: il giro dei controlli resta riuscito, il guasto si registra.
+      if (esito.nuovi > 0) {
+        const push = await eseguiDispatch({ origine: 'timbrature' })
+        if (push.stato !== 200) {
+          logEvento('cron', 'warn', {
+            operazione: JOB,
+            esito: 'dispatch-non-riuscito',
+            stato: push.stato,
+            msg: `${JOB}: push immediata non riuscita, parte col giro normale`,
+          })
+        }
       }
       // Il battito a OGNI giro (AGENTS regola 5): senza, «nessun avviso» e «giro mai partito» sono uguali.
       logEvento('cron', 'info', {

@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { dataCivile } from '@/i18n/config'
+import { aBlocchi } from '@/lib/db/blocchi'
 import { istanteCivile } from '@/lib/format/confini-giorno'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { staffScuola } from '@/lib/notifiche/destinatari'
 import { notificaEvento } from '@/lib/notifiche/triggers'
-import { eseguiDispatch } from '@/lib/push/dispatch'
 import { fallimento, leggiGiornate, leggiRegole, type GiornataPersona, type RegoleSede } from './dati'
 
 /**
@@ -14,10 +14,12 @@ import { fallimento, leggiGiornate, leggiRegole, type GiornataPersona, type Rego
  * Due metà separate di proposito:
  *  · `decidiMessaggi`: funzione PURA (regole, giornate, stato dello schermo, ora → messaggi). Niente database, niente
  *    orologio: si prova con l'ora finta.
- *  · `eseguiControlloTimbrature`: legge, chiama `decidiMessaggi` e MANDA.
+ *  · `eseguiControlloTimbrature`: legge, chiama `decidiMessaggi` e mette in coda i messaggi NUOVI. La spedizione della push
+ *    (`eseguiDispatch`) la fa la ROUTE: restituisce quanti messaggi sono nuovi, e la route spedisce solo se ce n'è almeno uno.
  *
- * Il giro non ha memoria: non sa cosa ha già mandato. A non mandare due volte pensa la chiave di deduplica
- * (`notifiche.chiave_dedup`, unica e permanente); a non mandare messaggi vecchi pensa la finestra di 60 minuti.
+ * Il giro non ha memoria: non sa cosa ha già mandato. Prima di mandare legge quali chiavi di deduplica esistono già
+ * (`notifiche.chiave_dedup`, unica e permanente: è lei a garantire che non nasca un doppione anche con due giri insieme); a non
+ * mandare messaggi vecchi pensa la finestra di 60 minuti.
  * Nessun messaggio contiene un nome: solo numeri, ore e la sede.
  */
 
@@ -80,6 +82,13 @@ function linkGiorno(scuolaId: string, giorno: string): string {
 
 export function decidiMessaggi(p: {
   regole: RegoleSede
+  /**
+   * L'ultimo aggiornamento delle regole della sede (`timbrature_regole.aggiornata_il`). `attiva_dal` è una DATA: non dice a che
+   * ora la sede è stata accesa. Se `attiva_dal` è oggi, l'ultimo aggiornamento è la migliore stima che c'è (è l'ora
+   * dell'accensione, o di una modifica successiva: nel dubbio si tace di più, mai di meno): i messaggi di momenti precedenti
+   * non partono. Assente = vale solo la finestra dei 60 minuti.
+   */
+  aggiornataIl?: string | null
   sedeNome: string
   giornate: GiornataPersona[]
   schermo: StatoSchermo | null
@@ -89,6 +98,9 @@ export function decidiMessaggi(p: {
   if (!regole.attiva) return []
   const t = adesso.getTime()
   const giorno = dataCivile(adesso)
+  const accesaMs = regole.attivaDal === giorno && p.aggiornataIl ? Date.parse(p.aggiornataIl) : Number.NaN
+  /** Un messaggio di un momento precedente all'accensione di oggi non ha senso: nessuno poteva ancora timbrare. */
+  const dopoAccensione = (momento: number): boolean => Number.isNaN(accesaMs) || momento >= accesaMs
   const sede = nomeBreve(p.sedeNome)
   const link = linkGiorno(regole.scuolaId, giorno)
 
@@ -102,7 +114,6 @@ export function decidiMessaggi(p: {
     const iso = istanteCivile(giorno, `${ora}:00`)
     return iso ? Date.parse(iso) : Number.NaN
   }
-  const daInizioGiorno = istante('00:00')
 
   // ── 1. lo schermo: dal quarto d'ora prima del primo turno alla fine dell'ultimo ──
   const inizi = lavorano.map((g) => (g.turno as NonNullable<GiornataPersona['turno']>).inizio).sort()
@@ -113,8 +124,9 @@ export function decidiMessaggi(p: {
     const visto = schermo?.vistoIl ? Date.parse(schermo.vistoIl) : Number.NaN
     const spento = schermo === null || Number.isNaN(visto) || t - visto > SCHERMO_NON_VISTO_MS
     if (spento) {
-      // Un avviso all'ora al massimo: lo schermo spento resta spento a ogni giro, e lo staff non va sommerso.
-      const ora = Math.floor((t - daInizioGiorno) / (60 * MIN))
+      // UN avviso per ogni spegnimento: la chiave porta l'ultimo istante in cui lo schermo è stato visto, che finché resta spento
+      // non cambia. Spento dalla sera prima = un avviso in tutta la giornata; si riaccende e si rispegne = un secondo avviso.
+      const momento = `s${schermo?.vistoIl ?? 'mai'}`
       // Con lo schermo spento nessuno può timbrare: dire chi non l'ha fatto sarebbe dare la colpa alle persone.
       return [
         {
@@ -124,7 +136,7 @@ export function decidiMessaggi(p: {
           titolo: `Schermo delle timbrature spento · ${sede}`,
           corpo: 'Lo schermo all’ingresso non risponde: le insegnanti non possono timbrare. Controlla che il computer sia acceso e la pagina aperta.',
           link,
-          momento: `h${ora}`,
+          momento,
         },
       ]
     }
@@ -148,10 +160,12 @@ export function decidiMessaggi(p: {
     // «Nessuna ha timbrato» si misura sull'istante dell'avviso (o su adesso, se è prima): così il risultato non cambia
     // se un'insegnante arriva dopo, e un giro ripreso più tardi decide come avrebbe deciso allora.
     const riferimento = Math.min(t, quandoAvviso)
+    // «Nessuna» vale per la SEDE intera: se chi attacca alle 7:30 ha timbrato, le tre delle 8:00 che mancano non sono una sede chiusa.
     const nessuna =
-      attese.length >= SOGLIA_NESSUNA && attese.every((g) => g.entrata === null || Date.parse(g.entrata) > riferimento)
+      attese.length >= SOGLIA_NESSUNA &&
+      lavorano.every((g) => g.entrata === null || Date.parse(g.entrata) > riferimento)
 
-    if (!nessuna && t >= quandoPromemoria && t < quandoPromemoria + FINESTRA_MS) {
+    if (!nessuna && dopoAccensione(quandoPromemoria) && t >= quandoPromemoria && t < quandoPromemoria + FINESTRA_MS) {
       for (const g of senzaEntrata) {
         messaggi.push({
           tipo: 'timbrature_promemoria',
@@ -165,7 +179,7 @@ export function decidiMessaggi(p: {
       }
     }
 
-    if (t >= quandoAvviso && t < quandoAvviso + FINESTRA_MS && senzaEntrata.length > 0) {
+    if (dopoAccensione(quandoAvviso) && t >= quandoAvviso && t < quandoAvviso + FINESTRA_MS && senzaEntrata.length > 0) {
       if (nessuna) {
         messaggi.push({
           tipo: 'timbrature_nessuna',
@@ -183,7 +197,7 @@ export function decidiMessaggi(p: {
           destinatari: 'staff',
           utenteId: null,
           titolo: n === 1 ? `1 insegnante non ha ancora timbrato · ${sede}` : `${n} insegnanti non hanno ancora timbrato · ${sede}`,
-          corpo: `Attese alle ${ora}. Apri le timbrature per decidere.`,
+          corpo: `${n === 1 ? 'Attesa' : 'Attese'} alle ${ora}. Apri le timbrature per decidere.`,
           link,
           momento: ora,
         })
@@ -193,9 +207,12 @@ export function decidiMessaggi(p: {
 
   // ── 3. le uscite: a fine turno + 15, a chi è entrata e non è uscita ──
   for (const g of lavorano) {
-    if (g.entrata === null || g.uscita !== null) continue
+    // Conta l'ULTIMA timbratura valida: chi esce alle 12 e rientra alle 13 deve ancora timbrare l'uscita.
+    const ultima = [...g.timbrature].sort((a, b) => Date.parse(a.avvenutaIl) - Date.parse(b.avvenutaIl)).pop()
+    const versoUltima = ultima?.verso ?? (g.uscita !== null && g.entrata !== null && g.uscita >= g.entrata ? 'uscita' : 'entrata')
+    if (g.entrata === null || versoUltima !== 'entrata') continue
     const fine = istante((g.turno as NonNullable<GiornataPersona['turno']>).fine) + USCITA_DOPO_MIN * MIN
-    if (t >= fine && t < fine + FINESTRA_MS) {
+    if (dopoAccensione(fine) && t >= fine && t < fine + FINESTRA_MS) {
       messaggi.push({
         tipo: 'timbrature_promemoria',
         destinatari: 'insegnante',
@@ -216,8 +233,12 @@ export function decidiMessaggi(p: {
 export interface EsitoControllo {
   ok: boolean
   sedi: number
+  /** Avvisi allo staff davvero NUOVI (non già in coda da un giro precedente). */
   avvisi: number
+  /** Promemoria alle insegnanti davvero NUOVI. */
   promemoria: number
+  /** `avvisi + promemoria`: la route spedisce la push solo se è maggiore di zero. */
+  nuovi: number
 }
 
 interface RigaSede {
@@ -225,10 +246,32 @@ interface RigaSede {
   nome: string
 }
 
+/** Chiavi lette per volta: sono lunghe (~110 caratteri) e PostgREST le mette in query string. */
+const CHIAVI_PER_QUERY = 40
+
+/**
+ * Quali chiavi di deduplica esistono già. Un errore si registra e vale «nessuna esiste»: il database tiene comunque una riga sola
+ * per chiave, si rischia solo di contare per nuovo un messaggio vecchio. La colonna assente (database non migrato) è silenziosa.
+ */
+async function chiaviEsistenti(db: SupabaseClient, chiavi: string[]): Promise<Set<string>> {
+  const trovate = new Set<string>()
+  for (const blocco of aBlocchi(chiavi, CHIAVI_PER_QUERY)) {
+    const { data, error } = await db.from('notifiche').select('chiave_dedup').in('chiave_dedup', blocco)
+    if (error) {
+      if (fallimento(error).motivo !== 'funzione-assente') {
+        logEvento('cron', 'warn', { operazione: OPERAZIONE_CONTROLLO_TIMBRATURE, esito: 'chiavi-non-lette', msg: `${OPERAZIONE_CONTROLLO_TIMBRATURE}: chiavi già usate non lette, si manda e decide il database` }, error)
+      }
+      return new Set()
+    }
+    for (const r of (data ?? []) as Array<{ chiave_dedup: string | null }>) if (r.chiave_dedup) trovate.add(r.chiave_dedup)
+  }
+  return trovate
+}
+
 /** Il giro intero. Tabelle assenti (CI, prima del merge) = giro vuoto con esito ok. Non lancia: `ok: false` se qualcosa è andato storto. */
 export async function eseguiControlloTimbrature(db: SupabaseClient, adesso: Date): Promise<EsitoControllo> {
   const operazione = OPERAZIONE_CONTROLLO_TIMBRATURE
-  const vuoto: EsitoControllo = { ok: true, sedi: 0, avvisi: 0, promemoria: 0 }
+  const vuoto: EsitoControllo = { ok: true, sedi: 0, avvisi: 0, promemoria: 0, nuovi: 0 }
   try {
     const regole = await leggiRegole(db)
     if (!regole.ok) {
@@ -261,23 +304,33 @@ export async function eseguiControlloTimbrature(db: SupabaseClient, adesso: Date
       ((schermi.data ?? []) as Array<{ scuola_id: string; visto_il: string | null }>).map((s) => [s.scuola_id, { vistoIl: s.visto_il }]),
     )
 
+    // L'ora dell'ultimo aggiornamento delle regole: serve solo a non avvisare per ore precedenti all'accensione di oggi.
+    // Non è indispensabile: se non si legge, vale la finestra dei 60 minuti.
+    const regoleAgg = await db.from('timbrature_regole').select('scuola_id, aggiornata_il').in('scuola_id', ids)
+    if (regoleAgg.error && fallimento(regoleAgg.error).motivo !== 'funzione-assente') {
+      logEvento('cron', 'warn', { operazione, esito: 'accensione-non-letta', msg: `${operazione}: ora di accensione non letta` }, regoleAgg.error)
+    }
+    const aggiornate = new Map(
+      ((regoleAgg.error ? [] : regoleAgg.data ?? []) as Array<{ scuola_id: string; aggiornata_il: string | null }>).map((r) => [r.scuola_id, r.aggiornata_il]),
+    )
+
     const giorno = dataCivile(adesso)
     let ok = true
     let avvisi = 0
     let promemoria = 0
-    let partiti = 0
 
     for (const r of accese) {
       const g = await leggiGiornate(db, { regole: r, dal: giorno, al: giorno, adesso })
       if (!g.ok) {
         if (g.motivo !== 'funzione-assente') {
           ok = false
-          logErrore({ operazione, evento: 'cron', stato: 500, scuola_id: r.scuolaId }, g.error)
+          logErrore({ operazione, evento: 'cron', stato: 500 }, g.error)
         }
         continue
       }
       const messaggi = decidiMessaggi({
         regole: r,
+        aggiornataIl: aggiornate.get(r.scuolaId) ?? null,
         sedeNome: nomi.get(r.scuolaId) ?? 'sede',
         giornate: g.data,
         schermo: statoSchermi.get(r.scuolaId) ?? null,
@@ -286,9 +339,15 @@ export async function eseguiControlloTimbrature(db: SupabaseClient, adesso: Date
       if (messaggi.length === 0) continue
 
       const staff = messaggi.some((m) => m.destinatari === 'staff') ? await destinatariStaff(db, r) : []
-      for (const m of messaggi) {
-        const utenteIds = m.destinatari === 'staff' ? staff : m.utenteId ? [m.utenteId] : []
-        if (utenteIds.length === 0) continue
+      const chiave = (m: MessaggioTimbrature, uid: string) => `timbrature:${m.tipo}:${r.scuolaId}:${giorno}:${m.momento}:${uid}`
+      const conDestinatari = messaggi
+        .map((m) => ({ m, utenteIds: m.destinatari === 'staff' ? staff : m.utenteId ? [m.utenteId] : [] }))
+        .filter((x) => x.utenteIds.length > 0)
+
+      // Nuovo = almeno un destinatario senza la sua chiave. Un messaggio già in coda non si conta e non fa partire la push.
+      const esistenti = await chiaviEsistenti(db, conDestinatari.flatMap((x) => x.utenteIds.map((u) => chiave(x.m, u))))
+      for (const { m, utenteIds } of conDestinatari) {
+        if (utenteIds.every((u) => esistenti.has(chiave(m, u)))) continue
         await notificaEvento(db, {
           tipo: m.tipo,
           scuolaId: r.scuolaId,
@@ -300,25 +359,14 @@ export async function eseguiControlloTimbrature(db: SupabaseClient, adesso: Date
           entitaId: r.scuolaId,
           // Subito: un avviso del mattino con dieci minuti di attesa arriva dopo la fine del problema.
           bufferMin: 0,
-          chiaveDedup: (uid) => `timbrature:${m.tipo}:${r.scuolaId}:${giorno}:${m.momento}:${uid}`,
+          chiaveDedup: (uid) => chiave(m, uid),
         })
-        partiti++
         if (m.destinatari === 'staff') avvisi++
         else promemoria++
       }
     }
 
-    // Come la chat: le righe sono in coda, il giro della push le spedisce adesso e non fra cinque minuti.
-    if (partiti > 0) {
-      try {
-        await eseguiDispatch({ origine: 'chat' })
-      } catch (err) {
-        // La push può ancora partire dal giro ogni 5 minuti: il guasto si registra, il giro non fallisce per questo.
-        logEvento('cron', 'warn', { operazione, esito: 'dispatch-non-eseguito', msg: `${operazione}: push immediata non riuscita, parte col giro normale` }, err)
-      }
-    }
-
-    return { ok, sedi: accese.length, avvisi, promemoria }
+    return { ok, sedi: accese.length, avvisi, promemoria, nuovi: avvisi + promemoria }
   } catch (err) {
     logErrore({ operazione, evento: 'cron', stato: 500 }, err)
     return { ...vuoto, ok: false }

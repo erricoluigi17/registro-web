@@ -253,7 +253,7 @@ export const TIPI_PUSH_STAFF: ReadonlySet<string> = new Set<string>([
  * Chi ha chiesto il giro. `cron` è il job ogni 5 minuti (pg_net → `/api/push/dispatch`); ogni
  * altra origine (la chat, da PS3) scrive i suoi log sotto un nome DIVERSO, vedi `operazioneDi`.
  */
-export type OrigineDispatch = 'cron' | 'chat'
+export type OrigineDispatch = 'cron' | 'chat' | 'timbrature'
 
 export interface OpzioniDispatch {
   /** Predefinito `cron`. */

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 //  - 401 senza `x-cron-secret` (e NIENTE grido sul POST anonimo); 401 col segreto sbagliato, CON riga `error`;
 //  - la presa: un giro in corso = niente secondo giro; la presa si rilascia sempre;
 //  - giro riuscito: 200 e il battito `ok` a OGNI giro; giro fallito: 500 e MAI il battito `ok`;
-//  - `maxDuration` 60 (il giro SQL chiama con timeout 60000: lo tiene fermo anche `cron-max-duration`).
+//  - `maxDuration` 300 (il giro SQL chiama con timeout 300000: lo tiene fermo anche `cron-max-duration`).
 // =============================================================================
 
 const log = vi.hoisted(() => ({ logEvento: vi.fn(), logErrore: vi.fn(), logOk: vi.fn() }))
@@ -16,6 +16,9 @@ vi.mock('@/lib/timbrature/controllo', async (importOriginale) => ({
   ...(await importOriginale<typeof import('@/lib/timbrature/controllo')>()),
   eseguiControlloTimbrature: (...a: unknown[]) => giro.eseguiControlloTimbrature(...a),
 }))
+
+const push = vi.hoisted(() => ({ eseguiDispatch: vi.fn<(...a: unknown[]) => Promise<unknown>>() }))
+vi.mock('@/lib/push/dispatch', () => push)
 
 const presa = vi.hoisted(() => ({ prendiPresaCron: vi.fn(), rilasciaPresaCron: vi.fn() }))
 vi.mock('@/lib/cron/presa', () => presa)
@@ -42,6 +45,7 @@ beforeEach(() => {
   log.logEvento.mockReset()
   log.logErrore.mockReset()
   giro.eseguiControlloTimbrature.mockReset()
+  push.eseguiDispatch.mockReset().mockResolvedValue({ stato: 200, data: { inviate: 1 } })
   presa.prendiPresaCron.mockReset().mockResolvedValue({ esito: 'presa', token: 'tok' })
   presa.rilasciaPresaCron.mockReset().mockResolvedValue(undefined)
   supa.createAdminClient.mockReset().mockResolvedValue({ finto: true })
@@ -71,7 +75,7 @@ describe('timbrature/controllo/cron — gate x-cron-secret', () => {
 
 describe('timbrature/controllo/cron — il giro', () => {
   it('giro riuscito: 200, il battito `ok` coi conteggi e la presa rilasciata', async () => {
-    giro.eseguiControlloTimbrature.mockResolvedValue({ ok: true, sedi: 3, avvisi: 1, promemoria: 4 })
+    giro.eseguiControlloTimbrature.mockResolvedValue({ ok: true, sedi: 3, avvisi: 1, promemoria: 4, nuovi: 5 })
     const res = await POST(req(SEGRETO))
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ success: true, sedi: 3, avvisi: 1, promemoria: 4 })
@@ -83,8 +87,31 @@ describe('timbrature/controllo/cron — il giro', () => {
   })
 
   it('un giro senza niente da dire batte comunque (senza il battito «nessun avviso» e «mai partito» sono uguali)', async () => {
-    giro.eseguiControlloTimbrature.mockResolvedValue({ ok: true, sedi: 0, avvisi: 0, promemoria: 0 })
+    giro.eseguiControlloTimbrature.mockResolvedValue({ ok: true, sedi: 0, avvisi: 0, promemoria: 0, nuovi: 0 })
     expect((await POST(req(SEGRETO))).status).toBe(200)
+    expect(battiti()).toHaveLength(1)
+  })
+
+  it('con messaggi nuovi la push parte subito, sotto il nome suo, e prima di rilasciare la presa', async () => {
+    giro.eseguiControlloTimbrature.mockResolvedValue({ ok: true, sedi: 1, avvisi: 1, promemoria: 0, nuovi: 1 })
+    await POST(req(SEGRETO))
+    expect(push.eseguiDispatch).toHaveBeenCalledTimes(1)
+    expect(push.eseguiDispatch).toHaveBeenCalledWith({ origine: 'timbrature' })
+    expect(push.eseguiDispatch.mock.invocationCallOrder[0]).toBeLessThan(presa.rilasciaPresaCron.mock.invocationCallOrder[0])
+  })
+
+  it('senza messaggi nuovi (secondo giro, niente da dire) la push non parte', async () => {
+    giro.eseguiControlloTimbrature.mockResolvedValue({ ok: true, sedi: 1, avvisi: 0, promemoria: 0, nuovi: 0 })
+    await POST(req(SEGRETO))
+    expect(push.eseguiDispatch).not.toHaveBeenCalled()
+  })
+
+  it('la push risponde 500 (non lancia, restituisce uno stato): il giro resta ok, il guasto si registra', async () => {
+    giro.eseguiControlloTimbrature.mockResolvedValue({ ok: true, sedi: 1, avvisi: 1, promemoria: 0, nuovi: 1 })
+    push.eseguiDispatch.mockResolvedValue({ stato: 500 })
+    const res = await POST(req(SEGRETO))
+    expect(res.status).toBe(200)
+    expect(log.logEvento).toHaveBeenCalledWith('cron', 'warn', expect.objectContaining({ operazione: 'timbrature-controllo', esito: 'dispatch-non-riuscito', stato: 500 }))
     expect(battiti()).toHaveLength(1)
   })
 
@@ -122,7 +149,7 @@ describe('timbrature/controllo/cron — il giro', () => {
     expect(giro.eseguiControlloTimbrature).not.toHaveBeenCalled()
   })
 
-  it('`maxDuration` è 60 (il giro SQL chiama con timeout 60000)', () => {
-    expect(maxDuration).toBe(60)
+  it('`maxDuration` è 300 (il giro SQL chiama con timeout 300000; la route spedisce la push)', () => {
+    expect(maxDuration).toBe(300)
   })
 })
