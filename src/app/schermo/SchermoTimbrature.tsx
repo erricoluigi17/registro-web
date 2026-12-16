@@ -27,6 +27,7 @@ const SPENTO_MS = 60_000
 const PRIMA_RIPROVA_MS = 2_000
 const PAUSA_MINIMA_MS = 1_000
 const CHIAVE_RICARICA = 'kv_schermo_ricaricato'
+const CHIAVE_ULTIMA_RICARICA = 'kv_schermo_ultima_ricarica'
 const DIECI_MINUTI_MS = 10 * 60_000
 
 // Una richiesta (intestazioni E corpo) che non risponde entro 5 secondi è un errore: altrimenti un codice scaduto
@@ -130,7 +131,7 @@ export function SchermoTimbrature() {
     controlloInVolo.current = true
     void (async () => {
       try {
-        const res = await fetch('/api/versione', { cache: 'no-store' })
+        const res = await fetchConTetto('/api/versione')
         if (!res.ok) throw new Error(`versione-http-${res.status}`)
         const corpo = (await res.json()) as { versione?: string | null }
         // «Fatto per stanotte» solo dopo una lettura riuscita: se la rete manca si riprova al giro dopo.
@@ -141,10 +142,15 @@ export function SchermoTimbrature() {
         // se la ricarica è finita su una copia vecchia in cache.
         const chiave = `${servita}|${dataCivile(new Date())}`
         if (sessionStorage.getItem(CHIAVE_RICARICA) === chiave) return
+        // Qualunque sia la versione, mai due ricariche a meno di 10 minuti una dall'altra: il limite del controllo riparte
+        // da zero a ogni ricarica, quindi serve una memoria che sopravviva (se il server servisse a turno due versioni).
+        const ultima = Number(sessionStorage.getItem(CHIAVE_ULTIMA_RICARICA) ?? 0)
+        if (Date.now() - ultima < DIECI_MINUTI_MS) return
         // La pagina deve essere raggiungibile: altrimenti al mattino resterebbe quella offline, che non torna da sola.
         const prova = await fetchConTetto('/schermo')
         if (!prova.ok) throw new Error(`schermo-http-${prova.status}`)
         sessionStorage.setItem(CHIAVE_RICARICA, chiave)
+        sessionStorage.setItem(CHIAVE_ULTIMA_RICARICA, String(Date.now()))
         window.location.reload()
       } catch (err) {
         logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-schermo-ricarica-annullata', campi: { tipo: nomeErrore(err) } })

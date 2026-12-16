@@ -370,6 +370,43 @@ describe('SchermoTimbrature', () => {
       expect(h.log.mock.calls.some((c) => String(c[0]?.messaggio).includes('ricarica-annullata'))).toBe(true)
     })
 
+    it('N10: due versioni a turno non fanno ricaricare più di una volta ogni 10 minuti', async () => {
+      let n = 0
+      const base = servendo(NUOVA, { codice: 'strano' })
+      fetchFinto.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/api/versione') {
+          const v = String(1 + (n++ % 9)).repeat(40) // ogni richiesta una versione diversa dal bundle e dalla precedente
+          return new Response(JSON.stringify({ versione: v }), { status: 200 })
+        }
+        return base(url, init as never)
+      })
+      render(<SchermoTimbrature />)
+      await avanza(0)
+      expect(ricarica).toHaveBeenCalledTimes(1)
+      // La pagina si «ricarica»: stato in memoria perso, sessionStorage rimasto.
+      cleanup()
+      fetchFinto.mockClear()
+      render(<SchermoTimbrature />)
+      await avanza(5 * 60_000)
+      expect(ricarica).toHaveBeenCalledTimes(1)
+      await avanza(6 * 60_000)
+      expect(ricarica.mock.calls.length).toBeGreaterThanOrEqual(2) // passati i 10 minuti si può riprovare
+    })
+
+    it('N11: una richiesta a /api/versione che resta appesa cade dopo 5 secondi e il controllo riparte', async () => {
+      fetchFinto.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/api/versione') return appesa(init)
+        return servendo(NUOVA, { codice: 'strano' })(url)
+      })
+      render(<SchermoTimbrature />)
+      await avanza(0)
+      expect(chiamate('/api/versione')).toBe(1)
+      await avanza(5100)
+      expect(h.log.mock.calls.some((c) => String(c[0]?.messaggio).includes('ricarica-annullata'))).toBe(true)
+      await avanza(10 * 60_000 + 20_000)
+      expect(chiamate('/api/versione')).toBeGreaterThanOrEqual(2)
+    })
+
     it('N9: con la rete assente al primo giro notturno si riprova al giro dopo', async () => {
       vi.setSystemTime(NOTTE)
       let n = 0
