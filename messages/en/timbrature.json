@@ -273,5 +273,6 @@
   "adminScollegaConferma": "Yes, disconnect",
   "adminExcelErrore": "The Excel file was not downloaded. Try again.",
   "insegnanteMeseUscitaNonTimbrata": "exit not clocked",
-  "insegnanteMeseEntrataNonTimbrata": "entry not clocked"
+  "insegnanteMeseEntrataNonTimbrata": "entry not clocked",
+  "insegnanteGuardaElenco": "I do not know how it went: check the list below, then decide."
 }

@@ -175,7 +175,6 @@ export function SchedaTimbratura() {
       setCifre('')
       return
     }
-    const inizioInvio = Date.now()
     inVoloRef.current = true
     setInVolo(true)
     setEsito(null)
@@ -222,14 +221,18 @@ export function SchedaTimbratura() {
       const r = await leggiOggi(TIMEOUT_RILETTURA_MS)
       if (r.tipo !== 'errore') applica(r)
       const ultima = r.tipo === 'ok' && r.dati.attiva ? r.dati.timbrature[r.dati.timbrature.length - 1] : undefined
-      // Nostra solo se è del verso inviato ed è di adesso: una timbratura inserita a mano dalla segreteria nel frattempo non lo è.
+      // Una timbratura in più e dello stesso verso inviato: niente confronto di orari (l'ora è del server, quella del telefono può
+      // essere avanti). Se l'entrata l'ha messa la segreteria in quei secondi, «registrata alle …» resta comunque vero.
       if (
         r.tipo === 'ok' && r.dati.attiva && ultima && r.dati.timbrature.length > timbratureViste &&
-        ultima.verso === verso && Date.parse(ultima.avvenutaIl) >= inizioInvio - 60_000
+        ultima.verso === verso
       ) {
         // Era arrivata: si dice com'è andata davvero, altrimenti chi riprova timbra l'altro verso.
         const chiave = ultima.verso === 'entrata' ? 'insegnanteEntrataRegistrata' : 'insegnanteUscitaRegistrata'
         setEsito({ tipo: 'ok', testo: t(chiave, { ora: ora(ultima.avvenutaIl), luogo: suffissoSede(ultima.sedeNome) }) })
+      } else if (r.tipo === 'ok' && r.dati.attiva && r.dati.prossimo !== null && r.dati.prossimo !== verso) {
+        // La giornata riletta propone già l'altro verso: «riprova» sarebbe un consiglio sbagliato, si manda a guardare l'elenco.
+        setEsito({ tipo: 'errore', testo: t('insegnanteGuardaElenco') })
       } else {
         setEsito({ tipo: 'errore', testo: t('insegnanteNonSoSeRegistrata') })
       }

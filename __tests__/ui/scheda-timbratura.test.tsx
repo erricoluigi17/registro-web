@@ -606,13 +606,27 @@ describe('SchedaTimbratura — correzioni 2', () => {
     expect(screen.queryByText(/registrata alle/)).not.toBeInTheDocument()
   })
 
-  it('timeout e la segreteria ha inserito un’entrata a mano con un’ora di prima dell’invio: non è la nostra', async () => {
+  it('telefono avanti di 5 minuti rispetto al server, timeout: la timbratura c’è e si dice «Entrata registrata alle …»', async () => {
     await apriLettore()
+    vi.setSystemTime(new Date('2026-11-10T06:35:00Z'))
     risposta = () => {
-      oggi = { ...base, prossimo: 'uscita', timbrature: [{ verso: 'entrata', avvenutaIl: '2026-11-10T05:00:00Z', sedeNome: 'Aversa' }] }
+      // L'ora è quella del server (6:30), il telefono segna 6:35.
+      oggi = { ...base, prossimo: 'uscita', timbrature: [{ verso: 'entrata', avvenutaIl: '2026-11-10T06:30:05Z', sedeNome: 'Aversa' }] }
       return Promise.reject(new DOMException('timeout', 'TimeoutError'))
     }
     await act(async () => h.lettore?.onCodice(CODICE_QR))
-    expect(await screen.findByText('Non so se è stata registrata. Riprova: non si duplica.')).toBeInTheDocument()
+    expect(await screen.findByText('Entrata registrata alle 7:30 · Aversa')).toBeInTheDocument()
+    expect(screen.queryByText(/Non so se/)).not.toBeInTheDocument()
+  })
+
+  it('timeout, rilettura riuscita ma il pulsante propone già l’altro verso: niente invito a riprovare, si guarda l’elenco', async () => {
+    await apriLettore()
+    risposta = () => {
+      oggi = { ...base, prossimo: 'uscita', timbrature: [{ verso: 'uscita', avvenutaIl: '2026-11-10T06:31:00Z', sedeNome: 'Aversa' }] }
+      return Promise.reject(new DOMException('timeout', 'TimeoutError'))
+    }
+    await act(async () => h.lettore?.onCodice(CODICE_QR))
+    expect(await screen.findByText('Non so com’è andata: guarda l’elenco qui sotto, poi decidi.')).toBeInTheDocument()
+    expect(screen.queryByText(/Riprova: non si duplica/)).not.toBeInTheDocument()
   })
 })
