@@ -85,7 +85,7 @@ export function LettoreQr(p: {
     let timer: ReturnType<typeof setTimeout> | null = null
     let giro = 0
     const apertoAlle = Date.now()
-    // I timer dell'effetto: allo smontaggio si annullano tutti, e chi aspettava un'attesa viene sbloccato.
+    // I timer dell'effetto: allo smontaggio si annullano tutti. Chi stava aspettando la richiesta di un altro giro resta sospeso finché quella non risponde (poi vede `superato()` e esce): non viene sbloccato.
     const annullatori = new Set<() => void>()
     const timerPulibile = (f: () => void, ms: number) => {
       const id = setTimeout(() => { annullatori.delete(annulla); f() }, ms)
