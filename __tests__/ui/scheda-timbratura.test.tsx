@@ -630,3 +630,67 @@ describe('SchedaTimbratura — correzioni 2', () => {
     expect(screen.queryByText(/Riprova: non si duplica/)).not.toBeInTheDocument()
   })
 })
+
+describe('SchedaTimbratura — il verso si fissa al tocco', () => {
+  const ENTRATA_ARRIVATA = { verso: 'entrata', avvenutaIl: '2026-11-10T06:31:00Z', sedeNome: 'Aversa' }
+  const giaEntrata = () => ({ ...base, prossimo: 'uscita', timbrature: [ENTRATA_ARRIVATA] })
+  const perso = () => Promise.reject(new DOMException('timeout', 'TimeoutError'))
+  const nessunaUscita = () => expect(chiamatePost.filter((c) => c.corpo.verso === 'uscita')).toHaveLength(0)
+
+  /** Rete lenta: l'invio va in timeout e la rilettura arriva prima che il server abbia scritto; poi si ripreme. */
+  const finoAlSecondoTocco = async () => {
+    await apriLettore()
+    risposta = perso
+    await act(async () => h.lettore?.onCodice(CODICE_QR))
+    expect(await screen.findByText(/Non so se è stata registrata/)).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’entrata' }))
+    expect(await screen.findByTestId('lettore')).toBeInTheDocument()
+  }
+
+  it('QR: l’app va in secondo piano e al ritorno la giornata ha già l’entrata: si chiude, lo dice, e inquadrando non parte nessuna uscita', async () => {
+    await finoAlSecondoTocco()
+    const vecchio = h.lettore!.onCodice
+    expect(screen.getByText('Stai timbrando l’entrata')).toBeInTheDocument()
+    oggi = giaEntrata()
+    await ripresa()
+    expect(screen.queryByTestId('lettore')).not.toBeInTheDocument()
+    expect(await screen.findByText('L’entrata era già registrata alle 7:31 · Aversa')).toBeInTheDocument()
+    await act(async () => vecchio(CODICE_QR))
+    expect(chiamatePost).toHaveLength(1)
+    nessunaUscita()
+  })
+
+  it('cifre: stessa sequenza, il campo sparisce e non si invia niente con «uscita»', async () => {
+    await finoAlSecondoTocco()
+    fireEvent.click(await screen.findByRole('button', { name: 'Scrivi il codice' }))
+    expect(await screen.findByLabelText(/codice/i)).toBeInTheDocument()
+    oggi = giaEntrata()
+    await ripresa()
+    expect(screen.queryByLabelText(/codice/i)).not.toBeInTheDocument()
+    expect(await screen.findByText('L’entrata era già registrata alle 7:31 · Aversa')).toBeInTheDocument()
+    expect(chiamatePost).toHaveLength(1)
+    nessunaUscita()
+  })
+
+  it('domanda «Stai entrando adesso?»: se al ritorno l’entrata c’è già, la domanda sparisce e «Sì, entro adesso» non esiste più', async () => {
+    vi.setSystemTime(new Date('2026-11-10T10:10:00Z'))
+    await monta()
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’entrata' }))
+    })
+    expect(screen.getByText('Sono le 11:10. Stai entrando adesso?')).toBeInTheDocument()
+    oggi = { ...base, prossimo: 'uscita', timbrature: [{ ...ENTRATA_ARRIVATA, avvenutaIl: '2026-11-10T10:09:00Z' }] }
+    await ripresa()
+    expect(screen.queryByRole('button', { name: 'Sì, entro adesso' })).not.toBeInTheDocument()
+    expect(await screen.findByText('L’entrata era già registrata alle 11:09 · Aversa')).toBeInTheDocument()
+    expect(screen.queryByTestId('lettore')).not.toBeInTheDocument()
+    expect(chiamatePost).toHaveLength(0)
+  })
+
+  it('mentre il lettore è aperto dice quale verso si sta timbrando: anche l’uscita', async () => {
+    oggi = giaEntrata()
+    await monta()
+    fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’uscita' }))
+    expect(await screen.findByText('Stai timbrando l’uscita')).toBeInTheDocument()
+  })
+})

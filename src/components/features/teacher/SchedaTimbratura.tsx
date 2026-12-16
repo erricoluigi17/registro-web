@@ -79,6 +79,8 @@ async function leggiOggi(tettoMs?: number): Promise<Lettura> {
   }
 }
 
+const suffissoSede = (sede: string | null) => (sede ? ` · ${sede}` : '')
+
 /** Minuti dalla mezzanotte, ora di Roma. */
 function minutiDiRoma(d: Date): number {
   const p = intlDateTime('it-IT', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d)
@@ -97,6 +99,10 @@ export function SchedaTimbratura() {
   const [cifre, setCifre] = useState('')
   const [inVolo, setInVolo] = useState(false)
   const [controllando, setControllando] = useState(false)
+  // Il verso che l'insegnante ha scelto premendo il pulsante: da lì in poi lettore, cifre e domanda usano QUESTO, non il verso
+  // che la giornata propone in quel momento (una rilettura può averlo cambiato: la timbratura precedente può essere arrivata dopo).
+  const [versoFisso, setVersoFisso] = useState<Verso | null>(null)
+  const versoRef = useRef<Verso | null>(null)
   const [esito, setEsito] = useState<Esito | null>(null)
   const inVoloRef = useRef(false)
   const campoRef = useRef<HTMLInputElement | null>(null)
@@ -108,13 +114,29 @@ export function SchedaTimbratura() {
     (iso: string) => intlDateTime(locale, { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)),
     [locale],
   )
-  const suffissoSede = (sede: string | null) => (sede ? ` · ${sede}` : '')
 
   /** Mette in scheda l'esito di una lettura. Un errore NON cancella quello che c'è già: lo si segnala solo se non c'è niente. */
   const applica = useCallback((r: Lettura) => {
     if (r.tipo === 'ok') {
       letturaIl.current = Date.now()
       giornoLettura.current = dataCivile()
+      const fisso = versoRef.current
+      if (fisso && (!r.dati.attiva || r.dati.prossimo !== fisso)) {
+        // La giornata riletta non propone più il verso che si stava timbrando: si chiude tutto, senza inviare niente, e si dice
+        // com'è la giornata (es. «L'entrata era già registrata alle …»).
+        const gia = r.dati.attiva ? r.dati.timbrature.filter((x) => x.verso === fisso).pop() : undefined
+        versoRef.current = null
+        setVersoFisso(null)
+        setFase('chiuso')
+        setLettoreAttivo(false)
+        setCifre('')
+        setEsito({
+          tipo: 'errore',
+          testo: gia
+            ? t(fisso === 'entrata' ? 'insegnanteEntrataGiaRegistrata' : 'insegnanteUscitaGiaRegistrata', { ora: ora(gia.avvenutaIl), luogo: suffissoSede(gia.sedeNome) })
+            : t('insegnanteGuardaElenco'),
+        })
+      }
       setOggi(r.dati)
       setErroreCarico(false)
     } else if (r.tipo === 'nulla') {
@@ -123,7 +145,7 @@ export function SchedaTimbratura() {
     } else {
       setErroreCarico(true)
     }
-  }, [])
+  }, [t, ora])
 
   // Si ricarica la scheda alzando il contatore: la lettura sta dentro l'effetto, e setState arriva solo dopo l'attesa.
   const [giro, setGiro] = useState(0)
@@ -161,6 +183,8 @@ export function SchedaTimbratura() {
   }, [fase, inVolo, esito])
 
   const chiudi = () => {
+    versoRef.current = null
+    setVersoFisso(null)
     setFase('chiuso')
     setLettoreAttivo(false)
     setCifre('')
@@ -168,6 +192,9 @@ export function SchedaTimbratura() {
 
   const invia = async (verso: Verso, canale: 'qr' | 'cifre', codice: string) => {
     if (inVoloRef.current) return
+    // Il verso va timbrato SOLO se è ancora quello scelto premendo il pulsante: dopo una chiusura (rilettura che ha cambiato la
+    // giornata) un lettore o un campo rimasti in giro non devono mandare niente.
+    if (versoRef.current !== verso) return
     // Già senza rete al momento di premere: la richiesta non parte, e si può dire con certezza che NON è registrata.
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       if (canale === 'qr') setLettoreAttivo(false)
@@ -298,6 +325,10 @@ export function SchedaTimbratura() {
   const informativaDaLeggere = dati ? !dati.informativa.vista : false
 
   const eseguibile = prossimo !== null
+  const fissa = (v: Verso) => {
+    versoRef.current = v
+    setVersoFisso(v)
+  }
   const apriLettore = () => {
     setLettoreRotto(false)
     setLettoreAttivo(true)
@@ -333,6 +364,8 @@ export function SchedaTimbratura() {
         corrente = r.dati
       }
     }
+    if (!corrente.attiva || corrente.prossimo === null) return
+    fissa(corrente.prossimo)
     if (moltoTardi(corrente)) setFase('tardi')
     else apriLettore()
   }
@@ -417,13 +450,16 @@ export function SchedaTimbratura() {
         </div>
       ) : null}
 
-      {(fase === 'lettore' || fase === 'cifre') && prossimo ? (
+      {(fase === 'lettore' || fase === 'cifre') && versoFisso ? (
         <div className="mt-3">
+          <p className="font-maven mb-2 text-[15px] font-semibold text-kidville-ink">
+            {t(versoFisso === 'entrata' ? 'insegnanteStaiTimbrandoEntrata' : 'insegnanteStaiTimbrandoUscita')}
+          </p>
           {/* La finestra della fotocamera in 4:3 non deve spingere «Scrivi il codice» sotto il bordo dello schermo (375×667). */}
           <div className="[&_video]:max-h-[34svh] [&_video]:w-full [&_video]:object-cover">
             <LettoreQr
               attivo={lettoreAttivo}
-              onCodice={(codice) => void invia(prossimo, 'qr', codice)}
+              onCodice={(codice) => void invia(versoFisso, 'qr', codice)}
               onNonDisponibile={() => {
                 // Può arrivare più volte: si imposta e basta, senza toccare le cifre già scritte.
                 setLettoreRotto(true)
@@ -453,7 +489,7 @@ export function SchedaTimbratura() {
                 onChange={(ev) => {
                   const v = ev.target.value.replace(/\D/g, '').slice(0, CIFRE)
                   setCifre(v)
-                  if (v.length === CIFRE) void invia(prossimo, 'cifre', v)
+                  if (v.length === CIFRE) void invia(versoFisso, 'cifre', v)
                 }}
                 className="font-maven mt-2 h-16 w-full rounded-2xl border border-kidville-green bg-kidville-white text-center text-3xl font-bold tracking-[0.4em] text-kidville-ink"
               />
