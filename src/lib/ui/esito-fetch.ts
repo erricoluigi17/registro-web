@@ -3445,6 +3445,14 @@ export const CODICI_ERRORE = {
      */
     TIMBRATURE_SPENTE: 'timbratureSpente',
     /**
+     * Timbrature dell'insegnante (Compito 4). 422 `CODICE_NON_VALIDO`: il QR o le sei cifre sono scaduti o non sono di
+     * nessuna sede accesa. 409 `GIA_TIMBRATO`: stesso verso già registrato oggi (non un doppio tocco, che è `giaRegistrata`).
+     * 409 `INFORMATIVA_DA_LEGGERE`: manca la presa visione, la scheda mostra l'informativa.
+     */
+    CODICE_NON_VALIDO: 'timbratureCodiceNonValido',
+    GIA_TIMBRATO: 'timbratureGiaTimbrato',
+    INFORMATIVA_DA_LEGGERE: 'timbratureInformativaDaLeggere',
+    /**
      * CRM della segreteria (sessione 1, 2026-10-30). I dodici codici che le sei sessioni del CRM mandano
      * al client sono dichiarati TUTTI QUI, in un colpo solo: dichiararli uno per sessione avrebbe fatto
      * toccare lo stesso punto di questo file e dei due cataloghi a cinque sessioni parallele, cioè

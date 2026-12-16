@@ -35,7 +35,10 @@ export function useAvvisoFotocameraNegata(): {
   const avviso = visibile ? (
     <div
       role="alert"
-      className="fixed inset-x-3 bottom-4 z-50 flex items-start gap-3 rounded-2xl border border-kidville-line bg-kidville-white p-4 shadow-lg"
+      // Sopra la barra in basso (BottomNav/TeacherBottomNav/AdminBottomNav): fixed a `bottom-4` ne coprirebbe le ultime righe,
+      // cioè proprio quelle che spiegano come riattivare la fotocamera. Stessa formula di `AvvisiSettimanaliApp`.
+      style={{ bottom: 'calc(var(--kv-bottomnav-h, 72px) + 8px)' }}
+      className="fixed inset-x-3 z-50 flex items-start gap-3 rounded-2xl border border-kidville-line bg-kidville-white p-4 shadow-lg"
     >
       <p className="font-maven flex-1 text-sm text-kidville-ink">{t('fotocameraNegata')}</p>
       <button

@@ -79,3 +79,15 @@ describe('avviso «fotocamera non consentita» (solo Android)', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 });
+
+describe('posizione dell’avviso', () => {
+  it('sta sopra la barra in basso: bottom calcolato sull’altezza della bottom nav', async () => {
+    piattaforma.mockReturnValue('android');
+    rifiuta('permesso_negato');
+    render(<ScattaFotoButton onFile={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('Scatta foto'));
+    const avviso = await screen.findByRole('alert');
+    expect(avviso.getAttribute('style')).toContain('--kv-bottomnav-h');
+    cleanup();
+  });
+});
