@@ -58,11 +58,15 @@ const LETTURA_VECCHIA_MS = 2 * 60_000
 /** Entrata più tardi di così rispetto all'ora attesa: prima si chiede se è davvero adesso. */
 const ENTRATA_MOLTO_TARDI_MIN = 60
 const TIMEOUT_INVIO_MS = 15_000
+/** La rilettura che precede l'apertura del lettore: se non risponde in fretta si va avanti con i dati che ci sono. */
+const TIMEOUT_RILETTURA_MS = 4_000
 
 /** La lettura di «oggi». 401/403 = non è la scheda di questo utente (nessun errore da mostrare); il resto che non va è un errore vero. */
-async function leggiOggi(): Promise<Lettura> {
+async function leggiOggi(tettoMs?: number): Promise<Lettura> {
   try {
-    const res = await fetch('/api/teacher/timbrature/oggi', { cache: 'no-store' })
+    const url = '/api/teacher/timbrature/oggi'
+    const init: RequestInit = { cache: 'no-store' }
+    const res = await fetch(url, tettoMs ? (conTetto(url, init, tettoMs) ?? init) : init)
     if (res.status === 401 || res.status === 403) return { tipo: 'nulla' }
     if (!res.ok) {
       logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-scheda-non-caricata', campi: { stato: res.status } })
@@ -92,6 +96,7 @@ export function SchedaTimbratura() {
   const [lettoreRotto, setLettoreRotto] = useState(false)
   const [cifre, setCifre] = useState('')
   const [inVolo, setInVolo] = useState(false)
+  const [controllando, setControllando] = useState(false)
   const [esito, setEsito] = useState<Esito | null>(null)
   const inVoloRef = useRef(false)
   const campoRef = useRef<HTMLInputElement | null>(null)
@@ -166,6 +171,7 @@ export function SchedaTimbratura() {
     inVoloRef.current = true
     setInVolo(true)
     setEsito(null)
+    const timbratureViste = oggi && oggi.attiva ? oggi.timbrature.length : 0
     // Il lettore ha già consegnato e si è fermato: lo si spegne, così per rileggere basta riaccenderlo.
     if (canale === 'qr') setLettoreAttivo(false)
     try {
@@ -201,19 +207,21 @@ export function SchedaTimbratura() {
         setCifre('')
       }
     } catch (err) {
+      // Timeout o rete: la richiesta può essere arrivata e la risposta no. Non si dice né sì né no prima di aver riletto la giornata.
       // Il nome si legge dall'oggetto: `nomeErrore` riconosce solo gli `Error`, e un DOMException di certi ambienti non lo è.
       const nome = (err as { name?: unknown } | null)?.name
-      if (nome === 'TimeoutError' || nome === 'AbortError') {
-        // La richiesta è partita e la risposta non è tornata: potrebbe essere stata registrata. Non si dice né sì né no: si rilegge.
-        logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-invio-scaduto', campi: { tipo: String(nome) } })
-        setEsito({ tipo: 'errore', testo: t('insegnanteNonSoSeRegistrata') })
-        chiudi()
-        carica()
+      logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-invio-senza-risposta', campi: { tipo: typeof nome === 'string' ? nome : nomeErrore(err) } })
+      const r = await leggiOggi(TIMEOUT_RILETTURA_MS)
+      if (r.tipo !== 'errore') applica(r)
+      const ultima = r.tipo === 'ok' && r.dati.attiva ? r.dati.timbrature[r.dati.timbrature.length - 1] : undefined
+      if (r.tipo === 'ok' && r.dati.attiva && ultima && r.dati.timbrature.length > timbratureViste) {
+        // Era arrivata: si dice com'è andata davvero, altrimenti chi riprova timbra l'altro verso.
+        const chiave = ultima.verso === 'entrata' ? 'insegnanteEntrataRegistrata' : 'insegnanteUscitaRegistrata'
+        setEsito({ tipo: 'ok', testo: t(chiave, { ora: ora(ultima.avvenutaIl), luogo: suffissoSede(ultima.sedeNome) }) })
       } else {
-        logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-invio-senza-rete', campi: { tipo: nomeErrore(err) } })
-        setEsito({ tipo: 'errore', testo: t('insegnanteNonInRete') })
-        setCifre('')
+        setEsito({ tipo: 'errore', testo: t('insegnanteNonSoSeRegistrata') })
       }
+      chiudi()
     } finally {
       inVoloRef.current = false
       setInVolo(false)
@@ -244,7 +252,13 @@ export function SchedaTimbratura() {
 
   // Il contenitore dell'esito c'è SEMPRE e cambia solo il testo: un lettore di schermo annuncia i testi che compaiono in un
   // contenitore già presente, non quelli di un contenitore appena creato.
-  const testoStato = esito ? esito.testo : inVolo && fase !== 'chiuso' ? t('insegnanteInvio') : ''
+  const testoStato = controllando
+    ? t('insegnanteControllo')
+    : esito
+      ? esito.testo
+      : inVolo && fase !== 'chiuso'
+        ? t('insegnanteInvio')
+        : ''
   const messaggioEsito = (
     <div
       role="status"
@@ -261,41 +275,12 @@ export function SchedaTimbratura() {
     </div>
   )
 
-  // ── lettura non riuscita e niente da mostrare: non è «sede spenta» ──
-  if (!oggi) {
-    if (!erroreCarico) return null
-    return (
-      <Card className="mt-4 p-4" role="region" aria-label={t('insegnanteTitolo')}>
-        <p className="font-maven text-[15px] font-semibold text-kidville-ink">{t('insegnanteNonRiesco')}</p>
-        <Btn size="lg" className="mt-3 w-full" onClick={carica}>
-          {t('insegnanteRiprova')}
-        </Btn>
-      </Card>
-    )
-  }
-  if (!oggi.attiva) return null
-  const prossimo = oggi.prossimo
-
-  const intestazione = (
-    <div className="flex items-center gap-2">
-      <Clock className="h-5 w-5 text-kidville-green" aria-hidden="true" />
-      <h2 className="font-barlow text-[15px] font-bold uppercase tracking-[0.08em] text-kidville-ink">{t('insegnanteTitolo')}</h2>
-    </div>
-  )
-
-  // ── l'informativa: senza presa visione non si timbra ──
-  if (!oggi.informativa.vista) {
-    return (
-      <Card className="mt-4 p-4" role="region" aria-label={t('insegnanteInformativaTitolo')}>
-        <h2 className="font-barlow text-[15px] font-bold uppercase tracking-[0.08em] text-kidville-ink">{t('insegnanteInformativaTitolo')}</h2>
-        <InformativaTimbrature className="mt-3" />
-        {messaggioEsito}
-        <Btn size="lg" className="mt-4 w-full" aria-disabled={inVolo} onClick={() => void presaVisione()}>
-          {t('insegnanteInformativaLetto')}
-        </Btn>
-      </Card>
-    )
-  }
+  // Niente da mostrare: lettura in corso, sede spenta o non è la scheda di questo utente. Una lettura FALLITA senza dati si dice.
+  if (!oggi && !erroreCarico) return null
+  if (oggi && !oggi.attiva) return null
+  const dati = oggi && oggi.attiva ? oggi : null
+  const prossimo = dati ? dati.prossimo : null
+  const informativaDaLeggere = dati ? !dati.informativa.vista : false
 
   const eseguibile = prossimo !== null
   const apriLettore = () => {
@@ -303,21 +288,30 @@ export function SchedaTimbratura() {
     setLettoreAttivo(true)
     setFase('lettore')
   }
-  // Un'entrata che arriva 60 minuti o più dopo l'ora attesa: prima si chiede se è davvero adesso (solo una domanda, le regole
-  // del server non cambiano).
+  // Un'entrata che arriva 60 minuti o più dopo l'ora attesa, e solo se oggi non c'è NESSUNA timbratura (non al rientro dopo
+  // pranzo): prima si chiede se è davvero adesso. È solo una domanda, le regole del server non cambiano.
   const moltoTardi = (d: Oggi): boolean => {
-    if (!d.attiva || d.prossimo !== 'entrata' || d.entrataMancante || !d.oraAttesa) return false
+    if (!d.attiva || d.prossimo !== 'entrata' || d.entrataMancante || !d.oraAttesa || d.timbrature.length > 0) return false
     const [hh, mm] = d.oraAttesa.split(':').map(Number)
     return minutiDiRoma(new Date()) - (hh * 60 + mm) >= ENTRATA_MOLTO_TARDI_MIN
   }
   const apri = async () => {
-    if (inVoloRef.current) return
+    if (inVoloRef.current || !dati) return
     setEsito(null)
-    let corrente: Oggi = oggi
+    let corrente: Oggi = dati
     if (Date.now() - letturaIl.current > LETTURA_VECCHIA_MS) {
-      // La scheda può essere rimasta aperta da ore: prima di chiedere un codice si guarda com'è la giornata adesso.
-      const r = await leggiOggi()
-      applica(r)
+      // La scheda può essere rimasta aperta da ore: prima di chiedere un codice si guarda com'è la giornata adesso. Con un tetto e
+      // un messaggio, e un tocco solo per volta; se non risponde si va avanti con i dati che ci sono (il verso lo giudica il server).
+      inVoloRef.current = true
+      setControllando(true)
+      let r: Lettura
+      try {
+        r = await leggiOggi(TIMEOUT_RILETTURA_MS)
+      } finally {
+        inVoloRef.current = false
+        setControllando(false)
+      }
+      if (r.tipo !== 'errore') applica(r)
       if (r.tipo === 'ok') {
         const cambiata = !r.dati.attiva || r.dati.prossimo !== prossimo
         if (cambiata) return
@@ -328,13 +322,41 @@ export function SchedaTimbratura() {
     else apriLettore()
   }
 
+  const titolo = informativaDaLeggere ? t('insegnanteInformativaTitolo') : t('insegnanteTitolo')
+  // UN SOLO Card e UN SOLO contenitore «status», sempre montati nello stesso punto: passando da lettura, informativa, lettore ed
+  // esito cambiano i figli, non il contenitore (un lettore di schermo annuncia il testo che cambia in un contenitore già
+  // presente, non quello di uno appena creato).
   return (
-    <Card className="mt-4 p-4" role="region" aria-label={t('insegnanteTitolo')}>
-      {intestazione}
-      {oggi.turno ? (
-        <p className="font-maven mt-1 text-sm text-kidville-ink">{t('insegnanteTurno', { inizio: oggi.turno.inizio, fine: oggi.turno.fine })}</p>
+    <Card className="mt-4 p-4" role="region" aria-label={titolo}>
+      {informativaDaLeggere ? (
+        <h2 className="font-barlow text-[15px] font-bold uppercase tracking-[0.08em] text-kidville-ink">{titolo}</h2>
+      ) : (
+        <div className="flex items-center gap-2">
+          <Clock className="h-5 w-5 text-kidville-green" aria-hidden="true" />
+          <h2 className="font-barlow text-[15px] font-bold uppercase tracking-[0.08em] text-kidville-ink">{titolo}</h2>
+        </div>
+      )}
+      {dati && !informativaDaLeggere && dati.turno ? (
+        <p className="font-maven mt-1 text-sm text-kidville-ink">{t('insegnanteTurno', { inizio: dati.turno.inizio, fine: dati.turno.fine })}</p>
       ) : null}
-      {oggi.inProva ? <p className="font-maven mt-1 text-sm text-kidville-ink">{t('insegnanteProva')}</p> : null}
+      {dati && !informativaDaLeggere && dati.inProva ? <p className="font-maven mt-1 text-sm text-kidville-ink">{t('insegnanteProva')}</p> : null}
+      {messaggioEsito}
+      {!dati ? (
+        <div className="mt-3">
+          <p className="font-maven text-[15px] font-semibold text-kidville-ink">{t('insegnanteNonRiesco')}</p>
+          <Btn size="lg" className="mt-3 w-full" onClick={carica}>
+            {t('insegnanteRiprova')}
+          </Btn>
+        </div>
+      ) : informativaDaLeggere ? (
+        <>
+          <InformativaTimbrature className="mt-3" />
+          <Btn size="lg" className="mt-4 w-full" aria-disabled={inVolo} onClick={() => void presaVisione()}>
+            {t('insegnanteInformativaLetto')}
+          </Btn>
+        </>
+      ) : (
+        <>
       {erroreCarico ? (
         <p className="font-maven mt-2 text-sm text-kidville-error-strong">
           {t('insegnanteNonRiesco')}{' '}
@@ -346,7 +368,7 @@ export function SchedaTimbratura() {
 
       {fase === 'chiuso' ? (
         <>
-          {oggi.entrataMancante ? <p className="font-maven mt-3 text-[15px] text-kidville-ink">{t('insegnanteEntrataMancante')}</p> : null}
+          {dati.entrataMancante ? <p className="font-maven mt-3 text-[15px] text-kidville-ink">{t('insegnanteEntrataMancante')}</p> : null}
           {eseguibile ? (
             <Btn size="lg" className="mt-3 h-16 w-full text-lg" aria-disabled={inVolo} onClick={() => void apri()}>
               {inVolo ? t('insegnanteInvio') : t(prossimo === 'entrata' ? 'insegnanteEntrata' : 'insegnanteUscita')}
@@ -422,7 +444,6 @@ export function SchedaTimbratura() {
               />
             </div>
           ) : null}
-          {messaggioEsito}
           <div className="mt-3 flex flex-col gap-2">
             {fase === 'lettore' && !lettoreAttivo ? (
               <Btn size="lg" className="w-full" aria-disabled={inVolo} onClick={() => !inVoloRef.current && setLettoreAttivo(true)}>
@@ -463,11 +484,9 @@ export function SchedaTimbratura() {
         </div>
       ) : null}
 
-      {fase === 'chiuso' || fase === 'tardi' ? messaggioEsito : null}
-
-      {oggi.timbrature.length > 0 ? (
+            {dati.timbrature.length > 0 ? (
         <ul className="font-maven mt-3 space-y-1 border-t border-kidville-green-soft pt-3 text-[15px] text-kidville-ink">
-          {oggi.timbrature.map((x) => (
+          {dati.timbrature.map((x) => (
             <li key={`${x.verso}-${x.avvenutaIl}`}>
               {t(x.verso === 'entrata' ? 'insegnanteVersoEntrata' : 'insegnanteVersoUscita')} {ora(x.avvenutaIl)}
               {suffissoSede(x.sedeNome)}
@@ -479,6 +498,8 @@ export function SchedaTimbratura() {
       <Link href="/teacher/timbrature" className="font-maven mt-3 inline-block text-[15px] font-semibold text-kidville-green underline">
         {t('insegnanteIlMioMese')}
       </Link>
+        </>
+      )}
     </Card>
   )
 }

@@ -42,6 +42,8 @@ export const responsabileNonDellaDirezione = () =>
   risposta(403, { error: 'Il responsabile deve essere della direzione', codice: 'RESPONSABILE_NON_DELLA_DIREZIONE' })
 export const timbraturaFuoriSequenza = () =>
   risposta(409, { error: 'Due entrate o due uscite di fila', codice: 'TIMBRATURA_FUORI_SEQUENZA' })
+export const turnoGiaIniziato = () =>
+  risposta(409, { error: 'L’eccezione è già iniziata: va chiusa', codice: 'TURNO_GIA_INIZIATO' })
 export const entrataGiaRegistrata = () =>
   risposta(409, { error: 'La persona è già entrata', codice: 'ENTRATA_GIA_REGISTRATA' })
 export const conflittoConcorrente = () =>

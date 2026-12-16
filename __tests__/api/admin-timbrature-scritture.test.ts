@@ -111,7 +111,7 @@ describe('giorno', () => {
     const res = await GIORNO(invia('giorno', 'GET'))
     expect(res.status).toBe(200)
     const c = await res.json()
-    expect(c).toMatchObject({ attiva: true, inProva: false, chiusura: false, schermo: { abbinato: true } })
+    expect(c).toMatchObject({ attiva: true, inProva: false, chiusura: null, schermo: { abbinato: true } })
     expect(JSON.stringify(c)).not.toContain('SEGRETO-DELLO-SCHERMO')
     const anna = c.persone.find((p: { utenteId: string }) => p.utenteId === ANNA)
     expect(anna).toMatchObject({ nome: 'Anna', cognome: 'Rossi', stato: 'ritardo_da_decidere', minutiRitardo: 25, oraAttesa: '08:00' })
@@ -447,13 +447,13 @@ describe('chiusure', () => {
     expect(h.db.timbrature_chiusure[0]).toMatchObject({ scuola_id: SEDE_A, creata_da: SEGRETERIA })
     expect((await (await CHIUSURE_GET(invia('chiusure', 'GET'))).json()).chiusure).toHaveLength(1)
     const giorno = await (await GIORNO(invia('giorno', 'GET'))).json()
-    expect(giorno.chiusura).toBe(true)
+    expect(giorno.chiusura).toEqual({ dal: OGGI, al: OGGI })
     expect(giorno.persone).toEqual([])
     expect((await CHIUSURE_DEL(invia(`chiusure?id=${id}`, 'DELETE'))).status).toBe(200)
     // Non si cancella: si annulla, e da quel momento la giornata torna a contare.
     expect(h.db.timbrature_chiusure).toHaveLength(1)
     expect(h.db.timbrature_chiusure[0].annullata_il).toBeTruthy()
-    expect((await (await GIORNO(invia('giorno', 'GET'))).json()).chiusura).toBe(false)
+    expect((await (await GIORNO(invia('giorno', 'GET'))).json()).chiusura).toBeNull()
   })
 
   it('la fine prima dell inizio: 400; una chiusura di un altra sede non si toglie', async () => {

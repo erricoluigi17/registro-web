@@ -3481,6 +3481,8 @@ export const CODICI_ERRORE = {
     TIMBRATURA_FUORI_SEQUENZA: 'timbraturaFuoriSequenza',
     ENTRATA_GIA_REGISTRATA: 'timbratureEntrataGiaRegistrata',
     CONFLITTO_CONCORRENTE: 'timbratureConflittoConcorrente',
+    /** 409 — un'eccezione d'orario già iniziata non si toglie: si chiude (`al` = oggi) e da domani torna l'orario di sede. */
+    TURNO_GIA_INIZIATO: 'timbratureTurnoGiaIniziato',
     /**
      * Timbrature dell'insegnante, correzioni 1: 409 `VERSO_NON_ATTESO` (la scheda era rimasta aperta: ora tocca all'altro
      * verso) e 429 `TROPPI_CODICI_SBAGLIATI` (venti codici rifiutati in 24 ore: ci si fa segnare dalla segreteria).

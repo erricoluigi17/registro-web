@@ -54,7 +54,7 @@ import { POST as MANUALE } from '@/app/api/admin/timbrature/manuale/route'
 import { GET as MESE } from '@/app/api/admin/timbrature/mese/route'
 import { GET as REGOLE_GET, PUT as REGOLE_PUT } from '@/app/api/admin/timbrature/regole/route'
 import { DELETE as CHIUSURE_DEL, GET as CHIUSURE_GET, POST as CHIUSURE_POST } from '@/app/api/admin/timbrature/chiusure/route'
-import { PATCH as TURNI_PATCH, POST as TURNI_POST } from '@/app/api/admin/timbrature/turni/route'
+import { DELETE as TURNI_DEL, PATCH as TURNI_PATCH, POST as TURNI_POST } from '@/app/api/admin/timbrature/turni/route'
 import { DELETE as VARIAZIONI_DEL, POST as VARIAZIONI_POST } from '@/app/api/admin/timbrature/variazioni/route'
 
 const BASE = 'https://app.kidville.it/api/admin/timbrature/'
@@ -321,7 +321,7 @@ describe('7 · chiusure: 60 giorni, e si annullano', () => {
   it('una chiusura annullata non toglie il turno nella pagina del giorno', async () => {
     h.db.timbrature_chiusure.push({ id: '82000000-0000-4000-8000-000000000002', scuola_id: SEDE_A, dal: OGGI, al: OGGI, annullata_da: SEGRETERIA, annullata_il: '2026-11-10T09:00:00.000Z' })
     const c = await (await GIORNO(invia(`giorno?giorno=${OGGI}`, 'GET'))).json()
-    expect(c.chiusura).toBe(false)
+    expect(c.chiusura).toBeNull()
     expect(c.persone.length).toBeGreaterThan(0)
   })
 })
@@ -514,5 +514,75 @@ describe('14 · le prove di accesso che mancavano', () => {
     const scrittura = await CHIUSURE_POST(invia('chiusure', 'POST', { dal: DOMANI, al: DOMANI }))
     expect(scrittura.status).toBe(400)
     expect(h.db.timbrature_chiusure).toHaveLength(0)
+  })
+})
+
+describe('pagina della segreteria: contratti', () => {
+  beforeEach(() => come(SEGRETERIA, 'segreteria'))
+
+  it('GET giorno: chiusura è { dal, al } in un giorno di chiusura, null altrimenti, e le annullate non contano', async () => {
+    h.db.timbrature_chiusure.push(
+      { id: '84000000-0000-4000-8000-000000000001', scuola_id: SEDE_A, dal: '2026-11-09', al: '2026-11-11', annullata_da: null, annullata_il: null },
+      { id: '84000000-0000-4000-8000-000000000002', scuola_id: SEDE_A, dal: '2026-11-12', al: '2026-11-12', annullata_da: SEGRETERIA, annullata_il: '2026-11-10T09:00:00.000Z' },
+    )
+    expect((await (await GIORNO(invia(`giorno?giorno=${OGGI}`, 'GET'))).json()).chiusura).toEqual({ dal: '2026-11-09', al: '2026-11-11' })
+    expect((await (await GIORNO(invia('giorno?giorno=2026-11-12', 'GET'))).json()).chiusura).toBeNull()
+    expect((await (await GIORNO(invia('giorno?giorno=2026-11-13', 'GET'))).json()).chiusura).toBeNull()
+  })
+
+  it('GET giorno: decisaDaNome è null quando il nome non si trova (mai una stringa vuota)', async () => {
+    h.db.timbrature_personale.push(timbratura(ANNA, 'entrata', '2026-11-10T07:25:00.000Z'))
+    h.db.ritardi_decisioni.push({ id: 'd9', utente_id: ANNA, scuola_id: SEDE_A, giorno: OGGI, esito: 'comunicato', decisa_da: '99999999-0000-4000-8000-000000000009', decisa_il: '2026-11-10T09:00:00.000Z' })
+    const anna = (await (await GIORNO(invia(`giorno?giorno=${OGGI}`, 'GET'))).json()).persone.find((p: { utenteId: string }) => p.utenteId === ANNA)
+    expect(anna.decisione.decisaDaNome).toBeNull()
+  })
+
+  it('DELETE turni: un’eccezione non ancora iniziata si toglie davvero, con una riga di log', async () => {
+    const res = await TURNI_POST(invia('turni', 'POST', { utente_id: ANNA, giorno_settimana: 3, inizio: '09:00', fine: '17:00', dal: DOMANI }))
+    expect(res.status).toBe(201)
+    const id = conUuid(h.db.turni_personale[0])
+    const del = await TURNI_DEL(invia(`turni?id=${id}`, 'DELETE'))
+    expect(del.status).toBe(200)
+    expect(h.db.turni_personale).toHaveLength(0)
+    expect(h.log.find((l) => l.campi.esito === 'turno-tolto')?.campi).toMatchObject({ scuola_id: SEDE_A, id, utente_id: ANNA, dal: DOMANI })
+  })
+
+  it('DELETE turni: un’eccezione già iniziata (dal oggi o prima) è 409 TURNO_GIA_INIZIATO e resta', async () => {
+    for (const dal of [OGGI, IERI]) {
+      h.db.turni_personale.length = 0
+      h.db.turni_personale.push({ id: '85000000-0000-4000-8000-000000000001', utente_id: ANNA, scuola_id: SEDE_A, giorno_settimana: 3, inizio: '09:00:00', fine: '17:00:00', dal, al: null, creato_da: SEGRETERIA, creato_il: '2026-11-01T00:00:00.000Z' })
+      const res = await TURNI_DEL(invia('turni?id=85000000-0000-4000-8000-000000000001', 'DELETE'))
+      expect(res.status).toBe(409)
+      expect((await res.json()).codice).toBe('TURNO_GIA_INIZIATO')
+      expect(h.db.turni_personale).toHaveLength(1)
+    }
+  })
+
+  it('DELETE turni: una riga di un’altra sede è 404; un’insegnante è 403', async () => {
+    h.db.turni_personale.push({ id: '85000000-0000-4000-8000-000000000002', utente_id: ANNA, scuola_id: SEDE_B, giorno_settimana: 3, inizio: null, fine: null, dal: DOMANI, al: null })
+    expect((await TURNI_DEL(invia('turni?id=85000000-0000-4000-8000-000000000002', 'DELETE'))).status).toBe(404)
+    expect(h.db.turni_personale).toHaveLength(1)
+    come(ANNA, 'educator')
+    expect((await TURNI_DEL(invia('turni?id=85000000-0000-4000-8000-000000000002', 'DELETE'))).status).toBe(403)
+  })
+
+  it('chiudere un’eccezione (al = oggi): da domani torna l’orario di sede', async () => {
+    h.db.turni_personale.push({ id: '85000000-0000-4000-8000-000000000003', utente_id: ANNA, scuola_id: SEDE_A, giorno_settimana: 3, inizio: null, fine: null, dal: IERI, al: null, creato_da: SEGRETERIA, creato_il: '2026-11-01T00:00:00.000Z' })
+    expect((await TURNI_PATCH(invia('turni', 'PATCH', { id: '85000000-0000-4000-8000-000000000003', al: OGGI }))).status).toBe(200)
+    expect(h.db.turni_personale[0].al).toBe(OGGI)
+    // Mercoledì 11/11 (domani): l'eccezione non c'è più, vale l'orario di sede.
+    const c = await (await GIORNO(invia(`giorno?giorno=${DOMANI}`, 'GET'))).json()
+    expect(c.persone.find((p: { utenteId: string }) => p.utenteId === ANNA).turno).toMatchObject({ inizio: '08:00', fine: '16:00' })
+  })
+
+  it('due assenze sovrapposte per la stessa persona: 409 VARIAZIONE_GIA_PRESENTE', async () => {
+    const prima = await VARIAZIONI_POST(invia('variazioni', 'POST', { utente_id: ANNA, tipo: 'assenza', dal: OGGI, al: '2026-11-12' }))
+    expect(prima.status).toBe(201)
+    const sovrapposta = await VARIAZIONI_POST(invia('variazioni', 'POST', { utente_id: ANNA, tipo: 'assenza', dal: DOMANI, al: '2026-11-13' }))
+    expect(sovrapposta.status).toBe(409)
+    expect((await sovrapposta.json()).codice).toBe('VARIAZIONE_GIA_PRESENTE')
+    // Una assenza dopo la fine della prima, o di un’altra persona, va bene.
+    expect((await VARIAZIONI_POST(invia('variazioni', 'POST', { utente_id: ANNA, tipo: 'assenza', dal: '2026-11-13', al: '2026-11-13' }))).status).toBe(201)
+    expect((await VARIAZIONI_POST(invia('variazioni', 'POST', { utente_id: BRUNO, tipo: 'assenza', dal: OGGI, al: OGGI }))).status).toBe(201)
   })
 })

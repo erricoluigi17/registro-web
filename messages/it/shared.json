@@ -784,6 +784,7 @@
   "timbraturaFuoriSequenza": "Quel giorno ci sarebbero due entrate o due uscite di fila: correggi la timbratura già presente invece di aggiungerne un’altra.",
   "timbratureEntrataGiaRegistrata": "La persona è già entrata oggi: per un ritardo si usa «Comunicato», non un’entrata concordata.",
   "timbratureConflittoConcorrente": "Un’altra modifica uguale è arrivata nello stesso momento: ricarica la pagina e riprova.",
+  "timbratureTurnoGiaIniziato": "Questa eccezione d’orario è già iniziata: non si toglie, si chiude. Da domani tornerà l’orario di sede.",
   "timbratureNonTrovato": "Elemento non trovato per questa sede.",
   "erroreInterno": "Si è verificato un errore imprevisto. Riprova fra poco.",
   "erroreCrmSlotOccupato": "Questo orario è già occupato per la persona scelta. Scegli un altro orario.",

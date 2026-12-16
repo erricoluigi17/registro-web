@@ -9,8 +9,9 @@ import { contestoSede, gate, guasto, logRiga } from '@/lib/timbrature/route-sede
 import { meseZ, sedeZ } from '@/lib/timbrature/schemi'
 
 /**
- * `GET /api/admin/timbrature/esporta?mese=YYYY-MM` — l'Excel del mese, SOLO per il responsabile della sede. Tre fogli:
- * «Timbrature» (grezze, comprese le sostituite), «Turni e decisioni», «Risultato». Ogni esportazione lascia una riga di
+ * `GET /api/admin/timbrature/esporta?mese=YYYY-MM` — l'Excel del mese, SOLO per il responsabile della sede. Quattro fogli:
+ * «Timbrature» (grezze, comprese le sostituite), «Turni e decisioni» (anche le chiusure annullate e le decisioni superate),
+ * «Risultato» e «Come si calcola» (le regole in parole e i confini del conteggio). Ogni esportazione lascia una riga di
  * log con la sede e un numero di righe, mai un nome.
  */
 const querySchema = z.object({ mese: meseZ.optional(), scuola_id: sedeZ })
@@ -31,7 +32,7 @@ export const GET = withRoute('admin/timbrature/esporta:GET', async (request: Nex
   if (!quadro.ok) return guasto(OP, quadro)
   const sede = await nomiSedi(db, [scuolaId])
   if (!sede.ok) return guasto(OP, sede)
-  const dati = await leggiDatiExcel(db, { regole, quadro: quadro.data, nomeSede: sede.data.get(scuolaId) ?? '' })
+  const dati = await leggiDatiExcel(db, { regole, quadro: quadro.data, nomeSede: sede.data.get(scuolaId) ?? '', adesso })
   if (!dati.ok) return guasto(OP, dati)
 
   const bytes = await costruisciExcel(dati.data)

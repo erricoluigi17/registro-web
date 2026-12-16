@@ -425,6 +425,45 @@ export async function rateLimit(
 }
 
 /**
+ * Il tetto `key` è già PIENO? Una LETTURA: non consuma niente.
+ *
+ * Serve a chi vuole fermare un percorso dopo N esiti sbagliati senza far pagare gli esiti giusti: si consuma (con
+ * `rateLimit`) solo quando l'esito è sbagliato, e PRIMA di valutare la richiesta si chiede qui se il tetto è pieno.
+ * Legge i colpi vivi della finestra dalla stessa tabella del contatore condiviso (`tetto_frequenza`: un istante si appende
+ * solo quando la richiesta passa, quindi pieno = `limit` colpi vivi). Se il database non risponde ripiega sul conteggio in
+ * memoria dell'istanza, e lo dice una volta con la riga di degrado (`degrada`, come ogni altra strada di questo file).
+ */
+export async function tettoRaggiunto(
+  key: string,
+  opts: RateLimitOptions,
+  now: number = Date.now(),
+): Promise<boolean> {
+  const gruppo = gruppoDi(key);
+  try {
+    const supabase = (await prendiClient()) as unknown as {
+      from: (t: string) => {
+        select: (c: string) => { eq: (c: string, v: string) => { maybeSingle: () => Promise<{ data: { colpi?: unknown } | null; error: unknown }> } }
+      }
+    } | null;
+    if (!supabase) {
+      degrada('client_assente', gruppo);
+    } else {
+      const { data, error } = await supabase.from('tetto_frequenza').select('colpi').eq('chiave', key).maybeSingle();
+      if (!error) {
+        const colpi = Array.isArray(data?.colpi) ? (data?.colpi as string[]) : []
+        const vivi = colpi.filter((c) => now - new Date(c).getTime() < opts.windowMs).length
+        return vivi >= opts.limit
+      }
+      degrada('rpc_errore', gruppo);
+    }
+  } catch (err) {
+    degrada('eccezione', gruppo, undefined, err);
+  }
+  const locali = (store.get(key)?.colpi ?? []).filter((t) => now - t < opts.windowMs);
+  return locali.length >= opts.limit;
+}
+
+/**
  * Il tetto PER ISTANZA, senza database: lo stesso conteggio che `rateLimit` usa come ripiego.
  *
  * Ha un solo chiamante, `src/lib/health/porta.ts` (i tre endpoint di salute): una salute che

@@ -1,21 +1,59 @@
 'use client'
 
-import { useTranslations } from 'next-intl'
-import { Btn } from '@/components/ui/Btn'
-import { sommaGiorniCivili } from './date'
+import { useState } from 'react'
+import { useLocale, useTranslations } from 'next-intl'
+import { oraCivile } from '@/lib/format/confini-giorno'
+import { Bottone } from './Bottone'
 import { url } from './chiamate'
+import { dataLunga, giornoDi, oggiRoma, sommaGiorniCivili } from './date'
 import { useLettura } from './useLettura'
 import { pesoStato, RigaPersona } from './RigaPersona'
 import type { RispostaGiorno } from './tipi'
 
-/** Il giorno: in alto i numeri che servono alle 8:15, poi chi richiede un'azione, in fondo chi è puntuale. */
-export function SchedaGiorno({ scuolaId, giorno, onGiorno }: { scuolaId: string; giorno: string; onGiorno: (g: string) => void }) {
+/**
+ * Il giorno: in alto i numeri che servono alle 8:15, poi chi richiede un'azione, in fondo chi è puntuale.
+ * L'ordine si fissa alla prima lettura del giorno (e a ogni apertura da notifica): una rilettura di sfondo o una decisione
+ * appena presa non sposta le righe sotto le dita di chi le sta usando.
+ */
+export function SchedaGiorno({
+  scuolaId,
+  giorno,
+  onGiorno,
+  giro,
+  apertura,
+  eraAccesa,
+}: {
+  scuolaId: string
+  giorno: string
+  onGiorno: (g: string) => void
+  /** Cambia quando la pagina chiede una rilettura (ritorno in primo piano, notifica). */
+  giro: number
+  /** Cambia a ogni apertura da notifica: riparte l'ordine. */
+  apertura: number
+  /** La sede è stata accesa almeno una volta: se ora è spenta lo si dice diversamente da «mai accese». */
+  eraAccesa: boolean
+}) {
   const t = useTranslations('timbrature')
-  const { esito, ricarica } = useLettura<RispostaGiorno>(url('giorno', scuolaId, { giorno }))
+  const locale = useLocale()
+  const oggi = oggiRoma()
+  const { esito, ricarica } = useLettura<RispostaGiorno>(url('giorno', scuolaId, { giorno }), giro)
+  const chiave = `${scuolaId}|${giorno}|${apertura}`
+  const [fissi, setFissi] = useState<{ chiave: string; pesi: Record<string, number> }>({ chiave, pesi: {} })
+
+  // Si fissa il peso di ciascuna persona la prima volta che la si vede in questo giorno (stato adattato durante il render).
+  if (esito?.ok) {
+    const base = fissi.chiave === chiave ? fissi.pesi : {}
+    const nuovi = esito.dati.persone.filter((p) => base[p.utenteId] === undefined)
+    if (fissi.chiave !== chiave || nuovi.length > 0) {
+      const pesi = { ...base }
+      for (const p of nuovi) pesi[p.utenteId] = pesoStato(p.stato)
+      setFissi({ chiave, pesi })
+    }
+  }
 
   const navigazione = (
-    <div className="flex flex-wrap items-center gap-2">
-      <Btn size="sm" variant="secondary" onClick={() => onGiorno(sommaGiorniCivili(giorno, -1))}>{t('adminGiornoPrima')}</Btn>
+    <div className="flex flex-wrap items-center gap-3">
+      <Bottone size="sm" variant="secondary" onClick={() => onGiorno(sommaGiorniCivili(giorno, -1))}>{t('adminGiornoPrima')}</Bottone>
       <input
         type="date"
         aria-label={t('adminGiornoData')}
@@ -23,7 +61,8 @@ export function SchedaGiorno({ scuolaId, giorno, onGiorno }: { scuolaId: string;
         onChange={(e) => e.target.value && onGiorno(e.target.value)}
         className="min-h-[44px] rounded-xl border border-kidville-line bg-kidville-white px-3 font-maven text-[15px]"
       />
-      <Btn size="sm" variant="secondary" onClick={() => onGiorno(sommaGiorniCivili(giorno, 1))}>{t('adminGiornoDopo')}</Btn>
+      <Bottone size="sm" variant="secondary" onClick={() => onGiorno(sommaGiorniCivili(giorno, 1))}>{t('adminGiornoDopo')}</Bottone>
+      {giorno !== oggi && <Bottone size="sm" onClick={() => onGiorno(oggi)}>{t('adminOggi')}</Bottone>}
     </div>
   )
 
@@ -33,37 +72,47 @@ export function SchedaGiorno({ scuolaId, giorno, onGiorno }: { scuolaId: string;
       <div className="grid gap-3">
         {navigazione}
         <p role="alert" className="font-maven text-[14px] font-bold text-kidville-error">{esito.testo}</p>
-        <Btn size="sm" onClick={ricarica}>{t('adminRiprova')}</Btn>
+        <Bottone size="sm" onClick={() => void ricarica()}>{t('adminRiprova')}</Bottone>
       </div>
     )
   }
   const d = esito.dati
-  if (!d.attiva) return <div className="grid gap-3">{navigazione}<p className="font-maven text-[15px]">{t('adminSedeSpenta')}</p></div>
+  if (!d.attiva) {
+    return <div className="grid gap-3">{navigazione}<p className="font-maven text-[15px]">{t(eraAccesa ? 'adminSedeSpentaDopoAccesa' : 'adminSedeSpenta')}</p></div>
+  }
 
-  const nonTimbrato = d.persone.filter((p) => p.stato === 'non_timbrato' || p.stato === 'in_attesa').length
-  const ordinate = [...d.persone].sort((a, b) => pesoStato(a.stato) - pesoStato(b.stato) || a.cognome.localeCompare(b.cognome, 'it'))
+  const pesi = fissi.chiave === chiave ? fissi.pesi : {}
+  const nonTimbrato = d.persone.filter((p) => p.stato === 'non_timbrato').length
+  const ordinate = [...d.persone].sort((a, b) => (pesi[a.utenteId] ?? pesoStato(a.stato)) - (pesi[b.utenteId] ?? pesoStato(b.stato)) || a.cognome.localeCompare(b.cognome, 'it'))
+  const visto = d.schermo.vistoIl
+  const lineaSchermo = !d.schermo.abbinato
+    ? t('adminGiornoSchermoNessuno')
+    : visto
+      ? t('adminGiornoSchermoVisto', { quando: giornoDi(visto) === oggi ? t('adminAlleOre', { ora: oraCivile(visto) }) : t('adminIlGiornoAlleOre', { data: dataLunga(giornoDi(visto), locale), ora: oraCivile(visto) }) })
+      : t('adminSchermoAbbinatoMaiVisto')
 
   return (
     <div className="grid gap-3">
       {navigazione}
       {d.inProva && <p role="note" className="rounded-xl bg-kidville-yellow-soft px-3 py-2 font-maven text-[14px] text-kidville-ink">{t('adminProvaAvviso')}</p>}
-      {d.chiusura && <p role="note" className="rounded-xl bg-kidville-neutral-soft px-3 py-2 font-maven text-[14px]">{t('adminChiusuraAvviso', { dal: d.chiusura.dal, al: d.chiusura.al })}</p>}
+      {d.chiusura && <p role="note" className="rounded-xl bg-kidville-neutral-soft px-3 py-2 font-maven text-[14px]">{t('adminChiusuraAvviso', { dal: dataLunga(d.chiusura.dal, locale), al: dataLunga(d.chiusura.al, locale) })}</p>}
       <div className="grid grid-cols-2 gap-3" aria-live="polite">
         <div className="rounded-card bg-kidville-white px-4 py-3">
           <div className="font-barlow text-[30px] font-black leading-none">{nonTimbrato}</div>
-          <div className="mt-1 font-maven text-[13px]">{t('adminContaNonTimbrate', { n: nonTimbrato })}</div>
+          <div className="mt-1 font-maven text-[13px]">{t(giorno === oggi ? 'adminContaNonTimbrate' : 'adminContaNonTimbratePassato', { n: nonTimbrato })}</div>
         </div>
         <div className="rounded-card bg-kidville-white px-4 py-3">
           <div className="font-barlow text-[30px] font-black leading-none">{d.daDecidere}</div>
           <div className="mt-1 font-maven text-[13px]">{t('adminContaDaDecidere', { n: d.daDecidere })}</div>
         </div>
       </div>
+      <p className="font-maven text-[13px] text-kidville-sub">{lineaSchermo}</p>
       {ordinate.length === 0 ? (
         <p className="font-maven text-[15px]">{t('adminGiornoVuoto')}</p>
       ) : (
         <ul className="grid gap-2">
           {ordinate.map((p) => (
-            <RigaPersona key={p.utenteId} persona={p} giorno={giorno} scuolaId={scuolaId} onAggiorna={ricarica} />
+            <RigaPersona key={p.utenteId} persona={p} giorno={giorno} oggi={oggi} scuolaId={scuolaId} onAggiorna={ricarica} />
           ))}
         </ul>
       )}

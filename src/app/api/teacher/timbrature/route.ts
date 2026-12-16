@@ -5,7 +5,7 @@ import { dataCivile } from '@/i18n/config'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { withRoute } from '@/lib/logging/with-route'
 import { nomeSede } from '@/lib/scuole/reali'
-import { rateLimit } from '@/lib/security/rate-limit'
+import { rateLimit, tettoRaggiunto } from '@/lib/security/rate-limit'
 import { createAdminClient } from '@/lib/supabase/server-client'
 import { parseBody, parseQuery } from '@/lib/validation/http'
 import { fallimento, leggiGiornate } from '@/lib/timbrature/dati'
@@ -22,7 +22,10 @@ import { riepilogoMese } from '@/lib/timbrature/riepilogo'
  *    lo schema, e `timbratura_registra` scrive `now()`. Mai in coda: se il server non risponde, non è stato registrato.
  */
 const TETTO = { limit: 5, windowMs: 60_000 }
+// Venti codici rifiutati per persona e per GIORNO DI ROMA: la data sta nella chiave, quindi a mezzanotte (di Roma) si riparte.
+// La finestra è più larga del giorno solo perché la riga si possa ripulire: a separare i giorni è la chiave.
 const TETTO_RIFIUTI = { limit: 20, windowMs: 24 * 3600_000 }
+const chiaveRifiuti = (utenteId: string, adesso: Date) => `timbratura-rifiuti:${utenteId}:${dataCivile(adesso)}`
 const RUOLI = ['educator'] as const
 
 const querySchema = z.object({ mese: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })
@@ -140,16 +143,21 @@ export const POST = withRoute('teacher/timbrature:POST', async (request: Request
     return NextResponse.json({ error: 'La situazione di oggi è cambiata', codice: 'VERSO_NON_ATTESO' }, { status: 409 })
   }
 
-  // I rifiuti hanno un tetto loro (20 in 24 ore per persona): si conta SOLO un codice sbagliato, chi timbra bene non lo consuma.
+  // I rifiuti hanno un tetto loro (20 al giorno di Roma per persona). Si guarda PRIMA di valutare il codice, e senza consumare:
+  // chi ha esaurito i tentativi non può più indovinare, nemmeno con il codice giusto. Il tetto si consuma solo qui sotto, su un
+  // codice sbagliato — mai su un guasto nostro e mai su chi timbra bene.
+  const chiave = chiaveRifiuti(userId, adesso)
+  const bloccato = async (motivo: string) => {
+    logEvento('timbrature', 'warn', { operazione: OP, esito: 'tetto-rifiuti-superato', motivo, canale, utente_id: userId })
+    return NextResponse.json(
+      { error: 'Troppi codici sbagliati oggi', codice: 'TROPPI_CODICI_SBAGLIATI' },
+      { status: 429 },
+    )
+  }
+  if (await tettoRaggiunto(chiave, TETTO_RIFIUTI)) return await bloccato('prima-del-codice')
   const rifiuto = async (motivo: string) => {
-    const tettoRifiuti = await rateLimit(`timbratura-rifiuti:${userId}`, TETTO_RIFIUTI)
-    if (!tettoRifiuti.ok) {
-      logEvento('timbrature', 'warn', { operazione: OP, esito: 'tetto-rifiuti-superato', motivo, canale, utente_id: userId })
-      return NextResponse.json(
-        { error: 'Troppi codici sbagliati oggi', codice: 'TROPPI_CODICI_SBAGLIATI' },
-        { status: 429, headers: { 'Retry-After': String(Math.max(1, Math.ceil(tettoRifiuti.retryAfterMs / 1000))) } },
-      )
-    }
+    const tettoRifiuti = await rateLimit(chiave, TETTO_RIFIUTI)
+    if (!tettoRifiuti.ok) return await bloccato(motivo)
     // Il codice non si registra mai: solo il motivo e il canale.
     logEvento('timbrature', 'warn', { operazione: OP, esito: 'codice-rifiutato', motivo, canale, utente_id: userId })
     return NextResponse.json({ error: 'Codice non valido o scaduto', codice: 'CODICE_NON_VALIDO' }, { status: 422 })

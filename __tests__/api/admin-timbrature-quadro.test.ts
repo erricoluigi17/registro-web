@@ -150,10 +150,10 @@ describe('esporta: il file', () => {
     expect(res.headers.get('content-disposition')).toContain('timbrature-2026-11.xlsx')
     const libro = new ExcelJS.Workbook()
     await libro.xlsx.load(Buffer.from(await res.arrayBuffer()) as unknown as ArrayBuffer)
-    expect(libro.worksheets.map((f) => f.name)).toEqual(['Timbrature', 'Turni e decisioni', 'Risultato'])
+    expect(libro.worksheets.map((f) => f.name)).toEqual(['Timbrature', 'Turni e decisioni', 'Risultato', 'Come si calcola'])
     const grezze = libro.getWorksheet('Timbrature') as ExcelJS.Worksheet
     // Una sola timbratura di novembre per Anna: 07:25 UTC = 08:25 a Roma.
-    expect(grezze.getRow(2).getCell(3).value).toBe('08:25:00')
+    expect(grezze.getRow(2).getCell(4).value).toBe('08:25:00')
     const log = h.log.find((l) => l.campi.esito === 'esportato')
     expect(log?.campi).toMatchObject({ scuola_id: SEDE_A, n: 2 })
     expect(JSON.stringify(h.log)).not.toMatch(/Rossi|Anna/)
@@ -161,7 +161,20 @@ describe('esporta: il file', () => {
 
   it('il file non porta il segreto dello schermo', async () => {
     const res = await ESPORTA(get('esporta', '?mese=2026-11'))
-    expect(Buffer.from(await res.arrayBuffer()).toString('latin1')).not.toContain('SEGRETO-DELLO-SCHERMO')
+    // Il file è compresso: cercare nei byte non può fallire mai. Si apre e si guardano le celle di tutti i fogli.
+    const libro = new ExcelJS.Workbook()
+    await libro.xlsx.load(Buffer.from(await res.arrayBuffer()) as unknown as ArrayBuffer)
+    let celle = 0
+    for (const foglio of libro.worksheets) {
+      foglio.eachRow((riga) =>
+        riga.eachCell((cella) => {
+          celle++
+          expect(String(cella.value)).not.toContain('SEGRETO-DELLO-SCHERMO')
+          expect(String(cella.value)).not.toContain('impronta')
+        }),
+      )
+    }
+    expect(celle).toBeGreaterThan(30)
   })
 })
 

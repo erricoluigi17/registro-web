@@ -194,14 +194,14 @@ describe('SchedaTimbratura', () => {
     expect(await screen.findByText('L’entrata era già registrata alle 7:58 · Aversa')).toBeInTheDocument()
   })
 
-  it('senza rete: «non registrata», nessun falso «fatto», e niente in coda', async () => {
+  it('errore di rete durante l’invio: non si sa se è arrivata, quindi si rilegge; se non c’è, «Non so se è stata registrata», mai un falso «fatto»', async () => {
     risposta = () => { throw new TypeError('Failed to fetch') }
     await apriLettore()
     await act(async () => h.lettore!.onCodice(CODICE_QR))
-    expect(await screen.findByText('Non sei in rete, la timbratura non è stata registrata.')).toBeInTheDocument()
+    expect(await screen.findByText('Non so se è stata registrata. Riprova: non si duplica.')).toBeInTheDocument()
     expect(screen.queryByText(/registrata alle/)).not.toBeInTheDocument()
     expect(chiamatePost).toHaveLength(1)
-    expect(letture).toBe(1)
+    expect(letture).toBeGreaterThan(1)
   })
 
   it('codice scaduto (422) dal QR: l’errore si legge e il lettore si riaccende (spento, poi acceso) senza uscire', async () => {
@@ -491,5 +491,94 @@ describe('SchedaTimbratura — correzioni 1', () => {
       })
       expect(screen.queryByText(/Stai entrando adesso/)).not.toBeInTheDocument()
     })
+  })
+})
+
+describe('SchedaTimbratura — correzioni 2', () => {
+  const TIMBRATA = { verso: 'entrata', avvenutaIl: '2026-11-10T06:59:00Z', sedeNome: 'Aversa' }
+
+  it('timeout dell’invio ma la rilettura mostra la timbratura: l’esito diventa «Entrata registrata alle …», non «Non so se…»', async () => {
+    await apriLettore()
+    risposta = () => {
+      oggi = { ...base, prossimo: 'uscita', timbrature: [TIMBRATA] }
+      return Promise.reject(new DOMException('timeout', 'TimeoutError'))
+    }
+    await act(async () => h.lettore?.onCodice(CODICE_QR))
+    expect(await screen.findByText('Entrata registrata alle 7:59 · Aversa')).toBeInTheDocument()
+    expect(screen.queryByText(/Non so se/)).not.toBeInTheDocument()
+  })
+
+  it('errore di rete durante l’invio e rilettura che mostra la timbratura: stesso esito «registrata»', async () => {
+    await apriLettore()
+    risposta = () => {
+      oggi = { ...base, prossimo: 'uscita', timbrature: [TIMBRATA] }
+      throw new TypeError('Failed to fetch')
+    }
+    await act(async () => h.lettore?.onCodice(CODICE_QR))
+    expect(await screen.findByText('Entrata registrata alle 7:59 · Aversa')).toBeInTheDocument()
+  })
+
+  it('la rilettura al tocco ha un tetto e un messaggio: «Sto controllando…», un tocco solo, e se non risponde si va avanti', async () => {
+    vi.setSystemTime(new Date('2026-11-10T06:40:00Z'))
+    let segnale: AbortSignal | undefined
+    let sblocca: (r: Response) => void = () => {}
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, init?: RequestInit) => {
+      if (init?.method === 'POST') return json({}, 201)
+      if (letture++ === 0) return json(oggi)
+      segnale = init?.signal ?? undefined
+      return new Promise<Response>((ok) => { sblocca = ok })
+    }))
+    await monta()
+    vi.setSystemTime(new Date('2026-11-10T06:45:00Z'))
+    const pulsante = await screen.findByRole('button', { name: 'Timbra l’entrata' })
+    await act(async () => { fireEvent.click(pulsante) })
+    expect(screen.getByRole('status')).toHaveTextContent('Sto controllando')
+    expect(segnale).toBeInstanceOf(AbortSignal)
+    // un secondo tocco mentre controlla non fa partire un'altra lettura
+    const dopoPrimo = vi.mocked(fetch).mock.calls.length
+    await act(async () => { fireEvent.click(pulsante) })
+    expect(vi.mocked(fetch).mock.calls.length).toBe(dopoPrimo)
+    // il tetto scatta: si prosegue con i dati che ci sono
+    await act(async () => { sblocca(new Response('x', { status: 500 })) })
+    expect(await screen.findByTestId('lettore')).toBeInTheDocument()
+    expect(screen.queryByText(/Non riesco a caricare/)).not.toBeInTheDocument()
+  })
+
+  it('«Stai entrando adesso?» solo se oggi non c’è nessuna timbratura: non al rientro dopo pranzo', async () => {
+    vi.setSystemTime(new Date('2026-11-10T12:30:00Z'))
+    oggi = {
+      ...base,
+      prossimo: 'entrata',
+      timbrature: [
+        { verso: 'entrata', avvenutaIl: '2026-11-10T06:58:00Z', sedeNome: 'Aversa' },
+        { verso: 'uscita', avvenutaIl: '2026-11-10T11:00:00Z', sedeNome: 'Aversa' },
+      ],
+    }
+    await monta()
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Timbra l’entrata' }))
+    })
+    expect(screen.queryByText(/Stai entrando adesso/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('lettore')).toBeInTheDocument()
+  })
+
+  it('un solo contenitore «status»: è lo STESSO elemento prima, durante e dopo l’esito, e anche dopo «Ho letto»', async () => {
+    await apriLettore()
+    const contenitore = screen.getByRole('status')
+    await act(async () => h.lettore?.onCodice(CODICE_QR))
+    expect(await screen.findByText('Entrata registrata alle 7:58 · Aversa')).toBeInTheDocument()
+    expect(screen.getAllByRole('status')).toHaveLength(1)
+    expect(screen.getByRole('status')).toBe(contenitore)
+    expect(contenitore.isConnected).toBe(true)
+  })
+
+  it('stesso contenitore anche passando dall’informativa alla scheda', async () => {
+    oggi = { ...base, informativa: { versione: '2026-12', vista: false } }
+    await monta()
+    const contenitore = await screen.findByRole('status')
+    oggi = { ...base }
+    fireEvent.click(screen.getByRole('button', { name: 'Ho letto' }))
+    expect(await screen.findByRole('button', { name: 'Timbra l’entrata' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toBe(contenitore)
   })
 })

@@ -80,7 +80,7 @@ export const POST = withRoute('admin/timbrature/variazioni:POST', async (request
     }
   }
 
-  // Niente seconda entrata concordata lo stesso giorno, e niente entrata concordata insieme a un'assenza.
+  // Per ogni giorno una variazione sola: niente seconda entrata concordata, niente entrata concordata insieme a un'assenza, niente due assenze sovrapposte.
   const esistenti = await db
     .from('variazioni_personale')
     .select('id, tipo')
@@ -89,9 +89,8 @@ export const POST = withRoute('admin/timbrature/variazioni:POST', async (request
     .lte('dal', v.al)
     .gte('al', v.dal)
   if (esistenti.error) return guastoDb(OP_POST, esistenti.error, scuolaId)
-  const conflitto = ((esistenti.data ?? []) as Array<{ tipo: string }>).some(
-    (e) => !(e.tipo === 'assenza' && v.tipo === 'assenza'),
-  )
+  // Qualunque variazione che si sovrappone (anche due assenze) è un conflitto: per ogni giorno ce n'è una sola.
+  const conflitto = ((esistenti.data ?? []) as unknown[]).length > 0
   if (conflitto) {
     return rifiuta(OP_POST, 'variazione-presente', scuolaId, variazioneGiaPresente(), { utente_id: v.utente_id })
   }

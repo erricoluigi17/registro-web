@@ -36,10 +36,13 @@ function dati(nome: string, cognome: string): DatiExcel {
     mese: '2026-11',
     dal: '2026-11-01',
     al: '2026-11-30',
-    persone: [{ nome, cognome, giornate, riepilogo: riepilogoMese(giornate) }],
+    generatoIl: ADESSO.toISOString(),
+    limiti: { attivaDal: '2026-10-01', provaFinoAl: '2026-11-05', spentaDal: null },
+    persone: [{ codice: 'P000001', nome, cognome, dal: '2026-11-01', al: '2026-11-30', giornate, riepilogo: riepilogoMese(giornate) }],
     timbrature: [
       {
         id: 'r1',
+        codice: 'P000001',
         persona: `${cognome} ${nome}`,
         avvenutaIl: '2026-11-03T07:10:00.000Z',
         verso: 'entrata',
@@ -53,7 +56,7 @@ function dati(nome: string, cognome: string): DatiExcel {
       },
     ],
     regole: [
-      { tipo: 'Decisione ritardo', persona: `${cognome} ${nome}`, dal: '2026-11-03', al: '2026-11-03', inizio: '', fine: '', giorni: '', tolleranzaMin: null, oraConcordata: '', esito: 'non comunicato', firmataDa: 'Dario Verdi', firmataIl: '2026-11-03 10:00:00', annullataIl: '' },
+      { tipo: 'Decisione ritardo', codice: 'P000001', persona: `${cognome} ${nome}`, dal: '2026-11-03', al: '2026-11-03', inizio: '', fine: '', giorni: '', tolleranzaMin: null, oraConcordata: '', esito: 'non comunicato', firmataDa: 'Dario Verdi', firmataIl: '2026-11-03 10:00:00', annullataDa: '', annullataIl: '', superata: false },
     ],
   }
 }
@@ -68,7 +71,7 @@ async function rileggi(d: DatiExcel): Promise<ExcelJS.Workbook> {
 describe('Excel del mese', () => {
   it('tre fogli, nell ordine', async () => {
     const libro = await rileggi(dati('Anna', 'Rossi'))
-    expect(libro.worksheets.map((f) => f.name)).toEqual(['Timbrature', 'Turni e decisioni', 'Risultato'])
+    expect(libro.worksheets.map((f) => f.name)).toEqual(['Timbrature', 'Turni e decisioni', 'Risultato', 'Come si calcola'])
   })
 
   it('un nome che comincia con = (o +, -, @) resta una stringa, mai una formula', async () => {
@@ -86,13 +89,13 @@ describe('Excel del mese', () => {
           }),
         )
       }
-      const persona = libro.getWorksheet('Risultato')!.getRow(2).getCell(1)
+      const persona = libro.getWorksheet('Risultato')!.getRow(2).getCell(2)
       expect(persona.type).toBe(ExcelJS.ValueType.String)
       expect(persona.value).toBe(`${cognome} ${nome}`)
     }
     // E anche chi ha registrato a mano: `=cmd|calc` è testo.
     const libro = await rileggi(dati('Anna', 'Rossi'))
-    const cella = libro.getWorksheet('Timbrature')!.getRow(2).getCell(7)
+    const cella = libro.getWorksheet('Timbrature')!.getRow(2).getCell(8)
     expect(cella.type).toBe(ExcelJS.ValueType.String)
     expect(cella.value).toBe('=cmd|calc')
   })
@@ -100,7 +103,7 @@ describe('Excel del mese', () => {
   it('«Timbrature» porta tutto: metodo, chi l ha registrata, motivo, quale riga sostituisce, ora di Roma al secondo', async () => {
     const libro = await rileggi(dati('Anna', 'Rossi'))
     const riga = libro.getWorksheet('Timbrature')!.getRow(2)
-    expect([2, 3, 4, 5, 6, 9, 10, 11].map((c) => riga.getCell(c).value)).toEqual([
+    expect([3, 4, 5, 6, 7, 10, 11, 12].map((c) => riga.getCell(c).value)).toEqual([
       '2026-11-03', '08:10:00', 'entrata', 'manuale', 'Kidville Alfa', 'dimenticata', 'r0', 'no',
     ])
   })
@@ -108,7 +111,7 @@ describe('Excel del mese', () => {
   it('«Turni e decisioni» porta le decisioni con data e firma', async () => {
     const libro = await rileggi(dati('Anna', 'Rossi'))
     const riga = libro.getWorksheet('Turni e decisioni')!.getRow(2)
-    expect([1, 3, 10, 11, 12].map((c) => riga.getCell(c).value)).toEqual([
+    expect([1, 4, 11, 12, 13].map((c) => riga.getCell(c).value)).toEqual([
       'Decisione ritardo', '2026-11-03', 'non comunicato', 'Dario Verdi', '2026-11-03 10:00:00',
     ])
   })
@@ -119,13 +122,13 @@ describe('Excel del mese', () => {
     let verificate = 0
     let lavorate = 0
     foglio.eachRow((riga, n) => {
-      const data = String(riga.getCell(2).value)
+      const data = String(riga.getCell(3).value)
       if (n === 1 || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return
-      const turno = String(riga.getCell(3).value)
-      const tolleranza = Number(riga.getCell(4).value)
-      const entrata = String(riga.getCell(6).value)
-      const minutiFoglio = Number(riga.getCell(8).value)
-      const stato = String(riga.getCell(9).value)
+      const turno = String(riga.getCell(4).value)
+      const tolleranza = Number(riga.getCell(5).value)
+      const entrata = String(riga.getCell(7).value)
+      const minutiFoglio = Number(riga.getCell(9).value)
+      const stato = String(riga.getCell(10).value)
       if (!entrata) {
         expect(stato).toBe('Non timbrato')
         return
@@ -140,19 +143,19 @@ describe('Excel del mese', () => {
         expect(stato).toMatch(/^Ritardo/)
         expect(minutiFoglio).toBe(minuti)
       }
-      if (riga.getCell(11).value === 'no') lavorate += 1
+      if (riga.getCell(12).value === 'no') lavorate += 1
       verificate += 1
     })
     expect(verificate).toBe(4)
     // I totali in fondo coincidono: la giornata di prova non conta, le tre vere con entrata sì.
     let totaliTrovati = false
     foglio.eachRow((riga) => {
-      if (riga.getCell(1).value === 'Rossi Anna') {
-        if (typeof riga.getCell(2).value !== 'number') return
+      if (riga.getCell(2).value === 'Rossi Anna') {
+        if (typeof riga.getCell(3).value !== 'number') return
         totaliTrovati = true
-        expect(riga.getCell(2).value).toBe(lavorate)
-        expect(riga.getCell(7).value).toBe(2) // due ritardi da decidere (3 e 4 novembre)
-        expect(riga.getCell(9).value).toBe(1) // una non timbrata
+        expect(riga.getCell(3).value).toBe(lavorate)
+        expect(riga.getCell(8).value).toBe(2) // due ritardi da decidere (3 e 4 novembre)
+        expect(riga.getCell(10).value).toBe(1) // una non timbrata
       }
     })
     expect(totaliTrovati).toBe(true)
@@ -163,14 +166,14 @@ describe('Excel del mese', () => {
     const foglio = libro.getWorksheet('Risultato')!
     const perData = (d: string) => {
       let r: ExcelJS.Row | undefined
-      foglio.eachRow((riga) => { if (riga.getCell(2).value === d) r = riga })
+      foglio.eachRow((riga) => { if (riga.getCell(3).value === d) r = riga })
       return r!
     }
-    expect(perData('2026-11-02').getCell(6).value).toBe('08:09:59')
-    expect(perData('2026-11-02').getCell(9).value).toBe('Puntuale')
-    expect(perData('2026-11-03').getCell(6).value).toBe('08:10:00')
-    expect(perData('2026-11-03').getCell(9).value).toBe('Ritardo da decidere')
-    expect(perData('2026-11-06').getCell(11).value).toBe('sì')
+    expect(perData('2026-11-02').getCell(7).value).toBe('08:09:59')
+    expect(perData('2026-11-02').getCell(10).value).toBe('Puntuale')
+    expect(perData('2026-11-03').getCell(7).value).toBe('08:10:00')
+    expect(perData('2026-11-03').getCell(10).value).toBe('Ritardo da decidere')
+    expect(perData('2026-11-06').getCell(12).value).toBe('sì')
   })
 
   it('oraRomaSecondi: ora legale e ora solare', () => {

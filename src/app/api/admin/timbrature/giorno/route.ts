@@ -31,7 +31,7 @@ export const GET = withRoute('admin/timbrature/giorno:GET', async (request: Next
   // Un giorno di chiusura della sede non è «non timbrato»: la pagina lo dice.
   const chiusure = await db
     .from('timbrature_chiusure')
-    .select('id')
+    .select('dal, al')
     .eq('scuola_id', scuolaId)
     .is('annullata_il', null)
     .lte('dal', giorno)
@@ -41,7 +41,8 @@ export const GET = withRoute('admin/timbrature/giorno:GET', async (request: Next
   const base = {
     attiva: regole.attiva,
     inProva: inProva(regole, giorno),
-    chiusura: ((chiusure.data ?? []) as unknown[]).length > 0,
+    // `{ dal, al }` della chiusura che copre il giorno (la prima, se più d'una), `null` altrimenti: le annullate non contano.
+    chiusura: ((chiusure.data ?? []) as Array<{ dal: string; al: string }>).map((c) => ({ dal: String(c.dal), al: String(c.al) }))[0] ?? null,
     schermo: schermo.data,
     daDecidere: 0,
     persone: [] as unknown[],
@@ -83,7 +84,7 @@ export const GET = withRoute('admin/timbrature/giorno:GET', async (request: Next
       decisione: x.decisione
         ? {
             esito: x.decisione.esito,
-            decisaDaNome: firma ? `${firma.nome} ${firma.cognome}`.trim() : '',
+            decisaDaNome: firma ? `${firma.nome} ${firma.cognome}`.trim() || null : null,
             decisaIl: x.decisione.decisaIl,
           }
         : null,

@@ -35,6 +35,11 @@ vi.mock('@/lib/security/rate-limit', () => ({
     h.chiamate.set(key, recenti)
     return { ok: recenti.length <= opts.limit, remaining: Math.max(0, opts.limit - recenti.length), retryAfterMs: 30_000 }
   },
+  // Lettura del tetto: pieno se i colpi vivi della finestra sono almeno il limite. NON consuma.
+  tettoRaggiunto: async (key: string, opts: { limit: number; windowMs: number }) => {
+    const ora = Date.now()
+    return (h.chiamate.get(key) ?? []).filter((t) => ora - t < opts.windowMs).length >= opts.limit
+  },
   clientIp: () => '203.0.113.7',
 }))
 vi.mock('@/lib/logging/logger', async (originale) => {
@@ -268,7 +273,7 @@ describe('POST /api/teacher/timbrature', () => {
     expect(res.status).toBe(409)
     expect((await res.json()).codice).toBe('VERSO_NON_ATTESO')
     expect(h.rpc).not.toHaveBeenCalled()
-    expect(h.chiamate.has('timbratura-rifiuti:' + IO)).toBe(false)
+    expect([...h.chiamate.keys()].some((k) => k.startsWith('timbratura-rifiuti:'))).toBe(false)
   })
 
   it('«entrata» a giornata chiusa (uscita fatta dopo la fine del turno): 409 VERSO_NON_ATTESO', async () => {
@@ -305,24 +310,67 @@ describe('POST /api/teacher/timbrature', () => {
     expect(h.rpc).not.toHaveBeenCalled()
   })
 
-  it('venti codici rifiutati in 24 ore: dal ventunesimo 429 con codice suo e una riga warn; chi timbra bene non consuma quel tetto', async () => {
+  const rifiutato = () => timbra({ verso: 'entrata', canale: 'cifre', codice: '000000' })
+  const giusto = () => timbra({ verso: 'entrata', canale: 'cifre', codice: codiceSchermo(SEGRETO, 'cifre', finestraDi(20, new Date())) })
+
+  it('dopo venti codici sbagliati anche un codice GIUSTO riceve 429 con codice suo, non scrive niente e lascia una riga warn', async () => {
     for (let i = 0; i < 20; i++) {
       vi.setSystemTime(new Date(ORA.getTime() + i * 61_000))
-      expect((await timbra({ verso: 'entrata', canale: 'cifre', codice: '000000' })).status).toBe(422)
+      expect((await rifiutato()).status).toBe(422)
     }
     vi.setSystemTime(new Date(ORA.getTime() + 20 * 61_000))
-    const res = await timbra({ verso: 'entrata', canale: 'cifre', codice: '000000' })
+    const res = await giusto()
     expect(res.status).toBe(429)
     expect((await res.json()).codice).toBe('TROPPI_CODICI_SBAGLIATI')
+    expect(h.rpc).not.toHaveBeenCalled()
     expect(h.log.some((l) => l.livello === 'warn' && l.campi.esito === 'tetto-rifiuti-superato')).toBe(true)
-    // Chi timbra bene: trenta timbrature giuste non toccano il tetto dei rifiuti.
-    h.chiamate = new Map()
+    // Il controllo è una lettura: i tentativi bloccati non allungano il blocco (restano venti colpi, non di più).
+    const chiave = [...h.chiamate.keys()].find((k) => k.startsWith('timbratura-rifiuti:'))
+    expect(h.chiamate.get(chiave as string)).toHaveLength(20)
+  })
+
+  it('il tetto vale per il GIORNO di Roma: dopo la mezzanotte di Roma si riparte, e la chiave porta la data', async () => {
+    for (let i = 0; i < 20; i++) {
+      vi.setSystemTime(new Date(ORA.getTime() + i * 61_000))
+      await rifiutato()
+    }
+    expect([...h.chiamate.keys()].some((k) => k === `timbratura-rifiuti:${IO}:2026-11-10`)).toBe(true)
+    // 23:30 UTC del 10 = 00:30 del 11 a Roma.
+    vi.setSystemTime(new Date('2026-11-10T23:30:00Z'))
+    expect((await giusto()).status).toBe(201)
+  })
+
+  it('raggiunto la mattina resta bloccato per tutto il giorno di Roma', async () => {
+    for (let i = 0; i < 20; i++) {
+      vi.setSystemTime(new Date(ORA.getTime() + i * 61_000))
+      await rifiutato()
+    }
+    vi.setSystemTime(new Date('2026-11-10T13:00:00Z'))
+    expect((await giusto()).status).toBe(429)
+  })
+
+  it('diciannove codici sbagliati e poi quello giusto: 201', async () => {
+    for (let i = 0; i < 19; i++) {
+      vi.setSystemTime(new Date(ORA.getTime() + i * 61_000))
+      expect((await rifiutato()).status).toBe(422)
+    }
+    vi.setSystemTime(new Date(ORA.getTime() + 19 * 61_000))
+    expect((await giusto()).status).toBe(201)
+  })
+
+  it('i nostri guasti non contano: un errore del database nel controllo del codice non consuma il tetto', async () => {
+    h.errori = { timbrature_schermi: { code: 'XX000', message: 'guasto' } }
+    const res = await giusto()
+    expect(res.status).toBe(500)
+    expect([...h.chiamate.keys()].some((k) => k.startsWith('timbratura-rifiuti:'))).toBe(false)
+  })
+
+  it('chi timbra bene non consuma quel tetto: trenta timbrature giuste lo lasciano intatto', async () => {
     for (let i = 0; i < 30; i++) {
       vi.setSystemTime(new Date(ORA.getTime() + i * 61_000))
-      const codice = codiceSchermo(SEGRETO, 'cifre', finestraDi(20, new Date()))
-      expect((await timbra({ verso: 'entrata', canale: 'cifre', codice })).status).toBe(201)
+      expect((await giusto()).status).toBe(201)
     }
-    expect(h.chiamate.has('timbratura-rifiuti:' + IO)).toBe(false)
+    expect([...h.chiamate.keys()].some((k) => k.startsWith('timbratura-rifiuti:'))).toBe(false)
   })
 
   it('accensione fissata nel futuro (attiva_dal): vale come sede spenta', async () => {

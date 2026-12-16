@@ -15,6 +15,7 @@ import {
   nonTrovato,
   rifiuta,
   rispostaOk,
+  turnoGiaIniziato,
   verificaPersona,
 } from '@/lib/timbrature/route-sede'
 import { dataZ, oraZ, sedeZ, sommaGiorni, uuidZ } from '@/lib/timbrature/schemi'
@@ -45,11 +46,13 @@ const postSchema = z
     }
     if (v.al && v.al < v.dal) ctx.addIssue({ code: 'custom', path: ['al'], message: 'La fine precede l’inizio' })
   })
+const queryDelete = z.object({ scuola_id: sedeZ, id: uuidZ })
 const patchSchema = z.object({ scuola_id: sedeZ, id: uuidZ, al: dataZ })
 
 const OP_GET = 'admin/timbrature/turni:GET'
 const OP_POST = 'admin/timbrature/turni:POST'
 const OP_PATCH = 'admin/timbrature/turni:PATCH'
+const OP_DELETE = 'admin/timbrature/turni:DELETE'
 
 const hhmm = (v: unknown): string | null => (typeof v === 'string' ? v.slice(0, 5) : null)
 
@@ -157,5 +160,40 @@ export const PATCH = withRoute('admin/timbrature/turni:PATCH', async (request: N
   const { error } = await db.from('turni_personale').update({ al: b.data.al }).eq('id', b.data.id).eq('scuola_id', scuolaId)
   if (error) return guastoDb(OP_PATCH, error, scuolaId)
   logRiga(OP_PATCH, 'turno-chiuso', scuolaId, 1)
+  return rispostaOk({ success: true })
+})
+
+/**
+ * `DELETE ?id=` — toglie DAVVERO un'eccezione non ancora iniziata (`dal` dopo oggi): non ha prodotto nessun conto, quindi
+ * non lascia niente da conservare. Una già iniziata si chiude con `PATCH` (`al` = oggi: da domani torna l'orario di sede).
+ */
+export const DELETE = withRoute('admin/timbrature/turni:DELETE', async (request: NextRequest) => {
+  const g = await gate(request)
+  if ('response' in g) return g.response
+  const q = parseQuery(request, queryDelete)
+  if ('response' in q) return q.response
+  const c = await contestoSede(request, g.user, q.data.scuola_id, OP_DELETE)
+  if ('response' in c) return c.response
+  const { db, scuolaId, adesso } = c.ctx
+
+  const letto = await db
+    .from('turni_personale')
+    .select('id, utente_id, dal, al')
+    .eq('id', q.data.id)
+    .eq('scuola_id', scuolaId)
+  if (letto.error) return guastoDb(OP_DELETE, letto.error, scuolaId)
+  const riga = ((letto.data ?? []) as Array<{ id: string; utente_id: string; dal: string; al: string | null }>)[0]
+  if (!riga) return nonTrovato()
+  if (riga.dal <= dataCivile(adesso)) {
+    return rifiuta(OP_DELETE, 'gia-iniziato', scuolaId, turnoGiaIniziato(), { id: riga.id, utente_id: riga.utente_id })
+  }
+  const { error } = await db.from('turni_personale').delete().eq('id', riga.id).eq('scuola_id', scuolaId)
+  if (error) return guastoDb(OP_DELETE, error, scuolaId)
+  logRiga(OP_DELETE, 'turno-tolto', scuolaId, 1, {
+    id: riga.id,
+    utente_id: riga.utente_id,
+    dal: String(riga.dal),
+    al: riga.al === null ? null : String(riga.al),
+  })
   return rispostaOk({ success: true })
 })
