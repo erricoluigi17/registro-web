@@ -764,6 +764,7 @@
   "erroreScritturaFallita": "Saving failed. Reload the page to see what was recorded, then try again.",
   "erroreDomandaGiaEsaminata": "This application has already been reviewed: refresh the list to see its current status.",
   "timbratureSpente": "Clock-in is not turned on for this location.",
+  "timbratureSchermoNonAbbinato": "This screen is not paired: pair it again from the Clock-in page.",
   "timbratureCodiceNonValido": "The code is not valid or has expired. Check the new code on the screen and try again.",
   "timbratureGiaTimbrato": "You have already clocked like this: no need to repeat. If it is wrong, the office will fix it.",
   "timbratureInformativaDaLeggere": "Before clocking in you need to read the notice.",

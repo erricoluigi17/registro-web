@@ -15,8 +15,14 @@ import { fuoriOrario, oraDiRoma } from '@/lib/timbrature/schermo-orario'
  */
 
 const RIPROVA_MS = 10_000
-const FUORI_ORARIO_MS = 5 * 60_000
+// Fuori orario, schermo scollegato e timbrature spente non cambiano da soli in pochi secondi: ogni 5 minuti basta, e
+// non riempie `app_log` di rifiuti identici.
+const LENTO_MS = 5 * 60_000
 const PAUSA_MINIMA_MS = 1_000
+// Una richiesta che non risponde entro 5 secondi è un errore: altrimenti un codice scaduto resterebbe a schermo.
+const TEMPO_MASSIMO_MS = 5_000
+// Il server accetta anche il codice della finestra appena passata: due secondi di tolleranza, non di più.
+const MARGINE_MS = 2_000
 
 interface Dati {
   sede: string | null
@@ -25,7 +31,7 @@ interface Dati {
   qrScadeIl: number
   cifreScadeIl: number
 }
-type Stato = 'attesa' | 'ok' | 'errore' | 'fuori'
+type Stato = 'attesa' | 'ok' | 'errore' | 'fuori' | 'nonabbinato' | 'spento'
 
 interface RispostaCodice {
   sede?: string | null
@@ -47,7 +53,7 @@ interface NavigatorConWakeLock {
 
 function rilascia(blocco: WakeLockSentinelLike): void {
   blocco.release().catch((err: unknown) => {
-    logClient({ livello: 'info', evento: 'js', messaggio: 'timbrature-schermo-wake-lock-non-rilasciato', campi: { tipo: nomeErrore(err) } })
+    logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-schermo-wake-lock-non-rilasciato', campi: { tipo: nomeErrore(err) } })
   })
 }
 
@@ -64,10 +70,25 @@ export function SchermoTimbrature() {
   const giro = useRef(0)
   const ripeti = useRef<() => void>(() => undefined)
   const eraOk = useRef(true)
+  const albaChiesta = useRef(false) // all'alba una sola richiesta, non una a ogni tic finché non risponde
+
+  // Di notte il tic controlla l'ora del server: all'alba si richiede subito, senza aspettare i 5 minuti.
+  const statoRef = useRef<Stato>('attesa')
+  useEffect(() => {
+    statoRef.current = stato
+    if (stato !== 'fuori') albaChiesta.current = false
+  }, [stato])
 
   // L'orologio a schermo: un tic al secondo.
   useEffect(() => {
-    const id = setInterval(() => setAdesso(Date.now()), 1000)
+    const id = setInterval(() => {
+      const ora = Date.now()
+      setAdesso(ora)
+      if (statoRef.current === 'fuori' && !albaChiesta.current && !fuoriOrario(new Date(ora + scarto.current))) {
+        albaChiesta.current = true
+        ripeti.current()
+      }
+    }, 1000)
     return () => clearInterval(id)
   }, [])
 
@@ -77,16 +98,37 @@ export function SchermoTimbrature() {
       if (timer.current) clearTimeout(timer.current)
       timer.current = setTimeout(() => ripeti.current(), Math.max(PAUSA_MINIMA_MS, ms))
     }
-    const ora = Date.now() + scarto.current
-    if (fuoriOrario(new Date(ora))) {
-      setDati(null)
-      setStato('fuori')
-      prossimo(FUORI_ORARIO_MS)
-      return
-    }
+    // Si chiede SEMPRE: l'ora di Roma la decide il server (il computer può essere indietro o avanti). Di notte la
+    // risposta c'è ma non si mostra, e si richiede ogni 5 minuti.
     try {
-      const res = await fetch('/api/schermo/codice', { cache: 'no-store', credentials: 'same-origin' })
+      const controllo = new AbortController()
+      let scaduta: ReturnType<typeof setTimeout> | undefined
+      const limite = new Promise<never>((_, rifiuta) => {
+        scaduta = setTimeout(() => {
+          controllo.abort()
+          rifiuta(new Error('timeout'))
+        }, TEMPO_MASSIMO_MS)
+      })
+      let res: Response
+      try {
+        res = await Promise.race([
+          fetch('/api/schermo/codice', { cache: 'no-store', credentials: 'same-origin', signal: controllo.signal }),
+          limite,
+        ])
+      } finally {
+        clearTimeout(scaduta)
+      }
       if (mio !== giro.current) return
+      if (res.status === 401 || res.status === 409) {
+        setDati(null)
+        setStato(res.status === 401 ? 'nonabbinato' : 'spento')
+        if (eraOk.current) {
+          logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-schermo-codice-non-disponibile', campi: { tipo: `risposta-${res.status}` } })
+          eraOk.current = false
+        }
+        prossimo(LENTO_MS)
+        return
+      }
       const j = (await res.json().catch(() => null)) as RispostaCodice | null
       if (mio !== giro.current) return
       if (!res.ok || !j || !j.qr || !j.cifre || typeof j.qrScadeTraMs !== 'number' || typeof j.cifreScadeTraMs !== 'number') {
@@ -97,6 +139,14 @@ export function SchermoTimbrature() {
         scarto.current = Date.parse(j.oraServer) - adessoLocale
         setScartoMs(scarto.current)
       }
+      eraOk.current = true
+      if (fuoriOrario(new Date(adessoLocale + scarto.current))) {
+        setDati(null)
+        setStato('fuori')
+        albaChiesta.current = false // risponde ancora «notte»: il prossimo tic può richiedere di nuovo
+        prossimo(LENTO_MS)
+        return
+      }
       setDati({
         sede: j.sede ?? null,
         qr: j.qr,
@@ -105,10 +155,10 @@ export function SchermoTimbrature() {
         cifreScadeIl: adessoLocale + j.cifreScadeTraMs,
       })
       setStato('ok')
-      eraOk.current = true
       // Il prossimo giro cade quando scade il primo dei due.
       prossimo(Math.min(j.qrScadeTraMs, j.cifreScadeTraMs))
     } catch (err) {
+      albaChiesta.current = false
       if (mio !== giro.current) return
       setDati(null)
       setStato('errore')
@@ -121,12 +171,24 @@ export function SchermoTimbrature() {
     }
   }, [])
 
+
   useEffect(() => {
     ripeti.current = () => void carica()
     ripeti.current()
     const giroRef = giro
     const timerRef = timer
+    // Risveglio del computer, scheda di nuovo visibile, rete tornata: il timer può essere rimasto indietro di ore.
+    // Si aggiorna l'ora a schermo (il codice vecchio sparisce) e si richiede subito.
+    const risveglio = () => {
+      if (document.visibilityState === 'hidden') return
+      setAdesso(Date.now())
+      ripeti.current()
+    }
+    document.addEventListener('visibilitychange', risveglio)
+    window.addEventListener('online', risveglio)
     return () => {
+      document.removeEventListener('visibilitychange', risveglio)
+      window.removeEventListener('online', risveglio)
       giroRef.current++
       if (timerRef.current) clearTimeout(timerRef.current)
     }
@@ -165,7 +227,7 @@ export function SchermoTimbrature() {
           else rilascia(b)
         })
         .catch((err: unknown) => {
-          logClient({ livello: 'info', evento: 'js', messaggio: 'timbrature-schermo-wake-lock-negato', campi: { tipo: nomeErrore(err) } })
+          logClient({ livello: 'warn', evento: 'js', messaggio: 'timbrature-schermo-wake-lock-negato', campi: { tipo: nomeErrore(err) } })
         })
     }
     const alCambio = () => {
@@ -182,61 +244,78 @@ export function SchermoTimbrature() {
 
   const istante = new Date(adesso + scartoMs)
   const orologio = oraDiRoma(istante).testo
-  const mostraCodice = stato === 'ok' && dati !== null
+  // Mai un codice scaduto: oltre la scadenza (più 2 s di margine) sparisce anche se la richiesta nuova è ancora in viaggio.
+  const scaduto = dati !== null && adesso > Math.min(dati.qrScadeIl, dati.cifreScadeIl) + MARGINE_MS
+  const mostraCodice = stato === 'ok' && dati !== null && !scaduto
+  const nonDisponibile = stato === 'errore' || (stato === 'ok' && scaduto)
 
   return (
     <main
       data-testid="schermo-timbrature"
-      className="fixed inset-0 z-[9000] flex flex-col items-center justify-between overflow-hidden bg-white px-6 py-8 text-center text-black"
+      className="fixed inset-0 z-[9000] flex flex-col items-center justify-between overflow-hidden bg-white px-6 py-[2vh] text-center text-black"
     >
       <header className="w-full">
-        <p className="font-barlow text-5xl font-extrabold uppercase tracking-wide text-kidville-green-ink">
+        <p className="font-barlow font-extrabold uppercase tracking-wide text-kidville-green-ink text-[length:clamp(1.5rem,6vh,3rem)]">
           {dati?.sede ?? t('schermoTitolo')}
         </p>
-        <p data-testid="schermo-ora" className="mt-2 font-maven text-4xl font-bold tabular-nums text-black">
+        <p data-testid="schermo-ora" className="mt-1 font-maven font-bold tabular-nums text-black text-[length:clamp(1.25rem,4.5vh,2.25rem)]">
           {orologio}
         </p>
       </header>
 
-      <section className="flex flex-col items-center gap-6">
+      {/* Misure legate all'ALTEZZA utile (vh): su un portatile 1366×768, o con lo zoom di Windows al 125%, tutto resta
+          a schermo senza scorrere. Da 900 px in su QR e cifre stanno una accanto all'altra. */}
+      <section className="flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-[2vh] min-[900px]:flex-row min-[900px]:gap-[6vw]">
         {mostraCodice && dati ? (
           <>
-            <p className="font-maven text-3xl font-bold text-black">{t('schermoIstruzioneQr')}</p>
-            <div className="rounded-2xl border-4 border-black bg-white p-3">
-              {immagine && dati && immagine.testo === dati.qr ? (
-                // Un'immagine disegnata dal browser a partire dal testo del QR: niente da ottimizzare.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={immagine.url}
-                  alt={t('schermoQrEtichetta')}
-                  width={400}
-                  height={400}
-                  className="block aspect-square h-[400px] w-[400px] max-w-[70vw]"
-                  style={{ imageRendering: 'pixelated' }}
-                />
-              ) : (
-                <div className="aspect-square h-[400px] w-[400px] max-w-[70vw]" aria-hidden="true" />
-              )}
+            <div className="flex flex-col items-center gap-[1vh]">
+              <p className="font-maven font-bold text-black text-[length:clamp(1.1rem,3.5vh,1.875rem)]">{t('schermoIstruzioneQr')}</p>
+              <div className="rounded-2xl border-4 border-black bg-white p-2">
+                {immagine && dati && immagine.testo === dati.qr ? (
+                  // Un'immagine disegnata dal browser a partire dal testo del QR: niente da ottimizzare.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={immagine.url}
+                    alt={t('schermoQrEtichetta')}
+                    width={400}
+                    height={400}
+                    className="block aspect-square h-[clamp(240px,46vh,440px)] w-[clamp(240px,46vh,440px)] max-w-[70vw]"
+                    style={{ imageRendering: 'pixelated' }}
+                  />
+                ) : (
+                  <div className="aspect-square h-[clamp(240px,46vh,440px)] w-[clamp(240px,46vh,440px)] max-w-[70vw]" aria-hidden="true" />
+                )}
+              </div>
+              <p data-testid="schermo-scade-qr" className="font-maven font-semibold tabular-nums text-black text-[length:clamp(1rem,3vh,1.5rem)]">
+                {t('schermoScadeTra', { secondi: secondiRimasti(dati.qrScadeIl, adesso) })}
+              </p>
             </div>
-            <p data-testid="schermo-scade-qr" className="font-maven text-2xl font-semibold tabular-nums text-black">
-              {t('schermoScadeTra', { secondi: secondiRimasti(dati.qrScadeIl, adesso) })}
-            </p>
-            <p className="font-maven text-3xl font-bold text-black">{t('schermoIstruzioneCifre')}</p>
-            <p
-              data-testid="schermo-cifre"
-              className="font-barlow text-[9rem] font-extrabold leading-none tracking-[0.12em] tabular-nums text-black"
-            >
-              {dati.cifre}
-            </p>
-            <p data-testid="schermo-scade-cifre" className="font-maven text-2xl font-semibold tabular-nums text-black">
-              {t('schermoScadeTra', { secondi: secondiRimasti(dati.cifreScadeIl, adesso) })}
-            </p>
+            <div className="flex flex-col items-center gap-[1vh]">
+              <p className="font-maven font-bold text-black text-[length:clamp(1.1rem,3.5vh,1.875rem)]">{t('schermoIstruzioneCifre')}</p>
+              <p
+                data-testid="schermo-cifre"
+                className="font-barlow font-extrabold leading-none tracking-[0.1em] tabular-nums text-black text-[length:clamp(3.5rem,15vh,9rem)]"
+              >
+                {dati.cifre}
+              </p>
+              <p data-testid="schermo-scade-cifre" className="font-maven font-semibold tabular-nums text-black text-[length:clamp(1rem,3vh,1.5rem)]">
+                {t('schermoScadeTra', { secondi: secondiRimasti(dati.cifreScadeIl, adesso) })}
+              </p>
+            </div>
           </>
         ) : stato === 'fuori' ? (
           <p data-testid="schermo-fuori-orario" className="font-barlow text-7xl font-extrabold uppercase text-black">
             {t('schermoFuoriOrario')}
           </p>
-        ) : stato === 'errore' ? (
+        ) : stato === 'nonabbinato' ? (
+          <p role="alert" data-testid="schermo-non-abbinato" className="max-w-3xl font-maven text-4xl font-bold leading-tight text-kidville-error-strong">
+            {t('schermoNonAbbinato')}
+          </p>
+        ) : stato === 'spento' ? (
+          <p data-testid="schermo-spento" className="max-w-3xl font-maven text-4xl font-bold leading-tight text-black">
+            {t('schermoSpento')}
+          </p>
+        ) : nonDisponibile ? (
           <p
             role="alert"
             data-testid="schermo-non-disponibile"

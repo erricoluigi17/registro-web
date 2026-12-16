@@ -13,6 +13,8 @@
   "schermoScadeTra": "Cambia tra {secondi} s",
   "schermoNonDisponibile": "Codice non disponibile, avvisa la segreteria",
   "schermoFuoriOrario": "Fuori orario",
+  "schermoNonAbbinato": "Schermo scollegato: riabbinalo dalla pagina Timbrature",
+  "schermoSpento": "Timbrature non ancora attive in questa sede",
   "insegnanteTitolo": "Timbratura",
   "insegnanteEntrata": "Timbra l’entrata",
   "insegnanteUscita": "Timbra l’uscita",

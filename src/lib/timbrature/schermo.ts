@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logEvento } from '@/lib/logging/logger'
+import { isScuolaE2E } from '@/lib/scuole/reali'
 import { PREFISSO_QR } from './costanti'
 import {
   codiceSchermo,
@@ -128,9 +129,11 @@ export function valoriSchermo(segreto: string, regole: Pick<RegoleSede, 'qrSecon
   }
 }
 
+const eDiProva = (scuolaId: string): boolean => isScuolaE2E({ id: scuolaId, nome: '' })
+
 /**
  * Di quale sede è questo codice? Prima la sede madre dell'insegnante, poi le altre sedi accese (si può timbrare
- * ovunque). `codice` arriva SENZA il prefisso del QR. Nessun codice riconosciuto = `data: null`.
+ * ovunque, ma solo fra sedi vere o solo fra sedi di prova). `codice` arriva SENZA il prefisso del QR. Nessun codice riconosciuto = `data: null`.
  */
 export async function verificaCodice(
   db: SupabaseClient,
@@ -138,8 +141,11 @@ export async function verificaCodice(
 ): Promise<Esito<{ scuolaId: string } | null>> {
   const regole = await leggiRegole(db)
   if (!regole.ok) return regole
+  // Conta solo una sede ACCESA (la madre compresa) e dello stesso «mondo» della madre: la sede di prova della CI
+  // non timbra per un insegnante vero, e una sede vera non timbra per uno di prova.
+  const madreDiProva = eDiProva(p.sedeMadre)
   const candidate = regole.data
-    .filter((r) => r.scuolaId === p.sedeMadre || r.attiva)
+    .filter((r) => r.attiva && eDiProva(r.scuolaId) === madreDiProva)
     .sort((a, b) => Number(b.scuolaId === p.sedeMadre) - Number(a.scuolaId === p.sedeMadre))
   if (candidate.length === 0) return { ok: true, data: null }
 

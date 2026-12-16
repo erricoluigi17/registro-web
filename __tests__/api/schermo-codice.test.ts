@@ -12,7 +12,9 @@ const h = vi.hoisted(() => ({
   db: {} as Record<string, Record<string, unknown>[]>,
   errori: {} as Record<string, { code: string; message: string }>,
   tetto: { ok: true, remaining: 29, retryAfterMs: 0 },
-  log: [] as { evento: string; livello: string; campi: Record<string, unknown> }[],
+  log: [] as { evento: string; livello: string; campi: Record<string, unknown>; opzioni?: unknown }[],
+  chiavi: [] as { chiave: string; limit: number }[],
+  negaChiave: null as string | null,
 }))
 
 vi.mock('@/lib/supabase/server-client', async () => {
@@ -20,14 +22,17 @@ vi.mock('@/lib/supabase/server-client', async () => {
   return { createAdminClient: async () => crea(h.db, [], { errori: h.errori }) }
 })
 vi.mock('@/lib/security/rate-limit', () => ({
-  rateLimit: async () => h.tetto,
+  rateLimit: async (chiave: string, o: { limit: number }) => {
+    h.chiavi.push({ chiave, limit: o.limit })
+    return h.negaChiave !== null && chiave.startsWith(h.negaChiave) ? { ok: false, remaining: 0, retryAfterMs: 5_000 } : h.tetto
+  },
   clientIp: () => '203.0.113.7',
 }))
 vi.mock('@/lib/logging/logger', async (originale) => {
   const vero = await originale<typeof import('@/lib/logging/logger')>()
   return {
     ...vero,
-    logEvento: (evento: string, livello: string, campi: Record<string, unknown>) => { h.log.push({ evento, livello, campi }) },
+    logEvento: (evento: string, livello: string, campi: Record<string, unknown>, _e?: unknown, opzioni?: unknown) => { h.log.push({ evento, livello, campi, opzioni }) },
     logErrore: (campi: Record<string, unknown>) => { h.log.push({ evento: 'errore', livello: 'error', campi }) },
   }
 })
@@ -35,6 +40,7 @@ vi.mock('@/lib/logging/logger', async (originale) => {
 import { GET } from '@/app/api/schermo/codice/route'
 import { codiceValido } from '@/lib/timbrature/codice'
 import { COOKIE_SCHERMO, improntaCredenziale } from '@/lib/timbrature/schermo'
+import { rigaEvento } from '@/lib/logging/logger'
 
 const CREDENZIALE = 'A'.repeat(43)
 const SEGRETO = 'segreto-di-prova-che-non-deve-mai-uscire'
@@ -64,6 +70,8 @@ beforeEach(() => {
   h.errori = {}
   h.tetto = { ok: true, remaining: 29, retryAfterMs: 0 }
   h.log = []
+  h.chiavi = []
+  h.negaChiave = null
 })
 
 describe('GET /api/schermo/codice', () => {
@@ -162,5 +170,37 @@ describe('GET /api/schermo/codice', () => {
     expect(j.sede).toBe('Altra')
     expect(codiceValido('altro-segreto', 'qr', j.qr.slice(5), 10, ORA)).toBe(true)
     expect(codiceValido(SEGRETO, 'qr', j.qr.slice(5), 10, ORA)).toBe(false)
+  })
+
+  it('due tetti: uno largo per IP prima del cookie, uno per schermo dopo; mai la credenziale in chiaro', async () => {
+    await chiedi()
+    expect(h.chiavi).toHaveLength(2)
+    expect(h.chiavi[0]).toMatchObject({ limit: 120 })
+    expect(h.chiavi[0].chiave).toContain('203.0.113.7')
+    expect(h.chiavi[1]).toMatchObject({ limit: 60 })
+    expect(h.chiavi[1].chiave).toContain(improntaCredenziale(CREDENZIALE))
+    expect(h.chiavi[1].chiave).not.toContain(CREDENZIALE)
+  })
+
+  it('un cookie sconosciuto si ferma al tetto per IP, senza creare chiavi per credenziale', async () => {
+    await chiedi('B'.repeat(43))
+    expect(h.chiavi).toHaveLength(1)
+  })
+
+  it('il tetto per schermo superato: 429, e il tetto per IP non lo ha causato', async () => {
+    h.negaChiave = 'schermo-cred'
+    const res = await chiedi()
+    expect(res.status).toBe(429)
+  })
+
+  it('un rifiuto ripetuto cade sempre sulla stessa riga di app_log (stessa impronta, nessun campo che distingue)', async () => {
+    await chiedi('B'.repeat(43))
+    await chiedi('E'.repeat(43))
+    const [a, b] = h.log.filter((l) => l.campi.esito === 'schermo-non-riconosciuto')
+    expect(a && b).toBeTruthy()
+    const ra = rigaEvento(a.evento, a.livello as 'warn', a.campi as never, undefined, a.opzioni as undefined)
+    const rb = rigaEvento(b.evento, b.livello as 'warn', b.campi as never, undefined, b.opzioni as undefined)
+    expect([ra?.messaggio, ra?.codice, ra?.bersaglio]).toEqual([rb?.messaggio, rb?.codice, rb?.bersaglio])
+    expect(ra?.bersaglio).toBeUndefined()
   })
 })

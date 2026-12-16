@@ -45,6 +45,15 @@ export function fallimento(error: unknown): { ok: false; motivo: 'funzione-assen
 
 const ok = <T>(data: T): Esito<T> => ({ ok: true, data })
 
+/**
+ * Un errore su una tabella che ESISTE GIÀ (`utenti`, `anagrafica_personale`) non è «funzione spenta»: è un
+ * guasto (colonna rinominata, migrazione sbagliata) e va visto. Si logga a livello `error` e si risponde `errore`.
+ */
+function guasto(operazione: string, error: unknown): { ok: false; motivo: 'errore'; error: unknown } {
+  logErrore({ operazione, stato: 500 }, error)
+  return { ok: false, motivo: 'errore', error }
+}
+
 // ─── regole ────────────────────────────────────────────────────────────────
 
 export interface RegoleSede {
@@ -59,6 +68,8 @@ export interface RegoleSede {
 
 /** I giorni di prova si vedono ma restano fuori dai totali. Nessuna data di fine = ancora in prova. */
 export function inProva(regole: RegoleSede, giorno: string): boolean {
+  // Senza `attiva_dal` la sede non ha mai iniziato a contare: nessun giorno entra nei totali.
+  if (regole.attivaDal === null) return true
   return regole.provaFinoAl === null || giorno <= regole.provaFinoAl
 }
 
@@ -144,7 +155,7 @@ export async function personaleSede(
     .select('id, nome, cognome, scuola_id, creato_il, archiviato_il')
     .eq('scuola_id', scuolaId)
     .eq('ruolo', RUOLO_DOCENTE)
-  if (error) return fallimento(error)
+  if (error) return guasto('timbrature/personaleSede:utenti', error)
   const righe = (data ?? []) as Array<{
     id: string
     nome: string
@@ -154,20 +165,17 @@ export async function personaleSede(
     archiviato_il: string | null
   }>
 
-  // La data di cessazione sta in un'altra tabella, che nel database della CI può mancare: allora non c'è.
+  // La data di cessazione sta in `anagrafica_personale`, che esiste già: un errore è un guasto, non una funzione spenta.
+  // Si legge anche senza periodo: chi ha già cessato non è più in servizio.
   const cessato = new Map<string, string>()
-  if (periodo && righe.length > 0) {
+  if (righe.length > 0) {
     for (const gruppo of aGruppi(righe.map((r) => r.id))) {
       const { data: an, error: errAn } = await db
         .from('anagrafica_personale')
         .select('utente_id, cessato_il')
         .in('utente_id', gruppo)
         .not('cessato_il', 'is', null)
-      if (errAn) {
-        const f = fallimento(errAn)
-        if (f.motivo === 'funzione-assente') break
-        return f
-      }
+      if (errAn) return guasto('timbrature/personaleSede:anagrafica_personale', errAn)
       for (const a of (an ?? []) as Array<{ utente_id: string; cessato_il: string | null }>) {
         if (a.cessato_il) cessato.set(a.utente_id, a.cessato_il)
       }
@@ -211,9 +219,15 @@ function sommaGiorni(giorno: string, n: number): string {
   return new Date(Date.UTC(a, m - 1, g + n)).toISOString().slice(0, 10)
 }
 
+const MAX_GIORNI = 400
+
+/** Mai una lista troncata in silenzio: un intervallo oltre il tetto è un errore (chiamato dentro il `try` di `leggiGiornate`). */
 function giorniDa(dal: string, al: string): string[] {
   const r: string[] = []
-  for (let g = dal; g <= al && r.length < 400; g = sommaGiorni(g, 1)) r.push(g)
+  for (let g = dal; g <= al; g = sommaGiorni(g, 1)) {
+    if (r.length >= MAX_GIORNI) throw new RangeError(`intervallo oltre ${MAX_GIORNI} giorni`)
+    r.push(g)
+  }
   return r
 }
 
@@ -276,15 +290,19 @@ export async function leggiGiornate(
   const decPer = new Map<string, Map<string, Decisione[]>>()
 
   for (const gruppo of gruppi) {
-    const turni = await db
-      .from('turni_personale')
-      .select('utente_id, giorno_settimana, inizio, fine, dal, al, creato_il')
-      .eq('scuola_id', regole.scuolaId)
-      .in('utente_id', gruppo)
-      .lte('dal', al)
-    if (turni.error) return fallimento(turni.error)
-    for (const r of (turni.data ?? []) as RigaDb[]) {
-      if (r.al !== null && String(r.al) < dal) continue
+    // A blocchi come le altre: un intervallo con molte eccezioni personali supera il `max_rows`. Si leggono solo le
+    // righe ancora valide nell'intervallo (`dal` ≤ fine, `al` nullo o ≥ inizio).
+    const turni = await aBlocchi(() =>
+      db
+        .from('turni_personale')
+        .select('id, utente_id, giorno_settimana, inizio, fine, dal, al, creato_il')
+        .eq('scuola_id', regole.scuolaId)
+        .in('utente_id', gruppo)
+        .lte('dal', al)
+        .or(`al.is.null,al.gte.${dal}`),
+    )
+    if (!turni.ok) return turni
+    for (const r of turni.data) {
       const lista = turniPer.get(String(r.utente_id)) ?? []
       lista.push({
         giornoSettimana: Number(r.giorno_settimana),

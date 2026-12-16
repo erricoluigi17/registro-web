@@ -3444,6 +3444,7 @@ export const CODICI_ERRORE = {
      * (database non migrato). Funzione spenta, non un guasto: la pagina nasconde la scheda.
      */
     TIMBRATURE_SPENTE: 'timbratureSpente',
+    SCHERMO_NON_ABBINATO: 'timbratureSchermoNonAbbinato',
     /**
      * Timbrature, route della segreteria e del responsabile (Compito 5).
      *  · 409 `GIORNATA_NON_IN_RITARDO` — la decisione riguarda solo una giornata in ritardo;

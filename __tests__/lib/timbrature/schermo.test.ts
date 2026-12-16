@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { creaFintoSupabase, type DBFinto } from '../../fixtures/finto-supabase'
-import { SEDE_A, SEDE_B, SEDE_C } from '../../fixtures/sedi'
+import { SEDE_A, SEDE_B, SEDE_C, SEDE_E2E } from '../../fixtures/sedi'
 import { codiceSchermo, finestraDi } from '@/lib/timbrature/codice'
 import { verificaCodice, valoriSchermo } from '@/lib/timbrature/schermo'
 
@@ -41,11 +41,23 @@ describe('verificaCodice', () => {
     expect(r).toEqual({ ok: true, data: null })
   })
 
-  it('una sede spenta non vale, a meno che sia la sede madre', async () => {
+  it('una sede spenta non vale, nemmeno se è la sede madre', async () => {
     const spenta = await verificaCodice(cli(db()), { canale: 'qr', codice: qr('seg-C'), sedeMadre: SEDE_A, adesso: ADESSO })
     expect(spenta).toEqual({ ok: true, data: null })
     const madre = await verificaCodice(cli(db()), { canale: 'qr', codice: qr('seg-C'), sedeMadre: SEDE_C, adesso: ADESSO })
-    expect(madre).toEqual({ ok: true, data: { scuolaId: SEDE_C } })
+    expect(madre).toEqual({ ok: true, data: null })
+  })
+
+  it('la sede di prova della CI non vale per un insegnante vero, e viceversa', async () => {
+    const d = db()
+    d.timbrature_regole.push(regola(SEDE_E2E, true))
+    d.timbrature_schermi.push(schermo(SEDE_E2E, 'seg-E'))
+    const alVero = await verificaCodice(cli(d), { canale: 'qr', codice: qr('seg-E'), sedeMadre: SEDE_A, adesso: ADESSO })
+    expect(alVero).toEqual({ ok: true, data: null })
+    const alFinto = await verificaCodice(cli(d), { canale: 'qr', codice: qr('seg-A'), sedeMadre: SEDE_E2E, adesso: ADESSO })
+    expect(alFinto).toEqual({ ok: true, data: null })
+    const trale = await verificaCodice(cli(d), { canale: 'qr', codice: qr('seg-E'), sedeMadre: SEDE_E2E, adesso: ADESSO })
+    expect(trale).toEqual({ ok: true, data: { scuolaId: SEDE_E2E } })
   })
 
   it('le cifre non valgono sul canale QR e un codice qualunque non vale', async () => {

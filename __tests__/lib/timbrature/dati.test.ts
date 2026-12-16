@@ -244,10 +244,10 @@ describe('correzioni del controllo (1)', () => {
       inizio: null, fine: null, dal: '2026-01-01', al: null, creato_il: '2026-01-02T00:00:00Z',
     })
     const r = await leggiGiornate(cliente(db), {
-      regole: REGOLE, dal: '2026-11-10', al: '2026-11-10', utenteIds: [uid(38)], adesso: ADESSO,
+      regole: REGOLE, dal: '2026-11-10', al: '2026-11-10', adesso: ADESSO,
     })
     // Martedì a riposo per eccezione personale: non «non timbrato».
-    expect(r.ok && r.data[0]).toMatchObject({ stato: 'riposo', turno: null })
+    expect(r.ok && r.data.find((g) => g.utenteId === uid(38))).toMatchObject({ stato: 'riposo', turno: null })
   })
 
   it('un turno già finito prima dell\'intervallo non si applica', async () => {
@@ -280,7 +280,9 @@ describe('correzioni del controllo (1)', () => {
   })
 
   it('un intervallo troppo lungo è un errore, non una lista troncata in silenzio', async () => {
-    const r = await leggiGiornate(cliente(base()), {
+    const db = base()
+    db.utenti = [docente(1, { creato_il: '2023-01-01T00:00:00Z' })]
+    const r = await leggiGiornate(cliente(db), {
       regole: { ...REGOLE, attivaDal: '2024-01-01' }, dal: '2024-01-01', al: '2026-11-30', adesso: ADESSO,
     })
     expect(r).toMatchObject({ ok: false, motivo: 'errore' })

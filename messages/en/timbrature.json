@@ -13,6 +13,8 @@
   "schermoScadeTra": "Changes in {secondi} s",
   "schermoNonDisponibile": "Code not available, please tell the office",
   "schermoFuoriOrario": "Outside opening hours",
+  "schermoNonAbbinato": "Screen disconnected: pair it again from the Clock-in page",
+  "schermoSpento": "Clock-in is not active at this location yet",
   "insegnanteTitolo": "Clock-in",
   "insegnanteEntrata": "Clock in",
   "insegnanteUscita": "Clock out",
