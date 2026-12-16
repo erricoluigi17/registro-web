@@ -309,4 +309,42 @@ describe('Scheda Giorno', () => {
     const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
     await waitFor(() => expect((screen.getByLabelText('Giorno da guardare') as HTMLInputElement).value).toBe(oggi))
   })
+
+  it('«Altre azioni» propone solo ciò che la route accetta in quel giorno', async () => {
+    const giornoRoma = (n: number) => {
+      const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
+      const [a, m, g] = oggi.split('-').map(Number)
+      return new Date(Date.UTC(a, m - 1, g + n, 12)).toISOString().slice(0, 10)
+    }
+    const menu = async (n: number) => {
+      const { unmount } = render(<TimbratureShell scuolaId={SEDE} link={{ giorno: giornoRoma(n), n: 0 }} />)
+      await screen.findByText(/Ritardataria/)
+      const riga = righe().find((r) => r.querySelector('span')?.textContent?.startsWith('Assente'))!
+      fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+      const nomi = within(riga).getAllByRole('button').map((b) => b.textContent)
+      unmount()
+      return nomi
+    }
+    // Il futuro: niente timbratura a mano, ma l'entrata concordata sì.
+    const futuro = await menu(3)
+    expect(futuro).toContain('Entrata concordata')
+    expect(futuro).not.toContain('Inserisci a mano')
+    // Il passato dentro i 60 giorni: a mano sì, concordata no.
+    const passato = await menu(-3)
+    expect(passato).toContain('Inserisci a mano')
+    expect(passato).not.toContain('Entrata concordata')
+    // Oltre i 60 giorni: niente a mano.
+    const lontano = await menu(-70)
+    expect(lontano).not.toContain('Inserisci a mano')
+  })
+
+  it('il fuoco entra nel pannello che si apre e, alla chiusura, torna a «Altre azioni»', async () => {
+    await monta()
+    const riga = righe()[0]
+    fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+    fireEvent.click(within(riga).getByRole('button', { name: 'Inserisci a mano' }))
+    await waitFor(() => expect(within(riga).getByLabelText('Cosa registri')).toHaveFocus())
+    fireEvent.click(within(riga).getByRole('button', { name: 'Altre azioni' }))
+    await waitFor(() => expect(within(riga).getByRole('button', { name: 'Altre azioni' })).toHaveFocus())
+  })
 })

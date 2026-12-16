@@ -118,7 +118,7 @@ export function SchedaOrari({ scuolaId }: { scuolaId: string }) {
           {turni.esito?.ok && turni.esito.dati.turni.filter((x) => !x.al || x.al >= oggi).map((x) => (
             <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-kidville-white px-4 py-2 font-maven text-[14px]">
               <span>{x.cognome} {x.nome} · {nomeGiorno(x.giornoSettimana)} · {x.inizio ? `${x.inizio.slice(0, 5)}–${(x.fine ?? '').slice(0, 5)}` : t('adminNonLavora')} · {t('adminDalData', { dal: dataLunga(x.dal, locale) })}</span>
-              {x.dal < oggi ? (
+              {x.dal > oggi ? (
                 <Bottone size="sm" variant="secondary" aria-disabled={sulleEcc.inVolo} onClick={() => void sulleEcc.esegui(() => chiama(url('turni', scuolaId, { id: x.id }), { ...opz, metodo: 'DELETE' }))}>{t('adminEliminaEccezione')}</Bottone>
               ) : (
                 <Bottone size="sm" variant="secondary" aria-disabled={sulleEcc.inVolo} onClick={() => void sulleEcc.esegui(() => chiama(api('turni'), { ...opz, metodo: 'PATCH', corpo: { scuola_id: scuolaId, id: x.id, al: oggi } }))}>{t('adminChiudiEccezione')}</Bottone>
