@@ -426,6 +426,11 @@ export const JOB_CRON: readonly JobCron[] = [
     // gli esiti di tutti gli altri job. Se si ferma, il controllo `cron-esiti` diventa cieco (e lo
     // dice: «cron-esiti fermo da N min»); il suo battito qui è la seconda guardia. 40 minuti =
     // `finestraDaIntervallo(10)` in `@/lib/health/cron-esiti`.
+    // `timbrature-pulizia` (`40 2 * * *`, OGNI NOTTE, solo SQL, `timbrature_pulizia()`, dal 2026-12-16): toglie timbrature, decisioni sui ritardi e
+    // variazioni oltre i 12 mesi. Scrive SEMPRE il battito `cron:timbrature-pulizia` (`operazione: timbrature-pulizia`, `esito: ok`), anche
+    // quando non cancella niente. Entrata con la PR di pulizia, che si unisce solo dopo il primo battito visto in produzione (notte del 17/12).
+    // 26 h come gli altri notturni. (`timbrature-controllo` resta in `JOB_CRON_NON_SORVEGLIATI`: la route la chiama solo con una sede in orario.)
+    { nome: 'timbrature-pulizia', finestraMs: 26 * ORA },
     { nome: 'cron-esiti', finestraMs: 40 * MIN },
 ]
 
@@ -491,6 +496,15 @@ export const JOB_CRON_NON_SORVEGLIATI: readonly { nome: string; perche: string }
             'Job di sola SQL, non passa da una route HTTP: qui sarebbe sempre rosso. Vale anche ' +
             'per consensi-retention, audit-docente-retention e app-log-bonifica-pii. Li sorveglia ' +
             'tutti `cron-esiti` (cron_ultimo_esito) con la finestra della loro cadenza.',
+    },
+    {
+        nome: 'timbrature-controllo',
+        perche:
+            'OGNI 5 MINUTI (`*/5 * * * *`), ma `timbrature_controllo_tick` chiama la route SOLO se una sede con le ' +
+            'timbrature accese è in orario (lunedì-sabato 6:30-19:30 di Roma, sede non chiusa): con le sedi spente, ' +
+            'di notte e la domenica il battito della route non esiste, e non è un guasto. Sorvegliato qui, sarebbe un ' +
+            'allarme che suona da solo. Lo sorveglia `cron-esiti` (cron_ultimo_esito): è nell’elenco dichiarato dei ' +
+            'job «a coda vuota» di `salute_cron_esiti`, quindi per lui conta anche il giro SQL riuscito che non ha chiamato.',
     },
 ]
 

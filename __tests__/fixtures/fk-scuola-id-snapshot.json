@@ -1,8 +1,8 @@
 {
   "_come_si_rigenera": "node scripts/fk-sede-fotografia.mjs --sql | (esegui su prod) ; node scripts/fk-sede-fotografia.mjs < risposta.json",
-  "generato_il": "2026-12-11",
-  "generato_alle": "2026-12-11T10:08:11Z",
-  "sha256": "f0f15bbb134a23fc32163abcd0c24ab487e2d716813cc16b0120e6a3e8d8c1a5",
+  "generato_il": "2026-12-16",
+  "generato_alle": "2026-12-16T16:52:53Z",
+  "sha256": "ea1c1cde8bad1c23904cc8cba2778601d5bab5fd73a45de5d68be97e3a90bd92",
   "tabelle": [
     {
       "tabella": "admin_settings",
@@ -509,6 +509,12 @@
       "fk_verso": "schools"
     },
     {
+      "tabella": "ritardi_decisioni",
+      "not_null": true,
+      "fk_nome": "ritardi_decisioni_scuola_id_fkey",
+      "fk_verso": "schools"
+    },
+    {
       "tabella": "scrutinio_giudizio_descrittivo",
       "not_null": true,
       "fk_nome": "scrutinio_giudizio_descrittivo_scuola_id_fkey",
@@ -575,6 +581,42 @@
       "fk_verso": "schools"
     },
     {
+      "tabella": "timbrature_chiusure",
+      "not_null": true,
+      "fk_nome": "timbrature_chiusure_scuola_id_fkey",
+      "fk_verso": "schools"
+    },
+    {
+      "tabella": "timbrature_orari_sede",
+      "not_null": true,
+      "fk_nome": "timbrature_orari_sede_scuola_id_fkey",
+      "fk_verso": "schools"
+    },
+    {
+      "tabella": "timbrature_personale",
+      "not_null": true,
+      "fk_nome": "timbrature_personale_scuola_id_fkey",
+      "fk_verso": "schools"
+    },
+    {
+      "tabella": "timbrature_regole",
+      "not_null": true,
+      "fk_nome": "timbrature_regole_scuola_id_fkey",
+      "fk_verso": "schools"
+    },
+    {
+      "tabella": "timbrature_schermi",
+      "not_null": true,
+      "fk_nome": "timbrature_schermi_scuola_id_fkey",
+      "fk_verso": "schools"
+    },
+    {
+      "tabella": "turni_personale",
+      "not_null": true,
+      "fk_nome": "turni_personale_scuola_id_fkey",
+      "fk_verso": "schools"
+    },
+    {
       "tabella": "utenti",
       "not_null": true,
       "fk_nome": "utenti_scuola_id_fkey",
@@ -584,6 +626,12 @@
       "tabella": "utenti_scuole",
       "not_null": true,
       "fk_nome": "utenti_scuole_scuola_id_fkey",
+      "fk_verso": "schools"
+    },
+    {
+      "tabella": "variazioni_personale",
+      "not_null": true,
+      "fk_nome": "variazioni_personale_scuola_id_fkey",
       "fk_verso": "schools"
     },
     {

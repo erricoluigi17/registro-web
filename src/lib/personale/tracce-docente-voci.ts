@@ -22,7 +22,7 @@
 //
 // ─── IL FATTO DA CUI NASCE ──────────────────────────────────────────────────
 //
-// `utenti.id` è FK verso `auth.users(id)` con `ON DELETE CASCADE`, e 77 chiavi
+// `utenti.id` è FK verso `auth.users(id)` con `ON DELETE CASCADE`, e 101 chiavi
 // esterne puntano a `utenti(id)`. Una cancellazione vera quindi:
 //   • viene RIFIUTATA da Postgres se esiste una riga su una FK `NO ACTION`
 //     (diario, presenze, valutazioni, registro, firme, pagamenti…);
@@ -80,11 +80,11 @@ export interface VoceTraccia {
 }
 
 /**
- * IL REGISTRO — tutte e 83 le FK verso `utenti(id)`, misurate da `pg_constraint`
+ * IL REGISTRO — tutte e 101 le FK verso `utenti(id)`, misurate da `pg_constraint`
  * il 2026-09-20 (56) e il 2026-09-25 (+2: i due `eliminato_da` del cestino del
  * registro e del fascicolo), poi il 2026-10-15 (+5 per gli storici), il
  * 2026-10-31 (+14 per il CRM della segreteria), il 2026-11-01 (+1 netta per le
- * settimane del CRM) e il 2026-11-03 (+5 per le votazioni dei rappresentanti). Non dai file di migrazione: ricostruirle dai `.sql`
+ * settimane del CRM) e il 2026-11-03 (+5 per le votazioni dei rappresentanti) e il 2026-12-16 (+16 per le timbrature delle insegnanti). Non dai file di migrazione: ricostruirle dai `.sql`
  * ne trova ~46, e le dieci che mancano sono esattamente quelle che nessuno si
  * ricorda.
  */
@@ -746,6 +746,128 @@ export const TRACCE_DOCENTE: VoceTraccia[] = [
     azioneFk: 'blocca',
     pesa: true,
     chiave: 'tracciaDocenteVotazioniVotiRicevuti',
+  },
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // TIMBRATURE DELLE INSEGNANTI — censite il 2026-12-16 (PR di pulizia dopo il merge di
+  // #347), dalla fotografia rigenerata. Tutte e 16 `blocca` (nessuna cascata) e tutte
+  // PESANO: la migrazione lo scrive (`20261216120902_timbrature_insegnanti.sql`): chi ha
+  // timbrature si archivia, non si elimina. La procedura di cancellazione non tocca queste
+  // tabelle, quindi una voce che non pesasse farebbe dire all'anteprima «si cancella» su una
+  // persona che Postgres rifiuterebbe (23503). Pesano anche i turni e le decisioni sui
+  // ritardi: sono il registro di chi era atteso e di chi ha deciso.
+  // ───────────────────────────────────────────────────────────────────────────
+  {
+    tabella: 'timbrature_personale',
+    colonna: 'utente_id',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteTimbrature',
+  },
+  {
+    tabella: 'timbrature_personale',
+    colonna: 'registrata_da',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteTimbratureRegistrate',
+  },
+  {
+    tabella: 'turni_personale',
+    colonna: 'utente_id',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteTurni',
+  },
+  {
+    tabella: 'turni_personale',
+    colonna: 'creato_da',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteTurniCreati',
+  },
+  {
+    tabella: 'variazioni_personale',
+    colonna: 'utente_id',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteVariazioniOrario',
+  },
+  {
+    tabella: 'variazioni_personale',
+    colonna: 'registrata_da',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteVariazioniRegistrate',
+  },
+  {
+    tabella: 'variazioni_personale',
+    colonna: 'annullata_da',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteVariazioniAnnullate',
+  },
+  {
+    tabella: 'ritardi_decisioni',
+    colonna: 'utente_id',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteRitardiDecisi',
+  },
+  {
+    tabella: 'ritardi_decisioni',
+    colonna: 'decisa_da',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteRitardiDecisioni',
+  },
+  {
+    tabella: 'timbrature_regole',
+    colonna: 'responsabile_id',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteTimbratureResponsabile',
+  },
+  {
+    tabella: 'timbrature_regole',
+    colonna: 'aggiornata_da',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteTimbratureRegole',
+  },
+  {
+    tabella: 'timbrature_orari_sede',
+    colonna: 'creato_da',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteTimbratureOrari',
+  },
+  {
+    tabella: 'timbrature_schermi',
+    colonna: 'abbinato_da',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteTimbratureSchermi',
+  },
+  {
+    tabella: 'timbrature_chiusure',
+    colonna: 'creata_da',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteTimbratureChiusure',
+  },
+  {
+    tabella: 'timbrature_chiusure',
+    colonna: 'annullata_da',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteTimbratureChiusureAnnullate',
+  },
+  {
+    tabella: 'informative_personale_viste',
+    colonna: 'utente_id',
+    azioneFk: 'blocca',
+    pesa: true,
+    chiave: 'tracciaDocenteInformativeViste',
   },
 ]
 

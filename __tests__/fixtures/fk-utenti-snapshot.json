@@ -1,8 +1,8 @@
 {
   "_come_si_rigenera": "node __tests__/fixtures/fk-utenti-fotografia.mjs --sql | (esegui su prod) ; node __tests__/fixtures/fk-utenti-fotografia.mjs < risposta.json",
-  "generato_il": "2026-12-11",
-  "generato_alle": "2026-12-11T10:07:56Z",
-  "sha256": "01f8d39f2add859e02b6a3512632fc38244bd573e190728b5e9f6975106a9e11",
+  "generato_il": "2026-12-16",
+  "generato_alle": "2026-12-16T16:52:24Z",
+  "sha256": "e7a7e021156031354550bd80274b4be6cb723f51d68ca677bb28a1f8692da599",
   "fk": [
     {
       "tabella": "allegati_registro",
@@ -235,6 +235,11 @@
       "azione": "blocca"
     },
     {
+      "tabella": "informative_personale_viste",
+      "colonna": "utente_id",
+      "azione": "blocca"
+    },
+    {
       "tabella": "iscrizioni_decisioni",
       "colonna": "decisa_da",
       "azione": "set-null"
@@ -315,6 +320,16 @@
       "azione": "blocca"
     },
     {
+      "tabella": "ritardi_decisioni",
+      "colonna": "decisa_da",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "ritardi_decisioni",
+      "colonna": "utente_id",
+      "azione": "blocca"
+    },
+    {
       "tabella": "sblocchi_audit",
       "colonna": "dirigente_id",
       "azione": "blocca"
@@ -375,6 +390,56 @@
       "azione": "cascade"
     },
     {
+      "tabella": "timbrature_chiusure",
+      "colonna": "annullata_da",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "timbrature_chiusure",
+      "colonna": "creata_da",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "timbrature_orari_sede",
+      "colonna": "creato_da",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "timbrature_personale",
+      "colonna": "registrata_da",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "timbrature_personale",
+      "colonna": "utente_id",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "timbrature_regole",
+      "colonna": "aggiornata_da",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "timbrature_regole",
+      "colonna": "responsabile_id",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "timbrature_schermi",
+      "colonna": "abbinato_da",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "turni_personale",
+      "colonna": "creato_da",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "turni_personale",
+      "colonna": "utente_id",
+      "azione": "blocca"
+    },
+    {
       "tabella": "utenti_scuole",
       "colonna": "utente_id",
       "azione": "cascade"
@@ -392,6 +457,21 @@
     {
       "tabella": "valutazioni",
       "colonna": "maestra_id",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "variazioni_personale",
+      "colonna": "annullata_da",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "variazioni_personale",
+      "colonna": "registrata_da",
+      "azione": "blocca"
+    },
+    {
+      "tabella": "variazioni_personale",
+      "colonna": "utente_id",
       "azione": "blocca"
     },
     {

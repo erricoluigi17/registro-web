@@ -1,8 +1,8 @@
 {
   "_come_si_rigenera": "node __tests__/fixtures/indici-unici-fotografia.mjs --sql | (esegui su prod) ; node __tests__/fixtures/indici-unici-fotografia.mjs < risposta.json",
-  "generato_il": "2026-12-11",
-  "generato_alle": "2026-12-11T10:08:11Z",
-  "sha256": "d4637ebc6b9134ef59965e92a7e24bedff46f2fe60baecdb74cb7d4d90e4ef2e",
+  "generato_il": "2026-12-16",
+  "generato_alle": "2026-12-16T16:52:07Z",
+  "sha256": "28612a24f94b36559edce162e26507c4fdae0f0d09d86a99ce0837f8d5ff7bb7",
   "indici": [
     {
       "tabella": "admin_settings",
@@ -1463,6 +1463,18 @@
       ]
     },
     {
+      "tabella": "informative_personale_viste",
+      "indice": "informative_personale_viste_pkey",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "utente_id",
+        "versione"
+      ]
+    },
+    {
       "tabella": "iscrizioni_decisioni",
       "indice": "iscrizioni_decisioni_pkey",
       "parziale": false,
@@ -2739,6 +2751,17 @@
       ]
     },
     {
+      "tabella": "ritardi_decisioni",
+      "indice": "ritardi_decisioni_pkey",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "id"
+      ]
+    },
+    {
       "tabella": "sblocchi_audit",
       "indice": "sblocchi_audit_pkey",
       "parziale": false,
@@ -3155,6 +3178,118 @@
       ]
     },
     {
+      "tabella": "timbrature_chiusure",
+      "indice": "timbrature_chiusure_pkey",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "id"
+      ]
+    },
+    {
+      "tabella": "timbrature_orari_sede",
+      "indice": "timbrature_orari_sede_dal_key",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "dal",
+        "scuola_id"
+      ]
+    },
+    {
+      "tabella": "timbrature_orari_sede",
+      "indice": "timbrature_orari_sede_pkey",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "id"
+      ]
+    },
+    {
+      "tabella": "timbrature_personale",
+      "indice": "timbrature_personale_annulla_key",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": true,
+      "colonne": [
+        "annulla_id"
+      ]
+    },
+    {
+      "tabella": "timbrature_personale",
+      "indice": "timbrature_personale_id_utente_key",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "id",
+        "utente_id"
+      ]
+    },
+    {
+      "tabella": "timbrature_personale",
+      "indice": "timbrature_personale_pkey",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "id"
+      ]
+    },
+    {
+      "tabella": "timbrature_regole",
+      "indice": "timbrature_regole_pkey",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "scuola_id"
+      ]
+    },
+    {
+      "tabella": "timbrature_schermi",
+      "indice": "timbrature_schermi_impronta_key",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "impronta"
+      ]
+    },
+    {
+      "tabella": "timbrature_schermi",
+      "indice": "timbrature_schermi_pkey",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "scuola_id"
+      ]
+    },
+    {
+      "tabella": "turni_personale",
+      "indice": "turni_personale_pkey",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "id"
+      ]
+    },
+    {
       "tabella": "utenti",
       "indice": "utenti_email_key",
       "parziale": false,
@@ -3250,6 +3385,29 @@
     {
       "tabella": "valutazioni",
       "indice": "valutazioni_pkey",
+      "parziale": false,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "id"
+      ]
+    },
+    {
+      "tabella": "variazioni_personale",
+      "indice": "variazioni_personale_entrata_concordata_unica",
+      "parziale": true,
+      "con_espressioni": false,
+      "nulls_not_distinct": false,
+      "ha_colonna_nullable": false,
+      "colonne": [
+        "dal",
+        "utente_id"
+      ]
+    },
+    {
+      "tabella": "variazioni_personale",
+      "indice": "variazioni_personale_pkey",
       "parziale": false,
       "con_espressioni": false,
       "nulls_not_distinct": false,
