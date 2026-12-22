@@ -1,6 +1,16 @@
+## ⏱️ Changelog — 2026-12-22 · Gli avvisi a scomparsa si spengono con la schermata (🟡 ramo `fix/timer-allo-smontaggio`)
+
+**Stato.** 🟡 In revisione. Nessuna migrazione, nessun testo nuovo, niente cambia per chi usa l'app.
+
+**Perché.** Conferme come «Copiato» e «Salvato» spariscono da sole dopo qualche secondo. Se la persona chiudeva la schermata prima, il timer restava acceso. Nell'app era lavoro inutile; nei controlli automatici faceva diventare rosso il job Unit con tutti i test verdi (`window is not defined`): il 05/11/2026 da Protocolli, il 22/12/2026 da «Come pagare».
+
+**Cosa fa.** `useTimerSmontaggio()` (`src/lib/hooks/use-timer-smontaggio.ts`) annulla i timer in corso quando la schermata si chiude, e non ne accende se una risposta arriva dopo. Lo usano i 21 timer liberi trovati in 15 file: Protocolli, costruttore dei moduli, merchandising, anagrafica, scheda del personale, famiglie, moduli inviabili, menù mensa, armadietto, modulistica di genitori e insegnanti, compiti, IBAN e causale.
+
+**Test.** `use-timer-smontaggio.test.ts`, un caso in `ComePagare.test.tsx` che riproduce il difetto, e il controllo `__tests__/architecture/timer-allo-smontaggio.test.ts`, che vieta un `setTimeout` libero che cambia lo stato.
+
 ## 🧹 Changelog — 2026-12-22 · Pulizia dopo la retta che continua dopo il ritiro (nessuna migrazione, nessun cambiamento all'app)
 
-**Stato.** Ramo `chore/retta-ritiro-pulizia`. Solo controlli e documentazione.
+**Stato.** ✅ Unita il 22/12/2026: PR [#352](https://github.com/erricoluigi17/registro-web/pull/352) (`a1292ffe`). Solo controlli e documentazione.
 
 - Le undici fotografie del database usate dai controlli automatici sono rigenerate dalla produzione, in sola lettura. Cambiano la migrazione applicata in più (291) e le quattro colonne nuove di `frequenze`; il resto è identico.
 - `MIGRAZIONI_ATTESE_AL_MERGE` torna vuota.

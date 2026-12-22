@@ -17,6 +17,7 @@ import { Btn } from '@/components/ui/Btn';
 import { useParentIdentity } from '@/lib/auth/use-parent-identity';
 import { useDateFormat } from '@/lib/i18n/date';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 /**
  * La forma che `GET /api/locker/requests?alunno_id=` restituisce davvero.
@@ -223,6 +224,7 @@ function nextMonth(ym: string): string {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function LockerInner() {
+    const traPoco = useTimerSmontaggio();
     // Identità reale (niente ID/nome hardcoded): come le altre pagine genitore.
     const t = useTranslations('parentServizi');
     const { studentId, ready } = useParentIdentity();
@@ -281,7 +283,7 @@ function LockerInner() {
                     prevStockRef.current = signature;
                     setLastUpdated(new Date());
                     setRealtimePulse(true);
-                    setTimeout(() => setRealtimePulse(false), 2000);
+                    traPoco(() => setRealtimePulse(false), 2000);
                 }
                 setStockData(dati.stock);
                 setRequests(dati.richieste);
@@ -291,7 +293,7 @@ function LockerInner() {
         } finally {
             if (!silent) setIsLoading(false);
         }
-    }, [studentId, classeSezione]);
+    }, [studentId, classeSezione, traPoco]);
 
     // ── Fetch tabella mensile (solo per il figlio corrente) ───────────────────
     const fetchMonthly = useCallback(async (ym: string) => {
@@ -370,7 +372,7 @@ function LockerInner() {
     const showToastMsg = (msg: string) => {
         setToastMessage(msg);
         setShowToast(true);
-        setTimeout(() => setShowToast(false), 2500);
+        traPoco(() => setShowToast(false), 2500);
     };
 
     // I filtri seguono gli stati VERI della tabella: `aperta` → `presa_in_carico`

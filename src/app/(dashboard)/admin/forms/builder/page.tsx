@@ -30,6 +30,7 @@ import { PropertiesPanel } from '@/components/features/admin/forms/builder/Prope
 import type { FormSchemaConfig, FormField, FormFieldType, FormPage } from '@/types/database.types'
 import { ANAGRAFICA_GROUPS, type AnagraficaPresetField, type AnagraficaGroup } from '@/lib/forms/anagrafica-fields'
 import { publicFormUrl } from '@/lib/forms/publish'
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio'
 
 // ── Field palette definition ─────────────────────────────────
 // `labelKey` è la chiave i18n dell'etichetta; il `type` resta il valore enum.
@@ -212,6 +213,7 @@ function AnagraficaGroupSection({
 
 // ── Page ─────────────────────────────────────────────────────
 function FormBuilderInner() {
+  const traPoco = useTimerSmontaggio()
   const t = useTranslations('adminModulistica')
   // Identità staff (M4): session-only, nessun fallback demo.
   const { userId } = useSessionIdentity()
@@ -449,7 +451,7 @@ function FormBuilderInner() {
     if (!userId) {
       // Identità non risolta: segnala con lo stato di errore già previsto.
       setSaveState('error')
-      setTimeout(() => setSaveState('idle'), 3000)
+      traPoco(() => setSaveState('idle'), 3000)
       return
     }
     setSaveState('saving')
@@ -481,7 +483,7 @@ function FormBuilderInner() {
       })
       setSaveState('error')
     } finally {
-      setTimeout(() => setSaveState('idle'), 3000)
+      traPoco(() => setSaveState('idle'), 3000)
     }
   }
 
@@ -515,7 +517,7 @@ function FormBuilderInner() {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}${pub.url}`)
       setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      traPoco(() => setCopied(false), 2000)
     } catch {
       // Fallback senza Clipboard API (es. contesto non sicuro): seleziona il
       // link nell'input readonly così si copia con Cmd/Ctrl+C (M5.6).

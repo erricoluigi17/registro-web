@@ -8,6 +8,7 @@ import type { FormEvent } from 'react';
 import { Task } from '@/components/features/teacher/tasks/TaskCard';
 import { TaskFormData } from '@/components/features/teacher/tasks/TaskForm';
 import { useSessionIdentity } from '@/lib/auth/use-session-identity';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 // =============================================================================
 // Data-layer condiviso delle Attività (task staff): stato, fetch, polling,
@@ -86,6 +87,7 @@ function isLastActivityByCurrentUser(task: Task, currentUserId: string): boolean
 }
 
 export function useTasks() {
+  const traPoco = useTimerSmontaggio();
   const { userId: teacherId } = useSessionIdentity();
 
   const [activeTab, setActiveTab] = useState<TasksTab>('assigned');
@@ -326,8 +328,8 @@ export function useTasks() {
   const triggerToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
     setShowToast(msg);
     setToastType(type);
-    setTimeout(() => setShowToast(null), 3000);
-  }, []);
+    traPoco(() => setShowToast(null), 3000);
+  }, [traPoco]);
 
   // Take charge
   const handleTakeCharge = useCallback(async (taskId: string) => {

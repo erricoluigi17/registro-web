@@ -22,6 +22,7 @@ import { cx } from '@/lib/ui/cx';
 import { apriDocumento } from '@/lib/native/scarica';
 import { avvisoDocumento, esportaDocumento, type AvvisoDocumento } from '@/lib/ui/documento-segreteria';
 import { formatEuro } from '@/lib/format/valuta';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 // ============================ Tipi ============================
 type StatoRiga = 'da_ordinare' | 'ordinato' | 'arrivato' | 'consegnato' | 'annullato';
@@ -597,6 +598,7 @@ function ConsegnePanel({ userId, ordini, reload }: { userId: string | null; ordi
 interface CatForm { id: string | null; nome: string; descrizione: string; taglie: string; prezzo: string; categoria: Categoria; fornitore_id: string; prezzo_acquisto: string; attivo: boolean }
 const CAT_EMPTY: CatForm = { id: null, nome: '', descrizione: '', taglie: 'S, M, L, XL', prezzo: '', categoria: 'divisa', fornitore_id: '', prezzo_acquisto: '', attivo: true };
 function CatalogoPanel({ userId, articoli, fornitori, reload }: { userId: string | null; articoli: Articolo[]; fornitori: Fornitore[]; reload: () => void }) {
+  const traPoco = useTimerSmontaggio();
   const t = useTranslations('adminContabilita');
   const [form, setForm] = useState<CatForm>(CAT_EMPTY);
   const [saving, setSaving] = useState(false);
@@ -618,7 +620,7 @@ function CatalogoPanel({ userId, articoli, fornitori, reload }: { userId: string
     const res = form.id ? await jsend(userId, 'articoli', 'PATCH', { id: form.id, ...body }) : await jsend(userId, 'articoli', 'POST', body);
     setSaving(false);
     if (!res.ok) { setError(res.error ?? t('merchSalvataggioNonRiuscito')); return; }
-    reset(); reload(); setTick(true); window.setTimeout(() => setTick(false), 1600);
+    reset(); reload(); setTick(true); traPoco(() => setTick(false), 1600);
   };
   const toggleAttivo = async (a: Articolo) => {
     setTogglingId(a.id); setError(null);

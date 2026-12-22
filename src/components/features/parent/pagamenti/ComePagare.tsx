@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Copy, Check, Info, Landmark, Banknote, Building2, MapPin, AlertTriangle } from 'lucide-react';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { BTN_COPIA_AA, CAMPO_COPIABILE, CausaleBonifico, ETICHETTA, type VoceCausale } from './CausaleBonifico';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 /**
  * Le coordinate di UNA sede, come le compone il server (`GET /api/pagamenti` →
@@ -136,6 +137,7 @@ const SCATOLA_ICONA = 'mt-[2px] flex w-4 shrink-0 justify-center';
  *     Oggi è la prima riga DENTRO il riquadro, in tondo, con la sua icona.
  */
 export function ComePagare({ sedi, voci }: { sedi: SedeBonifico[]; voci: VoceCausale[] }) {
+    const traPoco = useTimerSmontaggio();
     const t = useTranslations('pagamenti');
     const idBase = useId();
     const [metodo, setMetodo] = useState<Metodo>('bonifico');
@@ -253,7 +255,7 @@ export function ComePagare({ sedi, voci }: { sedi: SedeBonifico[]; voci: VoceCau
             // Solo la CONFERMA svanisce da sola. L'aggiornamento è funzionale perché
             // il timer di una copia riuscita non deve cancellare l'avviso di un
             // fallimento arrivato nel frattempo.
-            setTimeout(() => setEsito((e) => (e?.ok && e.chiave === chiave ? null : e)), 2000);
+            traPoco(() => setEsito((e) => (e?.ok && e.chiave === chiave ? null : e)), 2000);
         } catch (err) {
             // `navigator.clipboard` dice di no per motivi DIVERSI e distinguibili, e
             // ognuno vuole una correzione diversa: `NotAllowedError` (permesso negato,

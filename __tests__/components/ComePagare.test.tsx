@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 
 // Solo `logClient` è finto: `nomeErrore` resta quello vero, perché è LUI la cosa
 // misurata — un mock che restituisse il nome giusto proverebbe solo sé stesso.
@@ -168,6 +168,20 @@ describe('ComePagare — bonifico o contanti, con intestatario e IBAN', () => {
         // La strada felice non scrive niente: un log a ogni copia riuscita
         // seppellirebbe le poche righe che raccontano il guasto.
         expect(logClient).not.toHaveBeenCalled();
+    });
+
+    it('schermata chiusa entro i 2 secondi: il timer della conferma non resta acceso', async () => {
+        vi.useFakeTimers();
+        try {
+            const { unmount } = render(<ComePagare sedi={[SEDE_UNO]} voci={[VOCE_UNO]} />);
+            fireEvent.click(screen.getByRole('button', { name: 'Copia l’IBAN' }));
+            await act(async () => { await Promise.resolve(); });
+            expect(screen.getByRole('button', { name: 'Copiato: IBAN' })).toBeInTheDocument();
+            unmount();
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     // ─── QUANDO GLI APPUNTI DICONO DI NO (collaudo 2026-09-05, rilievo e) ────

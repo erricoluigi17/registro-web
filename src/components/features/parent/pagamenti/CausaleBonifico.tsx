@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Copy, Check, Info, AlertTriangle } from 'lucide-react';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { formatEuro } from '@/lib/format/valuta';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 // La FORMA comune dei due bottoni di copia della card (questo e «Copia l'IBAN» di
 // `ComePagare`, che vive dentro la stessa card): una sola costante, perché due copie
@@ -260,6 +261,7 @@ export interface VoceCausale {
 // `ComePagare`). Toglie SOLO il guscio — bordo, fondo, padding — e l'occhiello:
 // due card annidate darebbero due bordi e due titoli per una cosa sola.
 export function CausaleBonifico({ voci, incorporata = false }: { voci: VoceCausale[]; incorporata?: boolean }) {
+    const traPoco = useTimerSmontaggio();
     const t = useTranslations('pagamenti');
     /**
      * L'esito dell'ultima copia: quale voce, e se è ANDATA A BUON FINE.
@@ -298,7 +300,7 @@ export function CausaleBonifico({ voci, incorporata = false }: { voci: VoceCausa
             // Solo la CONFERMA svanisce da sola. L'aggiornamento è funzionale perché
             // il timer di una copia riuscita non deve cancellare l'avviso di un
             // fallimento arrivato nel frattempo.
-            setTimeout(() => setEsito((e) => (e?.ok && e.id === id ? null : e)), 2000);
+            traPoco(() => setEsito((e) => (e?.ok && e.id === id ? null : e)), 2000);
         } catch (err) {
             // `navigator.clipboard` dice di no per motivi DIVERSI e distinguibili, e
             // ognuno vuole una correzione diversa: permesso negato, contesto non
