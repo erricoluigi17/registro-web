@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { MessageCircle, BookOpen, Camera, CalendarX2, ClipboardList, GraduationCap, Hourglass, Info } from 'lucide-react';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { withIdentity } from '@/lib/auth/current-user';
+import { PagamentiRitiratoCard } from '@/components/features/parent/home/PagamentiRitiratoCard';
 import { useParentIdentity, eMotivoNonPiuIscritto } from '@/lib/auth/use-parent-identity';
 import { useChildSchoolType } from '@/lib/auth/use-child-school-type';
 import { HeroCard } from '@/components/features/shell/HeroCard';
@@ -35,7 +36,7 @@ function ParentHomeContent() {
   // Le due frasi della schermata di cortesia stanno in `parentServizi` e non in
   // `home`: sono un testo dell'AREA famiglia, non del riquadro di benvenuto.
   const tServizi = useTranslations('parentServizi');
-  const { parentId, studentId, inAttesa, motivoAssenza, ready } = useParentIdentity();
+  const { parentId, studentId, inAttesa, motivoAssenza, rettaContinua, ready } = useParentIdentity();
   // `ready` NON si butta via: serve al ramo «figli non ancora visibili» qui sotto
   // e a `gradoIgnoto`, dove è il segno del PRIMO fotogramma — quello in cui
   // `studentId` è ancora `null` perché la risoluzione dell'identità è in volo.
@@ -131,6 +132,7 @@ function ParentHomeContent() {
             {nonPiuIscritto ? tServizi('nonPiuIscrittoTesto') : tServizi('inAttesaTesto')}
           </p>
         </div>
+        {nonPiuIscritto && rettaContinua && <PagamentiRitiratoCard parentId={parentId} />}
       </div>
     );
   }

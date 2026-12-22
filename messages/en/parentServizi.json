@@ -221,5 +221,11 @@
   "modulisticaFirmaPdfNonDisponibile": "Signature recorded, PDF unavailable",
   "modulisticaRiprovaDocumento": "Try downloading the document again",
   "modulisticaDocumentoScaricato": "Document delivered: choose where to save it",
-  "inAttesaPagamenti": "Go to payments"
+  "inAttesaPagamenti": "Go to payments",
+  "ritiratoPagamentiTitolo": "Payments",
+  "ritiratoPagamentiTesto": "As set out in the contract, monthly fees continue until the end of the school year.",
+  "ritiratoPagamentiNessuno": "There is nothing to pay at the moment.",
+  "ritiratoPagamentiDaPagare": "To pay: {importo}",
+  "ritiratoPagamentiScadenza": "First due date: {data}",
+  "ritiratoPagamentiVai": "Go to payments"
 }

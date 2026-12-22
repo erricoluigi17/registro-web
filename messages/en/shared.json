@@ -970,5 +970,14 @@
   "galleriaProgrammateTroncate": "{n, plural, one {Only the first scheduled item is shown. The others appear as this one goes out.} other {The first # scheduled items are shown. The others appear as these go out.}}",
   "galleriaProgrammateSenzaRete": "You are offline: scheduled items show up when you are back online.",
   "fotocameraNegata": "The app is not allowed to use the camera. To take a photo, open your phone settings, go to the app permissions and turn the camera on. You can always pick a photo from the gallery.",
-  "fotocameraNegataChiudi": "Close"
+  "fotocameraNegataChiudi": "Close",
+  "erroreRettaDopoRitiroNonRitirato": "This child is not withdrawn: the choice only applies after a withdrawal.",
+  "erroreRettaDopoRitiroAnnoChiuso": "The school year of the withdrawal is closed: the choice can no longer be changed.",
+  "erroreRettaDopoRitiroEsente": "This child is exempt from the fee: there is nothing to continue.",
+  "erroreRettaDopoRitiroACarico": "A sibling pays this child’s fee and keeps paying it as before.",
+  "erroreRettaDopoRitiroNonDisponibile": "The choice about the fee after withdrawal is not available yet. Try again later.",
+  "erroreRettaDopoRitiroNonSalvata": "The choice about the fee was not saved. Try again.",
+  "erroreRettaDopoRitiroNonLetta": "The choice about the fee could not be read. Try again.",
+  "erroreRetteDaIncassare": "There are fees still to be collected: until then this data cannot be deleted or anonymised. Settle the fee, or remove it from Accounting if it is not due; if “Keep paying the monthly fee until the end of the school year” is on, turn it off.",
+  "erroreRetteDaIncassareNonLette": "It was not possible to check whether there are fees to collect: nothing was changed. Try again."
 }

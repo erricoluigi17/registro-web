@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { alunniConRetteDaIncassare } from '@/lib/alunni/rette-da-incassare'
 import { eAncoraIscritto } from '@/lib/alunni/stato'
 
 /**
@@ -38,6 +39,9 @@ export type EsitoAltriFigli =
  * per esteso tredici righe più sopra («un oblio eseguito a metà è peggio di un
  * oblio fallito»), sul percorso che non ha un annulla.
  *
+ * Dal 2026-12-22 protegge anche un altro figlio RITIRATO con rette da incassare: quel genitore è chi le paga, e senza i suoi
+ * dati non si sollecita e non si fattura. Per l'oblio vale quanto un figlio iscritto.
+ *
  * Adesso un guasto di lettura ESCE come guasto, e il chiamante risponde 500: la
  * richiesta si ripete, l'adulto resta in anagrafica.
  */
@@ -65,11 +69,10 @@ export async function leggiAltriFigliIscritti(
     .in('id', altri)
   if (figliErr) return { ok: false, errore: figliErr }
 
-  return {
-    ok: true,
-    haAltriFigli: (figli ?? []).some(
-      (f: { stato: string | null; anonimizzato_il: string | null }) =>
-        eAncoraIscritto(f.stato) && !f.anonimizzato_il
-    ),
-  }
+  const vivi = ((figli ?? []) as { id: string; stato: string | null; anonimizzato_il: string | null }[]).filter((f) => !f.anonimizzato_il)
+  if (vivi.some((f) => eAncoraIscritto(f.stato))) return { ok: true, haAltriFigli: true }
+
+  const rette = await alunniConRetteDaIncassare(supabase, vivi.map((f) => f.id))
+  if (!rette.ok) return { ok: false, errore: rette.errore }
+  return { ok: true, haAltriFigli: rette.bloccati.size > 0 }
 }

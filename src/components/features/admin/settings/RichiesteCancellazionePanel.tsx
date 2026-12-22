@@ -43,6 +43,8 @@ interface Richiesta {
    * loro NON si anonimizzano (art. 17 §3 lett. b). `null` = non misurato.
    */
   alunni_registro_primaria?: number | null;
+  /** Figli con rette ancora da incassare: la richiesta resta in attesa. `null` = non misurato. */
+  alunni_rette_da_incassare?: number | null;
 }
 
 interface DryRun extends ContiOblio {
@@ -78,6 +80,8 @@ export function RichiesteCancellazionePanel({ userId }: { userId: string }) {
   const [misura, setMisura] = useState<StatoMisuraOblio>('assente');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
+  /** La richiesta aperta è ferma perché un figlio ha rette da incassare. */
+  const [inAttesaPerRette, setInAttesaPerRette] = useState(false);
   // Ciò che l'ULTIMA evasione ha lasciato in piedi: i figli col registro della
   // primaria e l'account di accesso del genitore. La richiesta sparisce
   // dall'elenco appena evasa: senza questo riquadro i due fatti vivrebbero solo
@@ -107,11 +111,14 @@ export function RichiesteCancellazionePanel({ userId }: { userId: string }) {
   // il log non sa fare è fermare la conferma, ed è ciò che si aggiunge.
   const misuraDi = useCallback(async (r: Richiesta) => {
     setDry(null);
+    setInAttesaPerRette(false);
     setMisura('in-corso');
     setBusy(true);
     try {
       const res = await fetch('/api/admin/gdpr/richieste', { method: 'POST', headers: hdr, body: JSON.stringify({ id: r.id, mode: 'dryrun' }) });
       const j = await res.json().catch(() => null);
+      // Il server la tiene in attesa: non è una misura fallita, è una risposta, e si dice perché.
+      if (res.status === 409 && (j as { codice?: unknown } | null)?.codice === 'RETTE_DA_INCASSARE') { setMisura('assente'); setInAttesaPerRette(true); return; }
       if (!res.ok || !j || typeof j !== 'object') { setMisura('fallita'); return; }
       setDry(j);
       setMisura('ok');
@@ -218,6 +225,11 @@ export function RichiesteCancellazionePanel({ userId }: { userId: string }) {
                   ) : (r.alunni_registro_primaria ?? 0) > 0 ? (
                     <span className="font-maven text-[11.5px] font-semibold text-kidville-warn-strong">{t('richiesteFigliRegistroElenco', { n: r.alunni_registro_primaria ?? 0 })}</span>
                   ) : null}
+                  {r.alunni_rette_da_incassare === null ? (
+                    <span className="font-maven text-[11.5px] text-kidville-sub">{t('richiesteRetteNonMisurate')}</span>
+                  ) : (r.alunni_rette_da_incassare ?? 0) > 0 ? (
+                    <span className="font-maven text-[11.5px] font-semibold text-kidville-warn-strong">{t('richiesteRetteDaIncassare', { n: r.alunni_rette_da_incassare ?? 0 })}</span>
+                  ) : null}
                 </button>
               );
             })}
@@ -270,6 +282,9 @@ export function RichiesteCancellazionePanel({ userId }: { userId: string }) {
                   </div>
                 ) : null}
 
+                {inAttesaPerRette && (
+                  <p role="status" className="mb-4 rounded-xl bg-kidville-warn-soft p-3.5 font-maven text-sm text-kidville-warn-strong">{t('richiesteRetteTesto')}</p>
+                )}
                 <label className="mb-1.5 block font-maven text-xs font-semibold text-kidville-muted">
                   {t('richiesteConfermaDigita')} <span className="font-mono text-kidville-error">{CONFERMA}</span>
                 </label>

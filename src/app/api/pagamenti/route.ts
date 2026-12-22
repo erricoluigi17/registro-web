@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { conClasseDiProvenienza, ritiratiPaganti } from '@/lib/anno/retta-dopo-ritiro'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/server-client'
 import { requireStaff, requireUser } from '@/lib/auth/require-staff'
@@ -399,6 +400,16 @@ export const GET = withRoute('pagamenti:GET', async (request: NextRequest) => {
     // assente sui DB non migrati (retry sopra) → residuoEffettivo lo tratta come 0.
     // Il cast ripristina l'index signature di PagamentoGetRow che lo spread perde:
     // sotto si leggono descrizione/periodo_competenza/payment_categories/alunni (→ unknown, poi cast).
+    // La segreteria trova il ritirato che paga ancora nella classe da cui viene. Se non si legge, le voci restano: manca solo la classe.
+    if (isStaff && rows.length > 0) {
+      const paganti = await ritiratiPaganti(supabase, sediAttive)
+      if (paganti && paganti.size > 0) {
+        rows = rows.map((r) => (r.alunni && paganti.has(r.alunno_id)
+          ? { ...r, alunni: conClasseDiProvenienza(r.alunni as { section_id?: string | null }, paganti.get(r.alunno_id)) }
+          : r))
+      }
+    }
+
     const rowsArricchite = rows.map((r) => ({
       ...r,
       residuo: residuoEffettivo(r),

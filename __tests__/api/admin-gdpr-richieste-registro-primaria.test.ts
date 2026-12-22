@@ -57,6 +57,7 @@ vi.mock('@/lib/gdpr/esegui', () => ({
 }))
 vi.mock('@/lib/supabase/server-client', () => ({
   createAdminClient: async () => ({
+    rpc: async () => ({ data: [], error: null }), // `alunni_con_rette_da_incassare`: nessuna retta aperta
     from: (table: string) => {
       const filtri: Record<string, unknown> = {}
       const righe = () =>

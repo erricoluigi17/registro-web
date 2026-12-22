@@ -11,6 +11,7 @@ import { contaCosaDistrugge } from '@/lib/gdpr/cosa-distrugge'
 import { leggiAltriFigliIscritti } from '@/lib/gdpr/orfano'
 import { eNonPiuIscritto, STATO_RITIRATO } from '@/lib/alunni/stato'
 import { leggiRegistroPrimaria } from '@/lib/alunni/registro-primaria'
+import { fermaSeRetteDaIncassare } from '@/lib/alunni/rette-da-incassare'
 import { contaChiaviCondivise, MOTIVO_CHIAVI_CONDIVISE, type ConChiaviCondivise } from '@/lib/gdpr/chiavi-condivise'
 import { parseBody } from '@/lib/validation/http'
 import { withRoute } from '@/lib/logging/with-route'
@@ -164,6 +165,12 @@ export const POST = withRoute('admin/gdpr/erase:POST', async (request: Request) 
         { status: 409 },
       )
     }
+
+    // Finché ci sono rette da incassare i dati servono (titolare, 2026-12-22): in `dryrun` come in `execute`.
+    const rette = await fermaSeRetteDaIncassare(supabase, {
+      alunnoId: alunno_id, operazione: OP,
+    })
+    if (rette) return rette
 
     // Genitori collegati (anagrafica reale `parents` via `student_parents`).
     //

@@ -1694,5 +1694,7 @@
   "genrErrAnteprima": "The preview could not be prepared.",
   "genrNonGenerabileInPreparazione": "This year is still being prepared: tuition can be generated once enrolment opens.",
   "genrNonGenerabileChiuso": "This year is closed: tuition can no longer be generated.",
-  "incFatturaFacoltativa": "Optional: the invoice for this payment can also be sent later."
+  "incFatturaFacoltativa": "Optional: the invoice for this payment can also be sent later.",
+  "dashRitirato": "withdrawn",
+  "reconComponiSoloRetta": "withdrawn, monthly fee items only"
 }

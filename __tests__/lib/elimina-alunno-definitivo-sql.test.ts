@@ -147,6 +147,8 @@ async function schemaMinimo(conn: PGlite) {
     ALTER TABLE public.pagamenti
       ALTER COLUMN descrizione DROP NOT NULL, ALTER COLUMN importo DROP NOT NULL, ALTER COLUMN scadenza DROP NOT NULL,
       ADD COLUMN IF NOT EXISTS parent_payment_id uuid,
+      ADD COLUMN IF NOT EXISTS sconto numeric(10,2) NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS importo_pagato numeric(10,2) NOT NULL DEFAULT 0,
       ADD CONSTRAINT pagamenti_alunno_fk FOREIGN KEY (alunno_id) REFERENCES public.alunni(id),
       ADD CONSTRAINT pagamenti_parent_fk FOREIGN KEY (parent_payment_id) REFERENCES public.pagamenti(id) ON DELETE CASCADE;
 
@@ -400,6 +402,31 @@ async function pagamento(alunno: string): Promise<string> {
   const { rows } = await db.query<{ id: string }>(`INSERT INTO public.pagamenti (alunno_id) VALUES ('${alunno}') RETURNING id`)
   return rows[0].id
 }
+
+describe('elimina_alunno_definitivo — le rette ancora da incassare', () => {
+  async function retta(alunno: string, stato: string): Promise<void> {
+    await db.exec(`
+      INSERT INTO public.pagamenti (alunno_id, stato, importo, categoria_id)
+      VALUES ('${alunno}', '${stato}', 200, (SELECT id FROM public.payment_categories WHERE slug = 'retta' LIMIT 1));
+    `)
+  }
+
+  it('una retta non pagata blocca, anche col permesso di togliere i pagamenti e anche in sola verifica', async () => {
+    await retta(DOPPIONE, 'scaduto')
+    await sentinella(DOPPIONE)
+    const prima = await impronta(DOPPIONE)
+    expect(await elimina(DOPPIONE)).toMatchObject({ ok: false, code: 'rette_da_incassare', rette: 1, continua_a_pagare: false })
+    expect(await elimina(DOPPIONE, true)).toMatchObject({ ok: false, code: 'rette_da_incassare' })
+    expect(await elimina(DOPPIONE, true, true)).toMatchObject({ ok: false, code: 'rette_da_incassare' })
+    expect(await impronta(DOPPIONE)).toEqual(prima)
+    await sentinellaIntatta(DOPPIONE)
+  })
+
+  it('una retta pagata non è «da incassare»: resta il rifiuto di sempre', async () => {
+    await retta(DOPPIONE, 'pagato')
+    expect(await elimina(DOPPIONE)).toMatchObject({ ok: false, code: 'ha_pagamenti' })
+  })
+})
 
 // [nome, la riga che blocca, la tabella in cui quella riga deve restare]
 const BLOCCHI: [string, (p: string) => string, string][] = [

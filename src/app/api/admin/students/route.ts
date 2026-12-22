@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { conClasseDiProvenienza, ritiratiPaganti, type RitiratoPagante } from '@/lib/anno/retta-dopo-ritiro';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AppUser } from '@/lib/auth/require-staff';
 import { z } from 'zod';
@@ -159,6 +160,9 @@ const getQuerySchema = z.object({
     //    Un `in_arrivo` non ha mai una sezione (lo esige il vincolo `alunni_in_arrivo_senza_sezione`),
     //    quindi non può stare fra i `frequentanti`; e `non_iscritti` lo esclude per stato.
     elenco: z.enum(['frequentanti', 'non_iscritti', 'in_arrivo']).optional(),
+    // Lo chiede solo la CONTABILITÀ, insieme a `stato=iscritto`: aggiunge i ritirati la cui retta continua fino a fine anno, con la
+    // classe di provenienza e `ritirato: true`. Le schermate didattiche non lo passano e non li vedono.
+    con_ritirati_paganti: z.literal('1').optional(),
     // Clamp identico al comportamento precedente: default 200 (limit) / 0 (offset),
     // range 1..1000; input non numerico → default, mai 400.
     limit: z.preprocess((v) => Math.min(Math.max(Number(v ?? 200) || 200, 1), 1000), z.number()),
@@ -591,7 +595,7 @@ export const GET = withRoute('admin/students:GET', async (request: NextRequest) 
     const q = parseQuery(request, getQuerySchema);
     if ('response' in q) return q.response;
     // Paginazione: limit clampato 1..1000 (default 200) + offset; shape array nudo invariata.
-    const { scuola_id: sedeChiesta, classe_sezione: classeSezione, stato, elenco, limit, offset } = q.data;
+    const { scuola_id: sedeChiesta, classe_sezione: classeSezione, stato, elenco, limit, offset, con_ritirati_paganti: conPaganti } = q.data;
 
     try {
         const supabase = await createAdminClient();
@@ -656,6 +660,11 @@ export const GET = withRoute('admin/students:GET', async (request: NextRequest) 
         ];
         // Scope multi-sede: solo i plessi attivi (selezione SedeSelector ∩ accessibili).
         const scuole = await resolveScuoleAttive(request, supabase, auth.user);
+        // Chi paga ancora dopo il ritiro: per la contabilità entra nell'elenco, per i «Non iscritti» è un'etichetta.
+        const paganti = conPaganti || elenco === 'non_iscritti' ? await ritiratiPaganti(supabase, scuole) : new Map<string, RitiratoPagante>();
+        if (paganti === null && conPaganti) {
+            return NextResponse.json({ error: 'Non è stato possibile leggere chi paga ancora la retta dopo il ritiro. Riprova.', codice: 'RETTA_DOPO_RITIRO_NON_LETTA' }, { status: 500 });
+        }
         const runQuery = () => {
             // `count: 'exact'` — il TOTALE, non la lunghezza della pagina.
             // Senza, un elenco troncato è indistinguibile da un elenco
@@ -677,7 +686,8 @@ export const GET = withRoute('admin/students:GET', async (request: NextRequest) 
             // nulla): mai «non posso filtrare, allora eccoti tutto».
             if (sedeChiesta) query = query.eq('scuola_id', sedeChiesta);
             if (classeSezione) query = query.eq('classe_sezione', classeSezione);
-            if (stato) query = query.eq('stato', stato);
+            if (stato && conPaganti && paganti && paganti.size > 0) query = query.or(`stato.eq.${stato},id.in.(${[...paganti.keys()].join(',')})`);
+            else if (stato) query = query.eq('stato', stato);
             // I TRE ELENCHI SONO DISGIUNTI (4.5.15) e insieme coprono le schede non
             // anonimizzate: `frequentanti` ha la sezione, `in_arrivo` ha lo stato
             // `in_arrivo` (e mai una sezione), `non_iscritti` è tutto il resto che
@@ -773,7 +783,9 @@ export const GET = withRoute('admin/students:GET', async (request: NextRequest) 
         const righe = ((data ?? []) as unknown as Record<string, unknown>[]).map((riga) => {
             const { note_mediche: nota, allergies: testoAllergie, allergeni: chiaviAllergeni, ...resto } = riga;
             return {
-                ...resto,
+                ...(conPaganti ? conClasseDiProvenienza(resto, paganti?.get(String(resto.id))) : resto),
+                // `null` = non si è potuto sapere: l'elenco lo dice, invece di far sembrare che non paghi nessuno.
+                ...(elenco === 'non_iscritti' ? { paga_fino_fine_anno: paganti ? paganti.has(String(resto.id)) : null } : {}),
                 ha_note_mediche: Boolean(nota),
                 ha_allergie: haAllergiaConteggiabile({
                     allergeni: (chiaviAllergeni as string[] | null) ?? null,

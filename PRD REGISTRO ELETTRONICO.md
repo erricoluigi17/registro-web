@@ -1,3 +1,34 @@
+## 💶 Changelog — 2026-12-22 · Chi ritira il bambino può continuare a pagare la retta fino a fine anno (🟡 ramo `feat/retta-dopo-ritiro`)
+
+**Stato.** 🟡 In revisione. **Una migrazione** (`20261222105135_retta_dopo_ritiro`), la applica l'integrazione al merge. Il merge aspetta il sì scritto del titolare.
+
+**Perché.** Da contratto la famiglia che ritira il bambino durante l'anno paga le rette fino alla fine di quell'anno. Prima, dopo il ritiro, le rette nuove non nascevano più.
+
+**Cosa fa.**
+- **Interruttore «Continua a pagare la retta fino a fine anno scolastico»**, spento finché nessuno lo accende. Sta nel riquadro «Sposta fra i non iscritti» e, dopo il ritiro, nella scheda del bambino, con chi l'ha cambiato e quando. Lo cambiano solo direzione e segreteria; la coordinatrice può ritirare ma non accenderlo (403 prima di qualunque scrittura).
+- **Acceso:** il bambino è ritirato per tutta la didattica, ma «Genera rette» crea le sue rette come prima (importo, scadenza, sconti, quote dei genitori separati) fino all'ultimo mese del listino. La famiglia le vede, le paga e riceve avvisi e solleciti.
+- **Spento:** tutto come prima. Spegnendolo più tardi, le rette già emesse restano e le nuove smettono.
+- **Vale solo per l'anno del ritiro**, perché sta sulla frequenza di quell'anno. Si cambia finché l'anno non è chiuso. Se il bambino torna fra gli iscritti si spegne da solo, senza rette doppie.
+- **Contabilità:** il ritirato che paga compare con la classe da cui viene e l'etichetta «Ritirato», nei filtri per classe, in «Genera mancanti» e nell'export. Dal bonifico si può creare per lui una voce nuova solo di categoria retta.
+- **Elenco «Non iscritti»:** etichetta «Paga fino a fine anno» e filtro.
+- **Home della famiglia** con il solo figlio ritirato: sotto «Nessuna iscrizione attiva» compaiono l'importo da pagare, la prima scadenza e il link ai pagamenti. Il resto dell'app resta chiuso.
+
+**Fratelli.** Il ritirato che paga conta ancora per lo sconto fratelli e, se pagava anche per un fratello, continua a farlo. Un bambino esente, o la cui retta è a carico di un fratello, non ha una retta sua: l'interruttore è bloccato e dice perché.
+
+**Dati protetti — cambia anche a interruttore spento** (decisione del titolare). Finché un ritirato ha una retta non saldata, o l'interruttore acceso, i suoi dati e quelli dei genitori non si cancellano e non si anonimizzano: `409 RETTE_DA_INCASSARE` da elimina, libera spazio, oblio e richieste delle famiglie, e rifiuto anche dentro `elimina_alunno_definitivo`. Se il controllo non si riesce a fare, non si cancella niente (`500 RETTE_DA_INCASSARE_NON_LETTE`). Si sblocca saldando la retta, o togliendola dalla Contabilità se non è dovuta, e spegnendo l'interruttore.
+
+**Schema.** Su `frequenze`: `retta_dopo_ritiro`, `retta_dopo_ritiro_il`, `retta_dopo_ritiro_da`, `retta_dopo_ritiro_section_id` (la classe di provenienza, che il ritiro toglie dalla scheda). Un vincolo ammette l'interruttore solo su una frequenza ritirata; un trigger lo spegne al rientro. Funzioni: `rette_da_generare` ridefinita con la stessa firma, `alunni_con_rette_da_incassare` nuova, `elimina_alunno_definitivo` con il solo rifiuto in più. Permessi solo a `service_role`.
+
+**Route.** `GET/POST /api/admin/students/retta-dopo-ritiro` (nuova). `archivia` accetta `continua_a_pagare`; `students` accetta `con_ritirati_paganti` e restituisce `paga_fino_fine_anno`; `parent/students` aggiunge `retta_continua`.
+
+**Log.** Ogni cambio va nel registro delle scritture (chi, quando, prima, dopo) e in un evento `pagamento`, anche quando riesce; lo spegnimento con «Riporta fra gli iscritti» ha causa `rientro` e il nome di chi l'ha fatto. Se il bambino rientra per un'altra strada (nuova domanda, trasferimento) l'interruttore lo spegne il database: restano la data sulla frequenza e una riga in `app_log`, e l'autore sta nella registrazione del rientro. Nessun nome nei log.
+
+**Database della CI non migrato.** L'interruttore non si mostra, la sua route risponde 503 `RETTA_DOPO_RITIRO_NON_DISPONIBILE`, e il resto funziona come prima.
+
+**Cosa non cambia.** I servizi mensili diversi dalla retta (mensa, post-scuola) si fermano con il ritiro. «Genera anno intero» crea subito tutti i mesi: spegnere dopo non toglie quelli già emessi. La voce «Ritirato» nella tendina Stato non è un vero ritiro: una riga accanto rimanda a «Sposta fra i non iscritti». I bambini già ritirati partono con l'interruttore spento.
+
+**Test.** `__tests__/db/retta-dopo-ritiro.test.ts` e `retta-dopo-ritiro-modulo.test.ts` (SQL vero in PGlite), `__tests__/api/admin-students-retta-dopo-ritiro.test.ts`, `rette-da-incassare-porte.test.ts`, `ritirato-pagante-contabilita.test.ts`, casi nuovi in `pagamenti-riconciliazione-componi.test.ts` e `gdpr-orfano.test.ts`, `__tests__/components/RettaDopoRitiro.test.tsx`.
+
 ## 🧹 Changelog — 2026-12-16 · Pulizia dopo le timbrature delle insegnanti e dopo la pagina `/visita` (nessuna migrazione, nessun cambiamento all'app)
 
 **Stato.** ✅ Ramo `chore/timbrature-pulizia`. Assorbe la pulizia della PR 341, rimasta ferma. Le undici fotografie del database sono rigenerate dalla produzione in sola lettura: cambiano le migrazioni applicate (285 → 290), gli indici unici (301 → 315), le chiavi verso `utenti` (85 → 101), le tabelle con `scuola_id` e FK di sede (103 → 111), le tabelle con RLS accesa (185 → 194, nessuna policy nuova) e le colonne azzerabili di `crm_schede` (+2); invariati funzioni che scrivono nel registro (75), tabelle dell'anno (46), bucket e schema delle candidature. `MIGRAZIONI_ATTESE_AL_MERGE` è vuota. Le 16 chiavi nuove verso `utenti` sono dichiarate in `tracce-docente-voci.ts` e **pesano tutte**: chi ha timbrature si archivia, non si elimina. `timbrature-pulizia` entra in `JOB_CRON` (26 ore; la PR si unisce dopo il primo battito, notte del 17/12); `timbrature-controllo` sta in `JOB_CRON_NON_SORVEGLIATI` con la ragione (chiama la route solo con una sede in orario). Le voci della pagina `/visita` e delle timbrature passano da 🟡 a ✅.
@@ -3104,6 +3135,7 @@ ora:   Retta 10 2026 K7MXN3P RSSMRA85T10Z999X Mario Rossi GIUGLIANO
 | Genitori | Mai toccati dall'eliminazione: si toglie solo il legame |
 | Foto che l'archivio non sa togliere (indirizzo non riconoscibile) | Nessuna eliminazione possibile: la finestra lo dice e manda all'assistenza (ripetere non serve) |
 | «Anonimizza» | Solo per un bambino **ritirato**: un iscritto senza sezione va prima ritirato (altrimenti la famiglia lo vedrebbe «in iscrizione» per sempre) |
+| «Paga fino a fine anno» (dal 22/12/2026, 🟡) | Etichetta e filtro per i ritirati con la retta che continua; con rette da incassare «Elimina» e «Anonimizza» sono rifiutati (`RETTE_DA_INCASSARE`) |
 | Richiesta GDPR di un genitore con un figlio che ha il registro | (decisa in esecuzione) il figlio è escluso e contato; genitore e altri figli non iscritti si anonimizzano; se resta un figlio non anonimizzato l'account di accesso del genitore resta, e il pannello lo **dice** perché la risposta alla famiglia lo citi |
 
 **Cosa cambia.**

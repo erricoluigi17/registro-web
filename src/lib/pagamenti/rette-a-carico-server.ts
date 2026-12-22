@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { ritiratiPaganti } from '@/lib/anno/retta-dopo-ritiro'
 import { logEvento } from '@/lib/logging/logger'
 import { STATO_ISCRITTO } from '@/lib/alunni/stato'
 import { formaConfronto } from '@/lib/auth/scope'
@@ -213,6 +214,10 @@ export async function caricaLegamiRetta(
   }
 
   const perId = new Map((paganti.data as RigaPagante[]).map((p) => [p.id, p]))
+  // Un pagante ritirato con «continua a pagare» acceso paga ancora per il fratello: non è l'errore «chi paga non è più iscritto».
+  // Si chiede solo se c'è un pagante ritirato; se non si legge resta l'avviso, che è il lato prudente.
+  const cEUnRitirato = [...perId.values()].some((p) => p.stato !== STATO_ISCRITTO || !!p.archiviato_il)
+  const paganoAncora = cEUnRitirato ? await ritiratiPaganti(supabase, sediPaganti) : null
   const legami: LegameRettaCompleto[] = []
   const nonVisibili: BambinoACaricoNonVisibile[] = []
   for (const r of righe) {
@@ -232,7 +237,7 @@ export async function caricaLegamiRetta(
         cognome: p.cognome ?? '',
         sesso: sessoDa(p.gender),
         classe_sezione: p.classe_sezione ?? null,
-        iscritto: p.stato === STATO_ISCRITTO && !p.archiviato_il,
+        iscritto: (p.stato === STATO_ISCRITTO && !p.archiviato_il) || paganoAncora?.has(p.id) === true,
         scuola_id: p.scuola_id ?? null,
       },
     })

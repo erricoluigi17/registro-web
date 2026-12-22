@@ -105,6 +105,8 @@ interface FiglioCtx {
     in_sede: boolean
     /** Ancora iscritto? Su un `false` la scrittura rifiuta le voci NUOVE e i ticket. */
     attivo: boolean
+    /** Ritirato che paga fino a fine anno: solo voci di categoria retta, niente ticket. */
+    solo_retta?: boolean
     saldo_ticket: number
     voci_aperte: VoceApertaDb[]
 }
@@ -1375,6 +1377,7 @@ export function ComposizioneBonifico({
                                                 {figli.map((f) => (
                                                     <option key={f.alunno_id} value={f.alunno_id} disabled={!f.attivo}>
                                                         {nomeFiglio(f)}
+                                                        {f.solo_retta ? ` — ${t('reconComponiSoloRetta')}` : ''}
                                                         {f.attivo ? '' : ` — ${t('reconComponiAlunnoNonAttivo')}`}
                                                     </option>
                                                 ))}
@@ -1505,9 +1508,9 @@ export function ComposizioneBonifico({
                                             >
                                                 <option value="">—</option>
                                                 {figli.map((f) => (
-                                                    <option key={f.alunno_id} value={f.alunno_id} disabled={!f.attivo}>
+                                                    <option key={f.alunno_id} value={f.alunno_id} disabled={!f.attivo || f.solo_retta}>
                                                         {nomeFiglio(f)}
-                                                        {f.attivo ? '' : ` — ${t('reconComponiAlunnoNonAttivo')}`}
+                                                        {f.attivo && !f.solo_retta ? '' : ` — ${t(f.solo_retta ? 'reconComponiSoloRetta' : 'reconComponiAlunnoNonAttivo')}`}
                                                     </option>
                                                 ))}
                                             </select>

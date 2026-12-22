@@ -13,6 +13,7 @@ import { logErrore, logEvento } from '@/lib/logging/logger';
 import { classeEsisteInOgniSede } from '../route';
 import { annoAttivoDiSede, campiFrequenzaDaAlunno } from '@/lib/anno/frequenze';
 import { scriviAlunnoEFrequenza, sezioneDelNome } from '@/lib/anno/scrittura';
+import { registraSpegnimentoDaRientro, rettaDopoRitiroAccesa } from '@/lib/anno/retta-dopo-ritiro';
 import { erroreAnno, rispostaFrequenzaNonScritta, rispostaScritturaIncompleta } from '@/lib/anno/errori';
 import { classeDellaFrequenzaChiusa, classeDellaFrequenzaViva, archiviatoDalPassaggio, classeRicordataDelloStessoAnno, frequenzeDellaFinestra, iscrizioniDelBambino, riapriFrequenzaNuovaDellaFinestra, riapriFrequenzaProssima, ricreaQuotaProssima } from '@/lib/anno/iscrizione-anno';
 import { PATCH_RITORNO_IN_ARRIVO } from '@/lib/anno/domanda-anno-prossimo';
@@ -491,6 +492,9 @@ export const POST = withRoute('admin/students/riattiva:POST', async (request: Ne
                 logEvento('anno-scolastico', 'warn', { tipo: 'riattiva-finestra-frequenza-nuova-senza-classe', operazione: 'admin/students/riattiva:POST', alunno: alunnoId });
             }
         }
+        // «Continua a pagare la retta»: chi torna a frequentare paga la retta di sempre, e il database spegne l'interruttore appena la frequenza non è
+        // più `ritirato`. Si legge PRIMA, per poter registrare chi l'ha spento.
+        const rettaAccesa = await rettaDopoRitiroAccesa(supabase, { alunnoId, annoSedeId: annoDiScrittura });
         const esitoScrittura = await scriviAlunnoEFrequenza(
             supabase,
             { alunnoId, annoSedeId: annoDiScrittura, campi: campiFreq, classeSezione: classeDaScrivere },
@@ -546,6 +550,7 @@ export const POST = withRoute('admin/students/riattiva:POST', async (request: Ne
             },
             valoreDopo: aggiornamento,
         });
+        if (rettaAccesa) await registraSpegnimentoDaRientro(supabase, { alunnoId, frequenza: rettaAccesa, attore: auth.user });
 
         /**
          * La classe che il bambino ha ADESSO — la sola cosa che la scheda e il log

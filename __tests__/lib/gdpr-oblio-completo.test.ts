@@ -261,6 +261,7 @@ function makeFake(cfg: Cfg) {
     // L'oblio dei video in volo (`video_intent_oblio_alunno`): niente da togliere. Vedi `makeFakeBucket`.
     // Dal 3.6 le scritture del registro dell'anno passano da `anno_oblio_scrivi`: il finto le registra come prima.
     rpc: async (nome: string, args: Record<string, unknown>) => {
+      if (nome === 'alunni_con_rette_da_incassare') return { data: [], error: null }
       if (nome === 'anno_oblio_scrivi') {
         if (args.p_azione === 'delete') deleted.push({ table: String(args.p_tabella), ids: args.p_valori })
         if (args.p_azione === 'update') updates.push({ table: args.p_tabella, ...(args.p_set as object) })
@@ -455,6 +456,7 @@ vi.mock('@/lib/supabase/server-client', () => ({
     // L'oblio dei video in volo (`video_intent_oblio_alunno`): niente da togliere.
     // Dal 3.6 la UPDATE della domanda passa da `anno_oblio_scrivi`: il finto la registra in `updates` come prima.
     rpc: async (nome: string, args: Record<string, unknown>) => {
+      if (nome === 'alunni_con_rette_da_incassare') return { data: [], error: null }
       if (nome === 'anno_oblio_scrivi') {
         if (args.p_azione === 'update') h.updates.push({ table: args.p_tabella, ...(args.p_set as object) })
         return { data: (args.p_valori as unknown[]).length, error: null }

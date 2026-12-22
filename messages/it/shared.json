@@ -970,5 +970,14 @@
   "galleriaProgrammateTroncate": "{n, plural, one {È mostrato solo il primo contenuto programmato. Gli altri compaiono man mano che questo esce.} other {Sono mostrati i primi # contenuti programmati. Gli altri compaiono man mano che questi escono.}}",
   "galleriaProgrammateSenzaRete": "Sei senza rete: i contenuti programmati si vedono quando torni in linea.",
   "fotocameraNegata": "La fotocamera non è consentita all’app. Per scattare una foto apri le impostazioni del telefono, vai nelle autorizzazioni dell’app e attiva la fotocamera. Puoi sempre scegliere una foto dalla galleria.",
-  "fotocameraNegataChiudi": "Chiudi"
+  "fotocameraNegataChiudi": "Chiudi",
+  "erroreRettaDopoRitiroNonRitirato": "Il bambino non risulta ritirato: la scelta vale solo dopo il ritiro.",
+  "erroreRettaDopoRitiroAnnoChiuso": "L’anno scolastico del ritiro è chiuso: la scelta non si può più cambiare.",
+  "erroreRettaDopoRitiroEsente": "Il bambino è esente dalla retta: non c’è niente da far continuare.",
+  "erroreRettaDopoRitiroACarico": "La retta di questo bambino la paga un fratello o una sorella: continua a pagarla come prima.",
+  "erroreRettaDopoRitiroNonDisponibile": "La scelta sulla retta dopo il ritiro non è ancora disponibile. Riprova più tardi.",
+  "erroreRettaDopoRitiroNonSalvata": "La scelta sulla retta non è stata salvata. Riprova.",
+  "erroreRettaDopoRitiroNonLetta": "Non è stato possibile leggere la scelta sulla retta. Riprova.",
+  "erroreRetteDaIncassare": "Ci sono rette ancora da incassare: finché restano, questi dati non si cancellano e non si anonimizzano. Salda la retta, oppure toglila dalla Contabilità se non è dovuta; se «Continua a pagare la retta fino a fine anno» è acceso, spegnilo.",
+  "erroreRetteDaIncassareNonLette": "Non è stato possibile controllare se ci sono rette da incassare: non è stato toccato niente. Riprova."
 }

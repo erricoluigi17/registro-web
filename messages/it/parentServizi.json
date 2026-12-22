@@ -221,5 +221,11 @@
   "modulisticaFirmaPdfNonDisponibile": "Firma registrata, PDF non disponibile",
   "modulisticaRiprovaDocumento": "Riprova a scaricare il documento",
   "modulisticaDocumentoScaricato": "Documento consegnato: scegli dove salvarlo",
-  "inAttesaPagamenti": "Vai ai pagamenti"
+  "inAttesaPagamenti": "Vai ai pagamenti",
+  "ritiratoPagamentiTitolo": "Pagamenti",
+  "ritiratoPagamentiTesto": "Come previsto dal contratto, le rette continuano fino alla fine dell’anno scolastico.",
+  "ritiratoPagamentiNessuno": "Al momento non c’è niente da pagare.",
+  "ritiratoPagamentiDaPagare": "Da pagare: {importo}",
+  "ritiratoPagamentiScadenza": "Prima scadenza: {data}",
+  "ritiratoPagamentiVai": "Vai ai pagamenti"
 }

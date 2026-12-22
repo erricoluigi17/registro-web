@@ -41,6 +41,8 @@ const h = vi.hoisted(() => ({
   alunni: [] as Record<string, unknown>[],
   alunniError: null as { code?: string; message?: string } | null,
   schools: [] as { id: string; nome: string }[],
+  /** I ritirati con «continua a pagare la retta» acceso. Vuoto è il caso di sempre. */
+  frequenze: [] as Record<string, unknown>[],
   /** `student_parents` — il ponte ANAGRAFICO: dà direttamente il `parents.id`. */
   studentParents: [] as { parent_id: string; student_id: string }[],
   studentParentsError: null as { code?: string; message?: string } | null,
@@ -102,6 +104,8 @@ vi.mock('@/lib/supabase/server-client', () => ({
           return { data: h.alunni, error: h.alunniError }
         }
         if (tabella === 'schools') return { data: h.schools, error: null }
+        if (tabella === 'frequenze') return { data: h.frequenze, error: null }
+        if (tabella === 'anni_sede') return { data: [{ id: 'anno-1', stato: 'corrente' }], error: null }
         // I DUE PONTI genitore↔bambino. Il finto client ignora i filtri: le
         // fixture si scrivono corte apposta, una per caso.
         if (tabella === 'student_parents') return { data: h.studentParents, error: h.studentParentsError }
@@ -236,6 +240,7 @@ beforeEach(() => {
     { id: CAT_MENSA, slug: 'mensa' },
   ]
   h.categorieError = null
+  h.frequenze = []
   h.letture = []
 })
 
@@ -397,6 +402,27 @@ describe('componi — alunni non attivi (obbligo 1)', () => {
     expect(res.status).toBe(403)
     expect((await res.json()).codice).toBe('CONCILIAZIONE_ALUNNO_NON_ATTIVO')
     expect(h.rpcCalls).toHaveLength(0)
+  })
+
+  describe('ritirato che continua a pagare la retta fino a fine anno', () => {
+    beforeEach(() => {
+      h.alunni = [{ id: AL1, scuola_id: SEDE_A, stato: 'ritirato', anonimizzato_il: null }]
+      h.frequenze = [{ alunno_id: AL1, anno_sede_id: 'anno-1', retta_dopo_ritiro_section_id: null }]
+    })
+
+    it('una voce nuova di categoria retta passa', async () => {
+      h.categorie = [{ id: CAT, slug: 'retta' }]
+      const res = await post(conVoceNuova)
+      expect(res.status).toBe(200)
+      expect(h.rpcCalls).toHaveLength(1)
+    })
+
+    it('una voce di un’altra categoria resta rifiutata: è solo la retta che continua', async () => {
+      h.categorie = [{ id: CAT, slug: 'gita' }]
+      const res = await post(conVoceNuova)
+      expect(res.status).toBe(403)
+      expect(h.rpcCalls).toHaveLength(0)
+    })
   })
 
   it('alunno ANONIMIZZATO dall\'oblio GDPR → 403, nessuna RPC', async () => {

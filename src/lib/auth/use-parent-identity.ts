@@ -77,6 +77,8 @@ export interface ParentIdentity {
    * ieri.
    */
   motivoAssenza: MotivoFiglioNascosto | null;
+  /** Il figlio è ritirato ma la famiglia paga la retta fino a fine anno. */
+  rettaContinua?: boolean;
   ready: boolean; // false finché l'auto-resolve non è completato
 }
 
@@ -139,6 +141,8 @@ export interface EsitoFigli {
    * (client più nuovo del server, lettura guastata): il pannello resta quello di sempre. Vale solo dentro `inAttesa`.
    */
   ingressoFuturo: string | null;
+  /** Il figlio è ritirato ma la famiglia paga la retta fino a fine anno: la home mostra i pagamenti. */
+  rettaContinua?: boolean;
 }
 
 const FORMA_DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -221,7 +225,7 @@ async function caricaFigli(parentId: string): Promise<EsitoFigli | null> {
   const ingressoFuturo = inAttesa && typeof body.ingresso_futuro === 'string' && FORMA_DATA.test(body.ingresso_futuro)
     ? body.ingresso_futuro
     : null;
-  return { figli, senzaFigli, inAttesa, motivoAssenza: inAttesa ? leggiMotivoAssenza(body.motivo_assenza) : null, ingressoFuturo };
+  return { figli, senzaFigli, inAttesa, motivoAssenza: inAttesa ? leggiMotivoAssenza(body.motivo_assenza) : null, ingressoFuturo, ...(inAttesa && body.retta_continua === true ? { rettaContinua: true } : {}) };
 }
 
 /**
@@ -354,6 +358,7 @@ export function useParentIdentity(): ParentIdentity {
   const [inAttesa, setInAttesa] = useState<boolean>(false);
   const [senzaFigli, setSenzaFigli] = useState<boolean>(false);
   const [motivoAssenza, setMotivoAssenza] = useState<MotivoFiglioNascosto | null>(null);
+  const [rettaContinua, setRettaContinua] = useState(false);
   const [studentReady, setStudentReady] = useState<boolean>(false);
   const ripresa = useRipresaApp();
 
@@ -402,11 +407,12 @@ export function useParentIdentity(): ParentIdentity {
       setInAttesa(lettura !== null && lettura.inAttesa);
       setSenzaFigli(lettura !== null && lettura.senzaFigli);
       setMotivoAssenza(lettura !== null ? lettura.motivoAssenza : null);
+      setRettaContinua(lettura?.rettaContinua === true);
       setStudentReady(true);
     };
     void resolve();
     return () => { cancelled = true; };
   }, [session.ready, session.userId, searchParams, ripresa]);
 
-  return { parentId: session.userId, studentId, figliIds, inAttesa, senzaFigli, motivoAssenza, ready: session.ready && studentReady };
+  return { parentId: session.userId, studentId, figliIds, inAttesa, senzaFigli, motivoAssenza, rettaContinua, ready: session.ready && studentReady };
 }

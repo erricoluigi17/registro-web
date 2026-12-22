@@ -149,7 +149,8 @@ export function clienteSuPglite(db: PGlite) {
     from: (tabella: string) => new Query(db, tabella),
     async rpc(nome: string, args: Record<string, unknown> = {}): Promise<Risultato> {
       const chiavi = Object.keys(args)
-      const params = chiavi.map((k) => param(args[k]))
+      // un elenco passa com'è: PGlite lo traduce secondo il tipo del parametro (`uuid[]` o `jsonb`)
+      const params = chiavi.map((k) => (Array.isArray(args[k]) ? args[k] : param(args[k])))
       const testo = `SELECT * FROM public.${ident(nome)}(${chiavi.map((k, i) => `${ident(k)} => $${i + 1}`).join(', ')})`
       await db.exec('SAVEPOINT finto_rpc')
       try {

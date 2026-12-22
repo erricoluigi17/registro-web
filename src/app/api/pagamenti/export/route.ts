@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { ritiratiPaganti } from '@/lib/anno/retta-dopo-ritiro'
 import { z } from 'zod'
 import * as XLSX from 'xlsx'
 import { createAdminClient } from '@/lib/supabase/server-client'
@@ -82,6 +83,7 @@ interface RigaPagamento {
   stato: string | null
   tipo: string
   fattura_stato: string | null
+  alunno_id?: string | null
   alunni?: { nome?: string; cognome?: string; classe_sezione?: string | null } | null
   payment_categories?: { nome?: string } | null
 }
@@ -191,6 +193,15 @@ export const GET = withRoute('pagamenti/export:GET', async (request: NextRequest
     // PostgREST non scarta la voce il cui alunno è fuori dalle sezioni, le mette
     // soltanto `alunni: null` — e l'export «della Sezione A» conterrebbe tutta la
     // sede. Senza filtro resta il join normale, così le voci senza alunno restano.
+    // Il ritirato che paga ancora non ha più una classe sulla scheda: nell'export sta in quella da cui viene, come a schermo.
+    const paganti = await ritiratiPaganti(supabase, sediPerimetro)
+    if (!paganti) {
+      return NextResponse.json(
+        { error: 'Non è stato possibile leggere chi paga ancora la retta dopo il ritiro. Riprova.', codice: 'RETTA_DOPO_RITIRO_NON_LETTA' },
+        { status: 500 },
+      )
+    }
+    const pagantiDelleClassi = sectionIds ? [...paganti].filter(([, p]) => p.section_id && sectionIds.includes(p.section_id)).map(([id]) => id) : []
     const embedAlunni = sectionIds
       ? 'alunni!inner ( nome, cognome, classe_sezione, section_id )'
       : 'alunni ( nome, cognome, classe_sezione )'
@@ -202,7 +213,7 @@ export const GET = withRoute('pagamenti/export:GET', async (request: NextRequest
       let query = supabase
         .from('pagamenti')
         .select(`
-          scuola_id, descrizione, importo, importo_pagato, scadenza, periodo_competenza, stato, tipo, fattura_stato,
+          scuola_id, alunno_id, descrizione, importo, importo_pagato, scadenza, periodo_competenza, stato, tipo, fattura_stato,
           payment_categories ( nome ),
           ${embedAlunni}
         `)
@@ -210,7 +221,9 @@ export const GET = withRoute('pagamenti/export:GET', async (request: NextRequest
         .order('scadenza', { ascending: true })
       if (stato) query = query.eq('stato', stato)
       if (categoriaId) query = query.eq('categoria_id', categoriaId)
-      if (sectionIds) query = query.in('alunni.section_id', sectionIds)
+      if (sectionIds && pagantiDelleClassi.length > 0) {
+        query = query.or(`section_id.in.(${sectionIds.join(',')}),id.in.(${pagantiDelleClassi.join(',')})`, { referencedTable: 'alunni' })
+      } else if (sectionIds) query = query.in('alunni.section_id', sectionIds)
       return query
     }
 
@@ -224,7 +237,9 @@ export const GET = withRoute('pagamenti/export:GET', async (request: NextRequest
         // K2 — prima colonna: con più plessi è la prima cosa che serve sapere.
         Sede: p.scuola_id ? (nomiSedi.get(p.scuola_id) ?? '') : '',
         Alunno: [p.alunni?.nome, p.alunni?.cognome].filter(Boolean).join(' '),
-        Sezione: p.alunni?.classe_sezione ?? '',
+        Sezione: p.alunno_id && paganti.has(p.alunno_id)
+          ? [paganti.get(p.alunno_id)!.classe_sezione, '(ritirato)'].filter(Boolean).join(' ')
+          : (p.alunni?.classe_sezione ?? ''),
         Categoria: p.payment_categories?.nome ?? '',
         Descrizione: p.descrizione,
         Scadenza: p.scadenza ?? '',

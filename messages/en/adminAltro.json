@@ -868,5 +868,10 @@
   "ricevutiRettaPlaceholderListino": "empty = price list fee",
   "ricevutiErroreClasseMancante": "Choose this child’s class.",
   "ricevutiErroreRettaMancante": "Enter the monthly fee, or pick the sibling who pays it.",
-  "ricevutiImportNonRiuscito": "The application was not accepted: it stays pending."
+  "ricevutiImportNonRiuscito": "The application was not accepted: it stays pending.",
+  "oblioRetteDaIncassareBadge": "Fees to collect",
+  "oblioRetteDaIncassareTesto": "This child has fees still to be collected: until then the child’s and the parents’ records cannot be anonymised. Settle the fee, or remove it from Accounting if it is not due; if “Keep paying the monthly fee until the end of the school year” is on in the record, turn it off.",
+  "richiesteRetteDaIncassare": "On hold: {n, plural, one {# child has} other {# children have}} fees still to be collected.",
+  "richiesteRetteNonMisurate": "It was not possible to check whether there are fees to collect.",
+  "richiesteRetteTesto": "The request stays on hold: there are fees still to be collected. Settle the fee, or remove it from Accounting if it is not due, then open the request again."
 }

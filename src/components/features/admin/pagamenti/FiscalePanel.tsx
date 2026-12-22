@@ -83,7 +83,7 @@ export function FiscalePanel({ userId, scuolaId }: Props) {
     useEffect(() => {
         // Con più sedi niente `scuola_id`: la route restringe alle sedi attive dell'utente.
         const sede = scuolaId ? `&scuola_id=${encodeURIComponent(scuolaId)}` : '';
-        fetch(`/api/admin/students?stato=iscritto${sede}&limit=${LIMITE_ELENCO_ALUNNI}`, { headers: hdr(userId) })
+        fetch(`/api/admin/students?stato=iscritto&con_ritirati_paganti=1${sede}&limit=${LIMITE_ELENCO_ALUNNI}`, { headers: hdr(userId) })
             .then((r) => r.json())
             .then((d) => {
                 const lista: Alunno[] = Array.isArray(d) ? d : (d.data || []);
