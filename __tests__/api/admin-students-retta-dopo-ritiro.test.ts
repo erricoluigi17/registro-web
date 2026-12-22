@@ -33,6 +33,14 @@ vi.mock('@/lib/anno/retta-dopo-ritiro', async (vera) => ({
   ...(await vera<typeof import('@/lib/anno/retta-dopo-ritiro')>()),
   cambiaRettaDopoRitiro: h.cambia, leggiRettaDopoRitiro: h.leggi, rettaDopoRitiroAccesa: h.accesa, registraSpegnimentoDaRientro: h.rientro,
 }))
+// Il rientro legge anno e finestra: qui si resta fuori dalla finestra, come nel test storico di `riattiva`.
+vi.mock('@/lib/anno/iscrizione-anno', async (vera) => ({
+  ...(await vera<typeof import('@/lib/anno/iscrizione-anno')>()),
+  frequenzeDellaFinestra: async () => ({ ok: true, nellaFinestra: false }),
+  archiviatoDalPassaggio: async () => ({ ok: true, si: false }),
+  classeRicordataDelloStessoAnno: async () => ({ ok: true, stesso: true }),
+}))
+vi.mock('@/lib/anno/frequenze', async (vera) => ({ ...(await vera<typeof import('@/lib/anno/frequenze')>()), annoAttivoDiSede: async () => null }))
 
 import { GET, POST } from '@/app/api/admin/students/retta-dopo-ritiro/route'
 import { POST as ARCHIVIA } from '@/app/api/admin/students/archivia/route'

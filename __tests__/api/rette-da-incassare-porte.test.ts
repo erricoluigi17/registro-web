@@ -67,7 +67,7 @@ const datiToccati = () => (h.scritture as Scrittura[]).filter((s) => s.tabella !
 
 const PORTE: [string, () => Promise<Response>][] = [
   ['elimina, anteprima', () => ELIMINA(richiesta({ alunno_id: ALUNNO, mode: 'dryrun' }))],
-  ['elimina, esecuzione con i pagamenti', () => ELIMINA(richiesta({ alunno_id: ALUNNO, mode: 'execute', scelta: 'elimina_tutto' }))],
+  ['elimina, esecuzione con i pagamenti', () => ELIMINA(richiesta({ alunno_id: ALUNNO, mode: 'execute', scelta: 'elimina_con_pagamenti' }))],
   ['libera spazio, anteprima', () => SPAZIO(richiesta({ alunno_id: ALUNNO, mode: 'dryrun' }))],
   ['libera spazio, esecuzione', () => SPAZIO(richiesta({ alunno_id: ALUNNO, mode: 'execute', confirm: 'PROVA FINTO' }))],
   ['oblio, anteprima', () => ERASE(richiesta({ alunno_id: ALUNNO, mode: 'dryrun' }))],
