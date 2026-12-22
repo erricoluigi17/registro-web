@@ -1,6 +1,18 @@
-## 💶 Changelog — 2026-12-22 · Chi ritira il bambino può continuare a pagare la retta fino a fine anno (🟡 ramo `feat/retta-dopo-ritiro`)
+## 🧹 Changelog — 2026-12-22 · Pulizia dopo la retta che continua dopo il ritiro (nessuna migrazione, nessun cambiamento all'app)
 
-**Stato.** 🟡 In revisione. **Una migrazione** (`20261222105135_retta_dopo_ritiro`), la applica l'integrazione al merge. Il merge aspetta il sì scritto del titolare.
+**Stato.** Ramo `chore/retta-ritiro-pulizia`. Solo controlli e documentazione.
+
+- Le undici fotografie del database usate dai controlli automatici sono rigenerate dalla produzione, in sola lettura. Cambiano la migrazione applicata in più (291) e le quattro colonne nuove di `frequenze`; il resto è identico.
+- `MIGRAZIONI_ATTESE_AL_MERGE` torna vuota.
+- La voce della PR #351 e la riga «Paga fino a fine anno» passano a ✅.
+
+## 💶 Changelog — 2026-12-22 · Chi ritira il bambino può continuare a pagare la retta fino a fine anno (✅ in produzione)
+
+**Stato.** ✅ In produzione dal 22/12/2026: PR [#351](https://github.com/erricoluigi17/registro-web/pull/351) unita (`fcfd0a79`) dopo il sì scritto del titolare. **Una migrazione** (`20261222105135_retta_dopo_ritiro`), applicata dall'integrazione al merge e registrata una volta sola.
+
+**Verificato in produzione lo stesso giorno, in sola lettura.** Le rette da generare sono identiche prima e dopo la migrazione in ogni sede (stesse righe, stessi bambini, stessi totali, stessa impronta); zero interruttori accesi; quattro colonne e due trigger presenti; le sei funzioni toccate le esegue solo `service_role`; nessun errore negli avvisi di sicurezza di Supabase. Cinque ritirati hanno rette da incassare, quindi oggi non si possono eliminare né anonimizzare.
+
+**Provato sul database con un bambino della Demo**, in una transazione annullata alla fine: iscritto 7 mesi da generare; ritirato a interruttore spento 0; acceso di nuovo 7, stesso totale, fino a giugno; eliminazione rifiutata; al rientro l'interruttore si spegne da solo e i mesi restano 7. Dopo la prova `demo_controllo` è a posto su 19 controlli. **Non ancora provate a mano**, su un caso vero, le schermate della segreteria e la home della famiglia: le coprono i test automatici.
 
 **Perché.** Da contratto la famiglia che ritira il bambino durante l'anno paga le rette fino alla fine di quell'anno. Prima, dopo il ritiro, le rette nuove non nascevano più.
 
@@ -3135,7 +3147,7 @@ ora:   Retta 10 2026 K7MXN3P RSSMRA85T10Z999X Mario Rossi GIUGLIANO
 | Genitori | Mai toccati dall'eliminazione: si toglie solo il legame |
 | Foto che l'archivio non sa togliere (indirizzo non riconoscibile) | Nessuna eliminazione possibile: la finestra lo dice e manda all'assistenza (ripetere non serve) |
 | «Anonimizza» | Solo per un bambino **ritirato**: un iscritto senza sezione va prima ritirato (altrimenti la famiglia lo vedrebbe «in iscrizione» per sempre) |
-| «Paga fino a fine anno» (dal 22/12/2026, 🟡) | Etichetta e filtro per i ritirati con la retta che continua; con rette da incassare «Elimina» e «Anonimizza» sono rifiutati (`RETTE_DA_INCASSARE`) |
+| «Paga fino a fine anno» (dal 22/12/2026, ✅) | Etichetta e filtro per i ritirati con la retta che continua; con rette da incassare «Elimina» e «Anonimizza» sono rifiutati (`RETTE_DA_INCASSARE`) |
 | Richiesta GDPR di un genitore con un figlio che ha il registro | (decisa in esecuzione) il figlio è escluso e contato; genitore e altri figli non iscritti si anonimizzano; se resta un figlio non anonimizzato l'account di accesso del genitore resta, e il pannello lo **dice** perché la risposta alla famiglia lo citi |
 
 **Cosa cambia.**

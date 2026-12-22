@@ -486,9 +486,12 @@ export function posterioriCheContengono(
 // verso `utenti` 85 -> 101 (+16, tutte «blocca»); tabelle con `scuola_id` e FK di sede 103 -> 111 (+8; `informative_personale_viste` non ha la sede); tabelle con
 // RLS accesa 185 -> 194 (+9, nessuna policy: 40 invariate); colonne azzerabili di `crm_schede` +2 (`non_comunicare_annunci`, `non_comunicare_annunci_il`).
 // Invariate: funzioni che scrivono nel registro (75), tabelle dell'anno (46), bucket, schema delle candidature.
-export const MIGRAZIONI_ATTESE_AL_MERGE: Readonly<Record<string, string>> = {
-  '20261222105135_retta_dopo_ritiro.sql': 'Retta dopo il ritiro: quattro colonne e due vincoli su `frequenze` (una chiave esterna verso `sections`, nessuna verso utenti), due trigger e le funzioni delle rette. L’integrazione la applica al merge; fotografie da rigenerare nella PR-B.',
-}
+// SVUOTATA il 22/12/2026 (PR di pulizia dopo il merge di #351, `fcfd0a79`): `20261222105135_retta_dopo_ritiro` è registrata in produzione, una riga sola con la
+// version del file, e le undici fotografie sono rigenerate dal database (sola lettura). Cambiano: migrazioni 290 -> 291; colonne di `frequenze` +4
+// (`retta_dopo_ritiro`, `retta_dopo_ritiro_da`, `retta_dopo_ritiro_il`, `retta_dopo_ritiro_section_id`). Invariate, contenuto e impronta: chiavi verso `utenti`
+// (101), indici unici (315), tabelle con `scuola_id` e FK di sede (111), policy (40), tabelle dell'anno (46), funzioni che scrivono nel registro (75), bucket,
+// schema delle candidature.
+export const MIGRAZIONI_ATTESE_AL_MERGE: Readonly<Record<string, string>> = {}
 
 /**
  * Le posteriori che una guardia deve segnalare: quelle che `riconosci` vede, MENO i file

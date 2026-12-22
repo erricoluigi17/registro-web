@@ -1,7 +1,7 @@
 {
   "_come_si_rigenera": "node __tests__/fixtures/indici-unici-fotografia.mjs --sql | (esegui su prod) ; node __tests__/fixtures/indici-unici-fotografia.mjs < risposta.json",
-  "generato_il": "2026-12-16",
-  "generato_alle": "2026-12-16T16:52:07Z",
+  "generato_il": "2026-12-22",
+  "generato_alle": "2026-12-22T13:05:01Z",
   "sha256": "28612a24f94b36559edce162e26507c4fdae0f0d09d86a99ce0837f8d5ff7bb7",
   "indici": [
     {
