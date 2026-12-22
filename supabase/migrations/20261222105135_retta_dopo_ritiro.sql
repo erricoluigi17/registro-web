@@ -497,6 +497,8 @@ begin
 end;
 $function$;
     $def$;
+    REVOKE ALL ON FUNCTION public.elimina_alunno_definitivo(uuid, boolean, boolean) FROM PUBLIC, anon, authenticated;
+    GRANT EXECUTE ON FUNCTION public.elimina_alunno_definitivo(uuid, boolean, boolean) TO service_role;
   END IF;
 END
 $do$;

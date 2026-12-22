@@ -170,6 +170,8 @@ export interface AlunnoArchiviato {
     archiviato_il?: string | null;
     archiviato_classe_sezione?: string | null;
     spazio_liberato_il?: string | null;
+    /** La famiglia paga la retta fino a fine anno. `null` = non si è potuto leggere; assente = server precedente. */
+    paga_fino_fine_anno?: boolean | null;
 }
 
 export interface EsitoAlunniArchiviati {
@@ -409,6 +411,8 @@ export function AlunniArchiviatiView({ esito, ruolo, userId, sezioni = NESSUNA_S
     const { dataBreve } = useDateFormat();
 
     const [cerca, setCerca] = useState('');
+    /** Filtro: solo chi paga la retta fino a fine anno. */
+    const [soloPaganti, setSoloPaganti] = useState(false);
     /**
      * Il bambino su cui è aperto il riquadro di «Libera spazio». `null` = chiuso.
      *
@@ -450,12 +454,18 @@ export function AlunniArchiviatiView({ esito, ruolo, userId, sezioni = NESSUNA_S
         [sedi, t],
     );
 
+    const quantiPaganti = esito.righe.filter((r) => r.paga_fino_fine_anno === true).length;
+    const pagantiNonLetti = esito.righe.some((r) => r.paga_fino_fine_anno === null);
+    // Se l'ultimo pagante esce dall'elenco il filtro sparisce con lui: non deve restare acceso e nascosto.
+    const filtroPaganti = soloPaganti && quantiPaganti > 0;
+
     const visibili = useMemo(() => {
         const testo = cerca.trim().toLowerCase();
+        const righe = filtroPaganti ? esito.righe.filter((r) => r.paga_fino_fine_anno === true) : esito.righe;
         const filtrate =
             testo === ''
-                ? [...esito.righe]
-                : esito.righe.filter((r) =>
+                ? [...righe]
+                : righe.filter((r) =>
                       [r.cognome, r.nome].some((c) => typeof c === 'string' && c.toLowerCase().includes(testo)),
                   );
         return filtrate.sort((a, b) => {
@@ -464,7 +474,7 @@ export function AlunniArchiviatiView({ esito, ruolo, userId, sezioni = NESSUNA_S
             const nomi = (a.nome ?? '').localeCompare(b.nome ?? '', 'it');
             return nomi !== 0 ? nomi : a.id.localeCompare(b.id);
         });
-    }, [esito.righe, cerca]);
+    }, [esito.righe, cerca, filtroPaganti]);
 
     /**
      * I DUE GRUPPI, con UN predicato solo: ritirato è `eNonPiuIscritto`, e tutto
@@ -763,6 +773,13 @@ export function AlunniArchiviatiView({ esito, ruolo, userId, sezioni = NESSUNA_S
                         className="w-full rounded-input border-2 border-kidville-line py-2.5 pl-10 pr-4 font-maven text-sm text-kidville-ink transition-colors focus:border-kidville-green focus:outline-none focus:ring-2 focus:ring-kidville-green/15"
                     />
                 </label>
+                {quantiPaganti > 0 && (
+                    <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 font-maven text-sm text-kidville-ink">
+                        <input type="checkbox" checked={filtroPaganti} onChange={(e) => setSoloPaganti(e.target.checked)} className="h-5 w-5 accent-kidville-green" />
+                        {t('arcSoloPaganti', { n: quantiPaganti })}
+                    </label>
+                )}
+                {pagantiNonLetti && <p role="status" className="font-maven text-[13px] text-kidville-warn-strong">{t('arcPagantiNonLetti')}</p>}
             </div>
 
             {/* L'ESITO DELL'ULTIMO COMANDO (ritorno, sezione, eliminazione), sopra
@@ -869,6 +886,11 @@ export function AlunniArchiviatiView({ esito, ruolo, userId, sezioni = NESSUNA_S
                                                             <span className="ml-2 inline-flex items-center gap-1 rounded-pill bg-kidville-neutral-soft px-2 py-0.5 font-barlow text-[11px] font-extrabold uppercase tracking-[0.03em] text-kidville-sub">
                                                                 <Eraser size={12} strokeWidth={2.2} aria-hidden="true" />
                                                                 {t('arcBadgeSpazioLiberato')}
+                                                            </span>
+                                                        )}
+                                                        {r.paga_fino_fine_anno === true && (
+                                                            <span className="ml-2 inline-flex items-center gap-1 rounded-pill bg-kidville-warn-soft px-2 py-0.5 font-barlow text-[11px] font-extrabold uppercase tracking-[0.03em] text-kidville-warn-strong">
+                                                                {t('arcBadgePagaFinoFineAnno')}
                                                             </span>
                                                         )}
                                                     </td>

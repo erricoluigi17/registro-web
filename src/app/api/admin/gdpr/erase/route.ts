@@ -168,7 +168,7 @@ export const POST = withRoute('admin/gdpr/erase:POST', async (request: Request) 
 
     // Finché ci sono rette da incassare i dati servono (titolare, 2026-12-22): in `dryrun` come in `execute`.
     const rette = await fermaSeRetteDaIncassare(supabase, {
-      alunnoId: alunno_id, operazione: OP, codiceGuasto: 'GDPR_ERASE_NON_RIUSCITO',
+      alunnoId: alunno_id, operazione: OP,
     })
     if (rette) return rette
 

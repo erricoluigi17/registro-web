@@ -1,4 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { STATO_RITIRATO } from '@/lib/alunni/stato'
+import { ritiratiPaganti } from '@/lib/anno/retta-dopo-ritiro'
+import { SLUG_RETTA } from '@/lib/pagamenti/conciliazione-composita'
 import { rifiutoSede } from '@/lib/auth/rifiuto-sede'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { isScuolaE2E } from '@/lib/scuole/reali'
@@ -760,7 +763,9 @@ export async function registraConciliazione(
     }
   }
 
-  const alunniNonAttivi = alunni.filter((a) => a.stato !== 'iscritto' || !!a.anonimizzato_il)
+  const nonIscritti = alunni.filter((a) => a.stato !== 'iscritto' || !!a.anonimizzato_il)
+  const ammessi = nonIscritti.length > 0 ? await ritiratiConSolaRetta(supabase, nonIscritti, body) : new Set<string>()
+  const alunniNonAttivi = nonIscritti.filter((a) => !ammessi.has(a.id))
   if (alunniNonAttivi.length > 0) {
     // Nel log niente nomi e niente id di minori oltre agli uuid, che `redact`
     // lascia passare perché sono identificativi e non anagrafica.
@@ -1202,4 +1207,30 @@ export async function registraConciliazione(
       dataOperazione: movimento.data_operazione,
     },
   }
+}
+
+/**
+ * I ritirati per cui la voce nuova si può creare lo stesso: la famiglia paga fino a fine anno, e la voce è una RETTA. Mensa, servizi
+ * e ticket di un ritirato restano rifiutati. Se una lettura cade non si ammette nessuno (il guasto è già a log).
+ */
+async function ritiratiConSolaRetta(
+  supabase: SupabaseClient, nonIscritti: AlunnoRiga[], body: Pick<Composizione, 'voci_nuove' | 'voci_ticket'>,
+): Promise<Set<string>> {
+  const candidati = nonIscritti.filter((a) => a.stato === STATO_RITIRATO && !a.anonimizzato_il)
+  if (candidati.length === 0) return new Set()
+  const paganti = await ritiratiPaganti(supabase, [...new Set(candidati.map((a) => a.scuola_id).filter((s): s is string => !!s))])
+  if (!paganti || paganti.size === 0) return new Set()
+
+  const idCategorie = [...new Set(body.voci_nuove.map((v) => v.categoria_id))]
+  const cat = await supabase.from('payment_categories').select('id, slug').in('id', idCategorie)
+  if (cat.error) {
+    logErrore({ operazione: 'pagamenti/conciliazione:retta-dopo-ritiro', evento: 'db' }, cat.error)
+    return new Set()
+  }
+  const rette = new Set(((cat.data ?? []) as { id: string; slug: string | null }[]).filter((c) => c.slug === SLUG_RETTA).map((c) => c.id))
+  return new Set(candidati
+    .filter((a) => paganti.has(a.id)
+      && !body.voci_ticket.some((t) => t.alunno_id === a.id)
+      && body.voci_nuove.filter((v) => v.alunno_id === a.id).every((v) => rette.has(v.categoria_id)))
+    .map((a) => a.id))
 }

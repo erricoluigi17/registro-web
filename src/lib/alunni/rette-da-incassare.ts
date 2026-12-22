@@ -68,12 +68,12 @@ export function rispostaRetteDaIncassare(blocco: RetteDaIncassare | null, effett
  */
 export async function fermaSeRetteDaIncassare(
   supabase: SupabaseClient,
-  { alunnoId, operazione, codiceGuasto }: { alunnoId: string; operazione: string; codiceGuasto: string },
+  { alunnoId, operazione }: { alunnoId: string; operazione: string },
 ): Promise<NextResponse | null> {
   const esito = await alunniConRetteDaIncassare(supabase, [alunnoId])
   if (!esito.ok) {
     logErrore({ operazione, stato: 500, evento: 'rette_da_incassare' }, esito.errore)
-    return NextResponse.json({ error: 'Errore interno', codice: codiceGuasto }, { status: 500 })
+    return NextResponse.json({ error: 'Non è stato possibile controllare se ci sono rette da incassare: non è stato toccato niente.', codice: 'RETTE_DA_INCASSARE_NON_LETTE' }, { status: 500 })
   }
   const blocco = esito.bloccati.get(alunnoId)
   if (!blocco) return null

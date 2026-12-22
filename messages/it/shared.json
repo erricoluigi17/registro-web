@@ -978,5 +978,6 @@
   "erroreRettaDopoRitiroNonDisponibile": "La scelta sulla retta dopo il ritiro non è ancora disponibile. Riprova più tardi.",
   "erroreRettaDopoRitiroNonSalvata": "La scelta sulla retta non è stata salvata. Riprova.",
   "erroreRettaDopoRitiroNonLetta": "Non è stato possibile leggere la scelta sulla retta. Riprova.",
-  "erroreRetteDaIncassare": "Ci sono rette ancora da incassare: finché restano, questi dati non si cancellano e non si anonimizzano. Salda la retta, oppure toglila dalla Contabilità se non è dovuta; se «Continua a pagare la retta fino a fine anno» è acceso, spegnilo."
+  "erroreRetteDaIncassare": "Ci sono rette ancora da incassare: finché restano, questi dati non si cancellano e non si anonimizzano. Salda la retta, oppure toglila dalla Contabilità se non è dovuta; se «Continua a pagare la retta fino a fine anno» è acceso, spegnilo.",
+  "erroreRetteDaIncassareNonLette": "Non è stato possibile controllare se ci sono rette da incassare: non è stato toccato niente. Riprova."
 }

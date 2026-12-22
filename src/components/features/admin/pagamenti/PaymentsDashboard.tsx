@@ -81,6 +81,8 @@ interface Alunno {
     /** Sede del bambino (`GET /api/admin/students` la manda sempre). */
     scuola_id?: string | null;
     stato?: string; importo_retta_mensile?: number | null;
+    /** Ritirato che paga fino a fine anno: sta qui con la classe da cui viene, e non può fare acquisti nuovi. */
+    ritirato?: boolean;
 }
 
 /** Esito della lettura della configurazione Aruba di UNA sede. */
@@ -230,7 +232,7 @@ export function PaymentsDashboard({ userId, scuolaId }: Props) {
         try {
             const [pagRes, alRes, legRes] = await Promise.all([
                 leggiJson<{ success?: boolean; data?: Pagamento[]; error?: string }>(`/api/pagamenti?userId=${userId}${sedeQs}`, userId, 'scadenzario-pagamenti'),
-                leggiJson<Alunno[] | { data?: Alunno[] }>(`/api/admin/students?stato=iscritto${sedeQs}&limit=${LIMITE_ELENCO_ALUNNI}`, userId, 'scadenzario-alunni'),
+                leggiJson<Alunno[] | { data?: Alunno[] }>(`/api/admin/students?stato=iscritto&con_ritirati_paganti=1${sedeQs}&limit=${LIMITE_ELENCO_ALUNNI}`, userId, 'scadenzario-alunni'),
                 leggiJson<{ success?: boolean; data?: unknown; a_carico_non_visibili?: unknown }>(`/api/pagamenti/rette-a-carico?userId=${userId}${sedeQs}`, userId, 'scadenzario-legami'),
             ]);
             const pag = pagRes.corpo;
@@ -595,8 +597,8 @@ export function PaymentsDashboard({ userId, scuolaId }: Props) {
     // guarda la categoria, quindi un bambino di un'altra sede produrrebbe una voce di quella
     // sede con la categoria sbagliata — mentre il modale mostrerebbe la sede della categoria.
     const alunniAcquisto = mostraSede
-        ? (sedeAcquisto ? alunniFiltrati.filter((a) => a.scuola_id === sedeAcquisto) : [])
-        : alunniFiltrati;
+        ? (sedeAcquisto ? alunniFiltrati.filter((a) => !a.ritirato && a.scuola_id === sedeAcquisto) : [])
+        : alunniFiltrati.filter((a) => !a.ritirato);
     /** L'acquisto non può partire: con più sedi manca la sede (da scegliere, o nessuna ammessa). */
     const acquistoSenzaSede = mostraSede && !sedeAcquisto;
     const nuovoAcqValido = alunniAcquisto.some((a) => a.id === nuovoAcqId) ? nuovoAcqId : '';
@@ -930,6 +932,7 @@ export function PaymentsDashboard({ userId, scuolaId }: Props) {
                                     <tr key={a.id} className={cx(TROW, moroso && 'bg-kidville-error-soft/50')}>
                                         <td className={cx(TD, 'font-semibold text-kidville-green')}>
                                             {a.nome} {a.cognome}
+                                            {a.ritirato && <Badge tone="warn" className="ml-1 align-middle">{t('dashRitirato')}</Badge>}
                                             {sospesoByAlunno.get(a.id) && (
                                                 <Badge tone="error" className="ml-1 align-middle">{t('dashSospeso')}</Badge>
                                             )}
@@ -1019,7 +1022,7 @@ export function PaymentsDashboard({ userId, scuolaId }: Props) {
                                 key={a.id}
                                 pagamento={p}
                                 alunnoLabel={`${a.nome ?? ''} ${a.cognome ?? ''}`.trim()}
-                                sezioneLabel={a.classe_sezione}
+                                sezioneLabel={a.ritirato ? [a.classe_sezione, t('dashRitirato')].filter(Boolean).join(' · ') : a.classe_sezione}
                                 sospeso={!!sospesoByAlunno.get(a.id)}
                                 mostraSede={mostraSede}
                                 avviso={legame ? <BadgeRettaACarico legame={legame} conRettaPropria /> : nonVisibile ? <BadgeRettaACaricoNonVisibile /> : undefined}

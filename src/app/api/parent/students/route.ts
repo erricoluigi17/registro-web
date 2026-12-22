@@ -6,6 +6,7 @@ import { parseQuery } from '@/lib/validation/http'
 import { getFigliAttiviDiGenitore, getFigliDiGenitoreEsito } from '@/lib/anagrafiche/legami'
 import { ingressoFuturoDeiFigli, type EsitoIngressoFuturo } from '@/lib/anno/data-ingresso'
 import type { MotivoFiglioNascosto } from '@/lib/alunni/attivo'
+import { alunniConRetteDaIncassare } from '@/lib/alunni/rette-da-incassare'
 import { parseAnagraficaSede, type AnagraficaSede } from '@/lib/scuole/anagrafica'
 import { withRoute } from '@/lib/logging/with-route'
 import { logErrore, logEvento } from '@/lib/logging/logger'
@@ -35,6 +36,22 @@ async function leggiIngressoFuturo(
 }
 
 // GET /api/parent/students?userId=  — lista degli alunni collegati al genitore.
+/**
+ * Un figlio ritirato la cui retta continua fino a fine anno: la home della famiglia mostra allora i pagamenti. Un guasto vale «no» e
+ * lascia una riga: la pagina Pagamenti resta comunque raggiungibile, e questa schermata non si nega per un riepilogo.
+ */
+async function rettaContinuaPer(supabase: Awaited<ReturnType<typeof createAdminClient>>, accountId: string): Promise<boolean> {
+  try {
+    const legami = await getFigliDiGenitoreEsito(supabase, accountId)
+    const esito = await alunniConRetteDaIncassare(supabase, legami.figli)
+    if (esito.ok) return [...esito.bloccati.values()].some((b) => b.continua_a_pagare)
+    logEvento('pagamento', 'warn', { operazione: 'parent/students:GET', esito: 'retta-dopo-ritiro-non-letta' }, esito.errore)
+  } catch (err) {
+    logEvento('pagamento', 'warn', { operazione: 'parent/students:GET', esito: 'retta-dopo-ritiro-non-letta' }, err)
+  }
+  return false
+}
+
 export const GET = withRoute('parent/students:GET', async (request: Request) => {
   try {
     const auth = await requireUser(request)
@@ -149,6 +166,10 @@ export const GET = withRoute('parent/students:GET', async (request: Request) => 
       else if (futuro.stato === 'guasto' && motivoAssenza === 'ritirato') motivoAssenza = null
     }
 
+    const rettaContinua = motivoAssenza === 'ritirato' || motivoAssenza === 'archiviato'
+      ? await rettaContinuaPer(supabase, auth.user.id)
+      : false
+
     if (rows.length === 0) {
       return NextResponse.json({
         success: true,
@@ -161,6 +182,7 @@ export const GET = withRoute('parent/students:GET', async (request: Request) => 
         // schermata di cortesia su ogni client più vecchio del server, cioè
         // durante ogni rilascio.
         motivo_assenza: motivoAssenza,
+        ...(rettaContinua ? { retta_continua: true } : {}),
       })
     }
 

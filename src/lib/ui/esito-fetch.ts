@@ -1381,6 +1381,7 @@ export const CODICI_ERRORE = {
     RETTA_DOPO_RITIRO_NON_SALVATA: 'erroreRettaDopoRitiroNonSalvata',
     RETTA_DOPO_RITIRO_NON_LETTA: 'erroreRettaDopoRitiroNonLetta',
     RETTE_DA_INCASSARE: 'erroreRetteDaIncassare',
+    RETTE_DA_INCASSARE_NON_LETTE: 'erroreRetteDaIncassareNonLette',
     /** 500 — non si è potuto misurare cosa è collegato: non si elimina niente. */
     ALUNNO_ELIMINAZIONE_NON_MISURATA: 'erroreAlunnoEliminazioneNonMisurata',
     /** 502 — alcuni file non sono usciti dall'archivio: la scheda resta intatta. */

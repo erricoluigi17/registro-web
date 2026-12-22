@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { ritiratiPaganti } from '@/lib/anno/retta-dopo-ritiro'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabase/server-client'
 import { requireStaff } from '@/lib/auth/require-staff'
@@ -569,6 +570,8 @@ export const GET = withRoute(
         .select('id, nome, cognome, scuola_id, stato')
         .in('id', figliIds)
       let statoLetto = true
+      // Se non si legge restano «non attivi», com'è oggi: il guasto è già a log.
+      const paganti = await ritiratiPaganti(supabase, [...sediAttive])
       if (alunniRes.error && (alunniRes.error as { code?: string }).code === '42703') {
         statoLetto = false
         logEvento('db', 'info', {
@@ -790,7 +793,9 @@ export const GET = withRoute(
            * Senza la colonna (`statoLetto === false`, DB E2E) il criterio non si
            * applica: tutti attivi, e il rifiuto resta quello della scrittura.
            */
-          attivo: statoLetto ? eAncoraIscritto(a.stato) : true,
+          attivo: statoLetto ? eAncoraIscritto(a.stato) || paganti?.has(a.id) === true : true,
+          /** Ritirato che paga fino a fine anno: la voce nuova si può creare, ma solo di categoria retta. */
+          ...(statoLetto && !eAncoraIscritto(a.stato) && paganti?.has(a.id) ? { solo_retta: true } : {}),
           saldo_ticket: saldoTicket.get(a.id) ?? 0,
           voci_aperte: vociAperte
             .filter((v) => v.alunno_id === a.id)

@@ -2722,7 +2722,8 @@ describe('coverage-lock isolamento fra sedi', () => {
             // 431 → 435 il 2026-12-16 (timbrature insegnanti): le tre route `teacher/timbrature` (+ `oggi` e `informativa`) leggono e scrivono
             // SOLO le righe della persona in sessione (`auth.user.id`), mai una sede scelta dal chiamante; il resto del delta è delle route admin
             // della stessa funzione. Misurato rieseguendo il lock.
-            routeConServiceRole: 435,
+            // 435 → 436 il 2026-12-22 (retta dopo il ritiro): `admin/students/retta-dopo-ritiro`, GET e POST.
+            routeConServiceRole: 436,
             // 441 → 440 il 2026-08-11: è USCITO `admin/adults:POST`, cancellato perché
             // irraggiungibile (nessuna pagina montava la sua scheda) e rotto (scriveva le
             // colonne generate di `utenti`: `428C9` a ogni tentativo, dopo aver già invitato
@@ -3104,7 +3105,8 @@ describe('coverage-lock isolamento fra sedi', () => {
             // CONTROLLATI (il primo dal cookie dell'abbinamento, che porta UNA sede; gli altri da `resolveScuolaScrittura`).
             // `handlerEsentati` non cambia (107). Misurato rieseguendo il lock: 650 → 653.
             // 653 → 658 il 2026-12-16 (timbrature insegnanti): `teacher/timbrature` GET e POST, `oggi` GET, `informativa` POST, più le route admin. Misurato.
-            handlerControllati: 658,
+            // 658 → 660 il 2026-12-22: i due handler di `admin/students/retta-dopo-ritiro`, CONTROLLATI; `handlerEsentati` non cambia.
+            handlerControllati: 660,
             // 111 → 109 il 2026-07-31: `tasks:GET` e `tasks:POST` non sono più
             // esentati. Questo numero CALA solo quando un debito viene pagato;
             // se sale, qualcuno ha appena tolto un pezzo di questo lock.

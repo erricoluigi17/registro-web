@@ -177,7 +177,7 @@ export const POST = withRoute('admin/students/libera-spazio:POST', async (reques
 
     // 4. NIENTE FINCHÉ CI SONO RETTE DA INCASSARE, in anteprima come in esecuzione.
     const rette = await fermaSeRetteDaIncassare(supabase, {
-      alunnoId: alunno_id, operazione: OP, codiceGuasto: 'SPAZIO_NON_LIBERATO',
+      alunnoId: alunno_id, operazione: OP,
     })
     if (rette) return rette
 

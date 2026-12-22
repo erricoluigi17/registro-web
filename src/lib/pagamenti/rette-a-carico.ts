@@ -35,7 +35,7 @@ export interface PaganteRetta {
   cognome: string
   sesso: SessoPagante
   classe_sezione: string | null
-  /** `stato === 'iscritto'` e nessuna data di archiviazione. */
+  /** `stato === 'iscritto'` e nessuna data di archiviazione, oppure ritirato che continua a pagare fino a fine anno. */
   iscritto: boolean
   scuola_id: string | null
 }

@@ -358,7 +358,7 @@ export const POST = withRoute('admin/students/elimina:POST', async (request: Req
     // Rette ancora da incassare: nessuna delle scelte è ammessa, nemmeno «cancella anche i pagamenti». Si rilegge a ogni
     // chiamata, quindi vale per l'anteprima e per l'esecuzione; la funzione SQL lo ricontrolla dentro la transazione.
     const rette = await fermaSeRetteDaIncassare(supabase, {
-      alunnoId: alunno_id, operazione: OP, codiceGuasto: 'ALUNNO_ELIMINAZIONE_NON_MISURATA',
+      alunnoId: alunno_id, operazione: OP,
     })
     if (rette) return rette
 

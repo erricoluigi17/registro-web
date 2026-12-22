@@ -127,6 +127,7 @@ const LETTURE: Record<string, Voce> = {
   'src/app/api/admin/sidi/frequentanti/route.ts::admin/sidi/frequentanti:POST': ['no-già', 'filtro-nel-codice'],
   'src/app/api/admin/students/[id]/route.ts::admin/students/[id]:GET': ['sì', 'anagrafica'],
   'src/app/api/admin/students/archivia/route.ts::admin/students/archivia:POST': ['sì', 'anagrafica'],
+  'src/app/api/admin/students/retta-dopo-ritiro/route.ts::sedeDi': ['sì', 'anagrafica'],
   'src/app/api/admin/students/elimina/route.ts::admin/students/elimina:POST': ['no-già', 'esclude-in-arrivo'],
   'src/app/api/admin/students/export/route.ts::admin/students/export:GET': ['no-già', 'stato'],
   'src/app/api/admin/students/libera-spazio/route.ts::admin/students/libera-spazio:POST': ['sì', 'anagrafica'],
@@ -350,6 +351,7 @@ const INCORPORATE: Record<string, Voce> = {
 
 /** Le funzioni SQL vive che toccano `alunni`. */
 const FUNZIONI_SQL: Record<string, Voce> = {
+  'sql::alunni_con_rette_da_incassare': ['no-già', 'funzione-per-stato'],
   'sql::alunni_riallinea_da_frequenze': ['sì', 'funzione-di-anno'],
   // giro 4 (NB3): lo specchio d'INSERT, per una scheda nata nella finestra con la classe del nuovo anno, la rende «in arrivo» (UPDATE di `alunni`): la funzione di anno che sa del bambino in arrivo.
   'sql::alunni_specchio_frequenza': ['sì', 'funzione-di-anno'],
@@ -403,6 +405,7 @@ const FUNZIONI_SQL: Record<string, Voce> = {
   'sql::ricarica_ticket_mensa': ['no-già', 'funzione-puntuale'],
   'sql::servizi_da_generare': ['no-già', 'funzione-per-stato'],
   'sql::storici_collega_documento': ['no-già', 'funzione-puntuale'],
+  'sql::frequenze_retta_dopo_ritiro': ['no-già', 'funzione-puntuale'],
   'sql::storici_fonte_coperta': ['no-già', 'funzione-puntuale'],
   'sql::storici_salva_appartenenza': ['no-già', 'funzione-puntuale'],
   'sql::storici_tick': ['no-già', 'funzione-per-stato'],
@@ -567,7 +570,8 @@ describe('lock architettura · ogni lettura di `alunni` ha deciso che cosa fa da
     const conta = (e: Esito) => Object.values(TUTTE).filter(([x]) => x === e).length
     // Se cambiano, la classificazione è cambiata: va riletta, non solo aggiornata questa riga.
     expect({ no: conta('no'), 'no-già': conta('no-già'), sì: conta('sì'), daCorreggere: Object.keys(DA_CORREGGERE).length }).toEqual(
-      { no: 0, 'no-già': 221, sì: 69, daCorreggere: 0 }, // Galleria programmata (Task 3): +1 no-già (galleria_programmate_rilascia, funzione-puntuale). // Sportello dell'assistente (team 9): +3 no-già. // genitori di prova: +1 no-già (demo_i_genitore_legami). // funzioni demo_*: +1 no-già (demo_ripristina). // 4.9 giro 1-bis: +1 no-già. // Riattiva giro 6: +1 no-già (anno_alunno_toglie_tracce_archiviazione). // Riattiva giro 5: +1 no-già (anno_alunno_archiviato_dal_passaggio). // giro 4: +1 sì (alunni_specchio_frequenza). 4.6.6: +2 sì (anteprimaDalListino, rette_da_generare), -1 no-già (genera_rette_mensili non legge più alunni). 4.7: +1 no-già (senza-firma-app), +2 sì (anno_cruscotto, anno_quota_piu_voci)
+      { no: 0, 'no-già': 223, sì: 70, daCorreggere: 0 }, // Retta dopo il ritiro: +2 no-già (alunni_con_rette_da_incassare, frequenze_retta_dopo_ritiro), +1 sì (la route dell'interruttore).
+      // Galleria programmata (Task 3): +1 no-già (galleria_programmate_rilascia, funzione-puntuale). // Sportello dell'assistente (team 9): +3 no-già. // genitori di prova: +1 no-già (demo_i_genitore_legami). // funzioni demo_*: +1 no-già (demo_ripristina). // 4.9 giro 1-bis: +1 no-già. // Riattiva giro 6: +1 no-già (anno_alunno_toglie_tracce_archiviazione). // Riattiva giro 5: +1 no-già (anno_alunno_archiviato_dal_passaggio). // giro 4: +1 sì (alunni_specchio_frequenza). 4.6.6: +2 sì (anteprimaDalListino, rette_da_generare), -1 no-già (genera_rette_mensili non legge più alunni). 4.7: +1 no-già (senza-firma-app), +2 sì (anno_cruscotto, anno_quota_piu_voci)
     )
   })
 

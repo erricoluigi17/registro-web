@@ -978,5 +978,6 @@
   "erroreRettaDopoRitiroNonDisponibile": "The choice about the fee after withdrawal is not available yet. Try again later.",
   "erroreRettaDopoRitiroNonSalvata": "The choice about the fee was not saved. Try again.",
   "erroreRettaDopoRitiroNonLetta": "The choice about the fee could not be read. Try again.",
-  "erroreRetteDaIncassare": "There are fees still to be collected: until then this data cannot be deleted or anonymised. Settle the fee, or remove it from Accounting if it is not due; if “Keep paying the monthly fee until the end of the school year” is on, turn it off."
+  "erroreRetteDaIncassare": "There are fees still to be collected: until then this data cannot be deleted or anonymised. Settle the fee, or remove it from Accounting if it is not due; if “Keep paying the monthly fee until the end of the school year” is on, turn it off.",
+  "erroreRetteDaIncassareNonLette": "It was not possible to check whether there are fees to collect: nothing was changed. Try again."
 }
