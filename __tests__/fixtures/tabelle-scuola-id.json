@@ -1,7 +1,7 @@
 {
   "_come_si_rigenera": "node scripts/tabelle-sede-fotografia.mjs --sql | (esegui su prod) ; node scripts/tabelle-sede-fotografia.mjs < risposta.json",
-  "generato_il": "2026-12-16",
-  "generato_alle": "2026-12-16T16:52:42Z",
+  "generato_il": "2026-12-22",
+  "generato_alle": "2026-12-22T13:05:02Z",
   "sha256": "c7bd7a0c03e4cfb0d9efa3f6dc88fcb8f65c164e678cfef299161510f247d6a4",
   "con_scuola_id": [
     "admin_settings",
