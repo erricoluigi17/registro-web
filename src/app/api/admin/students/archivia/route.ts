@@ -12,6 +12,7 @@ import { logErrore, logEvento } from '@/lib/logging/logger';
 import { annoAttivoDiSede, annoVisibileDiSede, campiFrequenzaDaAlunno, letturaAnnoFallita } from '@/lib/anno/frequenze';
 import { archiviatoDalPassaggio, chiudiFrequenzeAperte } from '@/lib/anno/iscrizione-anno';
 import { conFaseB, scriviAlunnoEFrequenza } from '@/lib/anno/scrittura';
+import { cambiaRettaDopoRitiro, ERRORI_RETTA_DOPO_RITIRO, RUOLI_RETTA_DOPO_RITIRO } from '@/lib/anno/retta-dopo-ritiro';
 import { rispostaAlunnoAnonimizzato, rispostaFrequenzaNonScritta, rispostaScritturaIncompleta } from '@/lib/anno/errori';
 
 // ============================================================================
@@ -71,6 +72,8 @@ const bodySchema = z.object({
     motivo: z.enum(MOTIVI_ARCHIVIAZIONE).optional(),
     /** (Riattiva, giro 10, R12-c) Il pannello lo manda quando preme «Riprova»: se non c'è più niente da chiudere la riprova è riuscita, non un errore. */
     riprova: z.boolean().optional(),
+    /** «Continua a pagare la retta fino a fine anno» (solo admin e segreteria). Assente o `false` = come sempre: le rette nuove non nascono più. */
+    continua_a_pagare: z.boolean().optional(),
 });
 
 export const POST = withRoute('admin/students/archivia:POST', async (request: NextRequest) => {
@@ -79,7 +82,12 @@ export const POST = withRoute('admin/students/archivia:POST', async (request: Ne
 
     const b = await parseBody(request, bodySchema);
     if ('response' in b) return b.response;
-    const { alunno_id: alunnoId, motivo, riprova: eUnaRiprova } = b.data;
+    const { alunno_id: alunnoId, motivo, riprova: eUnaRiprova, continua_a_pagare: continuaAPagare } = b.data;
+    // La coordinatrice può ritirare un bambino, ma cosa paga la famiglia lo decidono admin e segreteria: si rifiuta PRIMA di scrivere.
+    if (continuaAPagare === true) {
+        const contabilita = await requireStaff(request, RUOLI_RETTA_DOPO_RITIRO);
+        if (contabilita.response) return contabilita.response;
+    }
 
     try {
         const supabase = await createAdminClient();
@@ -92,6 +100,22 @@ export const POST = withRoute('admin/students/archivia:POST', async (request: Ne
         if (scopeErr) return scopeErr;
 
         const plessi = await scuoleDiUtente(supabase, auth.user);
+
+        /**
+         * L'interruttore si accende DOPO il ritiro (il database lo ammette solo su una frequenza `ritirato`). Se non si accende, il ritiro
+         * resta valido: la risposta lo dice, e la scheda propone «Riprova». Mai un 200 che lascia credere che le rette continueranno.
+         */
+        const accendiSeChiesto = async (scuolaId: string | null): Promise<{ retta_dopo_ritiro?: Record<string, unknown> }> => {
+            if (continuaAPagare !== true) return {};
+            const esito = scuolaId
+                ? await cambiaRettaDopoRitiro(supabase, { alunnoId, scuolaId, attivo: true, attore: auth.user })
+                : { ok: false as const, codice: 'RETTA_DOPO_RITIRO_NON_SALVATA' as const };
+            return {
+                retta_dopo_ritiro: esito.ok
+                    ? { attivo: true }
+                    : { attivo: false, codice: esito.codice, error: ERRORI_RETTA_DOPO_RITIRO[esito.codice].testo },
+            };
+        };
 
         // ─── Lettura MINIMA, e mai un `select *` ────────────────────────────
         // Il `select *` di `admin/students:DELETE` è il difetto che ha lasciato
@@ -254,6 +278,7 @@ export const POST = withRoute('admin/students/archivia:POST', async (request: Ne
                     voci_pagate_rimaste: riprova.voci_pagate_rimaste,
                     voci_alla_contabilita: riprova.voci_alla_contabilita ?? 0,
                     iscrizioni_non_chiuse: riprova.non_riuscite,
+                    ...(await accendiSeChiesto((prima.scuola_id as string | null) ?? null)),
                 });
             }
             // (giro 10, R12-c) «Riprova» che trova tutto già chiuso (la prima volta una lettura era caduta, ma la chiusura era riuscita): è riuscita.
@@ -496,6 +521,8 @@ export const POST = withRoute('admin/students/archivia:POST', async (request: Ne
             voci_pagate_rimaste: chiusura.voci_pagate_rimaste,
             /** Le iscrizioni dell'anno prossimo che NON si sono chiuse (guasto): la scheda lo dice e propone «Riprova» (4.5.16, E). */
             iscrizioni_non_chiuse: chiusura.non_riuscite,
+            /** Solo se è stato chiesto di continuare a pagare: com'è andata. */
+            ...(await accendiSeChiesto((prima.scuola_id as string | null) ?? null)),
         });
     } catch (err) {
         logErrore({ operazione: 'admin/students/archivia:POST', stato: 500 }, err);
