@@ -274,7 +274,6 @@ describe('finto-supabase — quello che non sa fare lo dice, non lo nasconde', (
     }
     expect(() => q.order('x', { referencedTable: 'alunni' })).toThrow(/non emulato/)
     expect(() => q.limit(1, { referencedTable: 'alunni' })).toThrow(/non emulato/)
-    expect(() => q.or('id.eq.a', { referencedTable: 'alunni' })).toThrow(/non emulato/)
   })
 
   it('rpc() non configurata LANCIA', async () => {

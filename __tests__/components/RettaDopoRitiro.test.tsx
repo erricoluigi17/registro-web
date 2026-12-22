@@ -98,6 +98,16 @@ describe('nella home della famiglia', () => {
     expect(screen.getByRole('link', { name: 'Vai ai pagamenti' }).getAttribute('href')).toBe('/parent/pagamenti')
   })
 
+  it('genitori separati: quello che ha pagato l’altro non si toglie dalla quota di chi guarda', async () => {
+    chiama.mockImplementation(() => risposta({ data: [
+      { importo: 150, importo_pagato: 150, residuo: 0, scadenza: '2027-01-05', tipo: 'split', stato: 'parziale' },
+      { importo: 150, importo_pagato: 300, residuo: 0, scadenza: '2026-12-05', tipo: 'split', stato: 'pagato' },
+    ] }))
+    render(<PagamentiRitiratoCard parentId="gen-1" />)
+    expect((await screen.findByText(/Da pagare/)).textContent).toContain('150,00')
+    expect(screen.getByText(/Prima scadenza/).textContent).toContain('5 gennaio 2027')
+  })
+
   it('se i pagamenti non si leggono il link resta, e nessuno scrive «niente da pagare»', async () => {
     chiama.mockImplementation(() => risposta({}, false, 500))
     render(<PagamentiRitiratoCard parentId="gen-1" />)

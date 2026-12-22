@@ -14,7 +14,19 @@ import { logClient } from '@/lib/logging/client'
  * le rette continuano, e senza questo riquadro la famiglia riceverebbe un sollecito senza trovare dove guardare. Il link c'è sempre,
  * anche se il riepilogo non si legge.
  */
-type Voce = { residuo?: number | null; scadenza?: string | null; tipo?: string | null }
+type Voce = {
+  residuo?: number | null; importo?: number | null; sconto?: number | null; stato?: string | null; scadenza?: string | null; tipo?: string | null
+}
+
+/**
+ * Quanto resta da pagare a CHI GUARDA. Su una voce divisa fra genitori separati `importo` è la sua quota ma l'incassato è di tutta
+ * la voce: il `residuo` del server gli toglierebbe quello che ha pagato l'altro. Stessa regola della pagina Pagamenti.
+ */
+function daPagare(v: Voce): number {
+  if (v.stato === 'pagato') return 0
+  if (v.tipo === 'split') return Math.max(0, Number(v.importo ?? 0) - Number(v.sconto ?? 0))
+  return Number(v.residuo ?? 0)
+}
 
 export function PagamentiRitiratoCard({ parentId }: { parentId: string | null }) {
   const t = useTranslations('parentServizi')
@@ -34,8 +46,8 @@ export function PagamentiRitiratoCard({ parentId }: { parentId: string | null })
     return () => stop.abort()
   }, [parentId])
 
-  const aperte = (voci ?? []).filter((v) => v.tipo !== 'padre' && Number(v.residuo ?? 0) > 0)
-  const totale = aperte.reduce((somma, v) => somma + Number(v.residuo ?? 0), 0)
+  const aperte = (voci ?? []).filter((v) => v.tipo !== 'padre' && daPagare(v) > 0)
+  const totale = aperte.reduce((somma, v) => somma + daPagare(v), 0)
   const prossima = aperte.map((v) => v.scadenza).filter((s): s is string => !!s).sort()[0]
 
   return (

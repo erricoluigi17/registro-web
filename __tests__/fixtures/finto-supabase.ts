@@ -903,8 +903,16 @@ export function creaFintoSupabase(
       return proxy
     }
     b.or = (filtro: string, opts?: { referencedTable?: string; foreignTable?: string }) => {
-      vietaRiferita('or', opts)
       const figli = dividiLivello(filtro).map(predicatoDaStringa)
+      // Su una risorsa INCORPORATA il predicato guarda la riga incorporata, e la riga madre cade con lei: è il comportamento di
+      // PostgREST con `!inner`, la stessa semplificazione dei filtri annidati (`alunni.section_id`). Emulato il 2026-12-22.
+      const riferita = opts?.referencedTable ?? opts?.foreignTable
+      if (riferita) {
+        return aggiungi((r) => {
+          const figlia = r[riferita] as Riga | null | undefined
+          return !!figlia && figli.some((f) => f(figlia))
+        })
+      }
       return aggiungi((r) => figli.some((f) => f(r)))
     }
 
