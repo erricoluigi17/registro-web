@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { RettaDopoRitiro, SceltaRettaAlRitiro } from '@/components/features/admin/RettaDopoRitiro';
 import { useTranslations, useLocale } from 'next-intl';
 import { X, Archive, Save, AlertTriangle, Undo2, Users, Baby, Building2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -142,7 +143,7 @@ interface Props {
      * genitori (`onSave` di `ParentDetailPanel`) e non era mai stata propagata qui.
      */
     /** `riprova`: l'archiviazione è scritta ma un'iscrizione dell'anno prossimo non si è chiusa; il pannello offre «Riprova» (4.5.16, E). */
-    onArchive: (id: string, opzioni?: { riprova?: boolean }) => Promise<{ ok: boolean; errore?: string | null; riprova?: boolean }>;
+    onArchive: (id: string, opzioni?: { riprova?: boolean; continuaAPagare?: boolean }) => Promise<{ ok: boolean; errore?: string | null; riprova?: boolean }>;
     /**
      * Riporta l'alunno fra gli iscritti (`POST /api/admin/students/riattiva`).
      *
@@ -189,6 +190,8 @@ export function StudentDetailPanel({ student, onClose, onSave, onArchive, onRiat
     /** Primo clic: si chiede conferma. Secondo clic: si archivia. */
     const [confermaArchiviazione, setConfermaArchiviazione] = useState(false);
     const [archiviazioneInCorso, setArchiviazioneInCorso] = useState(false);
+    /** «Continua a pagare la retta fino a fine anno»: spento di default, parte insieme al ritiro. */
+    const [continuaAPagare, setContinuaAPagare] = useState(false);
     /**
      * Il messaggio DEL SERVER, quando l'archiviazione è stata rifiutata.
      *
@@ -511,7 +514,8 @@ export function StudentDetailPanel({ student, onClose, onSave, onArchive, onRiat
         const eUnaRiprova = archiviazioneRiprovabile;
         setArchiviazioneRiprovabile(false);
         try {
-            const esito = eUnaRiprova ? await onArchive(student.id, { riprova: true }) : await onArchive(student.id);
+            const opzioni = { ...(eUnaRiprova ? { riprova: true } : {}), ...(continuaAPagare ? { continuaAPagare: true } : {}) };
+            const esito = Object.keys(opzioni).length > 0 ? await onArchive(student.id, opzioni) : await onArchive(student.id);
             if (esito?.ok) {
                 setConfermaArchiviazione(false);
                 return;
@@ -1138,6 +1142,10 @@ export function StudentDetailPanel({ student, onClose, onSave, onArchive, onRiat
                                         {t('detailStatoBloccato')}
                                     </p>
                                 )}
+                                {/* Lo stato scelto qui non è un ritiro: la classe resta e le rette continuano. Il ritiro vero ha il suo comando. */}
+                                {!archiviato && !inArrivo && (
+                                    <p className="font-maven text-[11px] text-kidville-sub mt-1">{t('detailStatoNonERitiro')}</p>
+                                )}
                             </div>
                             <div>
                                 <label htmlFor="dettaglio-data-iscrizione" className="font-maven text-xs text-kidville-muted mb-1 block">{t('campoDataIscrizione')}</label>
@@ -1741,6 +1749,7 @@ export function StudentDetailPanel({ student, onClose, onSave, onArchive, onRiat
                                         {t('detailArchiviatoSpazioLiberato')}
                                     </p>
                                 )}
+                                <RettaDopoRitiro alunnoId={student.id} />
                             </div>
                             <button
                                 onClick={handleRiattiva}
@@ -1806,8 +1815,9 @@ export function StudentDetailPanel({ student, onClose, onSave, onArchive, onRiat
                                 <li>{t('detailArchiviaClasse')}</li>
                                 <li>{t('detailArchiviaReversibile')}</li>
                             </ul>
+                            <SceltaRettaAlRitiro alunnoId={student.id} valore={continuaAPagare} onChange={setContinuaAPagare} disabled={archiviazioneInCorso} />
                             <button
-                                onClick={() => { setConfermaArchiviazione(false); setErroreArchiviazione(null); }}
+                                onClick={() => { setConfermaArchiviazione(false); setErroreArchiviazione(null); setContinuaAPagare(false); }}
                                 className="mt-2 text-xs font-maven font-bold text-kidville-muted hover:text-kidville-ink"
                             >
                                 {t('annulla')}

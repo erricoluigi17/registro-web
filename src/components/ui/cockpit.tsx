@@ -250,13 +250,14 @@ export function Live({ label }: { label?: string }) {
   );
 }
 
-/** Toggle switch (on/off). */
-export function Toggle({ on, onClick, disabled }: { on: boolean; onClick?: () => void; disabled?: boolean }) {
+/** Toggle switch (on/off). `label`: il nome per chi usa uno screen reader, quando accanto non c'è un'etichetta collegata. */
+export function Toggle({ on, onClick, disabled, label }: { on: boolean; onClick?: () => void; disabled?: boolean; label?: string }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={label}
       disabled={disabled}
       onClick={onClick}
       className={cx('relative h-[26px] w-[44px] shrink-0 rounded-pill transition-colors disabled:opacity-50', on ? 'bg-kidville-green' : 'bg-kidville-neutral-soft')}

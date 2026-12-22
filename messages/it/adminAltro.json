@@ -868,5 +868,10 @@
   "ricevutiRettaPlaceholderListino": "vuoto = retta del listino",
   "ricevutiErroreClasseMancante": "Scegli la classe di questo bambino.",
   "ricevutiErroreRettaMancante": "Scrivi la retta mensile, oppure indica il fratello che la paga.",
-  "ricevutiImportNonRiuscito": "La domanda non è stata accolta: resta in attesa."
+  "ricevutiImportNonRiuscito": "La domanda non è stata accolta: resta in attesa.",
+  "oblioRetteDaIncassareBadge": "Rette da incassare",
+  "oblioRetteDaIncassareTesto": "Questo bambino ha rette ancora da incassare: finché restano, la sua scheda e quella dei genitori non si anonimizzano. Salda la retta, oppure toglila dalla Contabilità se non è dovuta; se nella scheda è acceso «Continua a pagare la retta fino a fine anno», spegnilo.",
+  "richiesteRetteDaIncassare": "In attesa: {n, plural, one {# figlio ha} other {# figli hanno}} rette ancora da incassare.",
+  "richiesteRetteNonMisurate": "Non è stato possibile controllare se ci sono rette da incassare.",
+  "richiesteRetteTesto": "La richiesta resta in attesa: ci sono rette ancora da incassare. Salda la retta, oppure toglila dalla Contabilità se non è dovuta, poi riapri la richiesta."
 }

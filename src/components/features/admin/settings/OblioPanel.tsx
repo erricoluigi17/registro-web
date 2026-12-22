@@ -24,6 +24,8 @@ interface Candidato {
   // (da `gdpr/candidates`, 2026-10-08): il registro va conservato per legge e
   // la scheda NON si anonimizza. Resta in elenco col motivo, a comando spento.
   registro_primaria?: boolean;
+  /** Rette ancora da incassare: la scheda non si anonimizza finché restano (il server risponde 409 `RETTE_DA_INCASSARE`). */
+  rette_da_incassare?: boolean;
 }
 
 /** L'elenco dei candidati, o il CORPO dell'errore da mostrare (la frase si compone al render). */
@@ -162,8 +164,9 @@ export function OblioPanel({ userId }: { userId: string }) {
       // scrutinio, nota, certificato) DOPO che la lista è stata caricata, e la
       // route lo rifiuta. Non è una misura fallita: è il motivo del registro, e
       // la riga dell'elenco prende il suo badge.
-      if (res.status === 409 && (j as { codice?: unknown } | null)?.codice === 'REGISTRO_PRIMARIA_DA_CONSERVARE') {
-        const conRegistro = { ...c, registro_primaria: true };
+      const codice = res.status === 409 ? (j as { codice?: unknown } | null)?.codice : null;
+      if (codice === 'REGISTRO_PRIMARIA_DA_CONSERVARE' || codice === 'RETTE_DA_INCASSARE') {
+        const conRegistro = { ...c, ...(codice === 'RETTE_DA_INCASSARE' ? { rette_da_incassare: true } : { registro_primaria: true }) };
         setTarget(conRegistro);
         setList((l) => l.map((x) => (x.id === c.id ? conRegistro : x)));
         setMisura('assente');
@@ -189,7 +192,7 @@ export function OblioPanel({ userId }: { userId: string }) {
 
   const apri = async (c: Candidato) => {
     setParzialeChiavi(false);
-    if (c.registro_primaria) {
+    if (c.registro_primaria || c.rette_da_incassare) {
       // Niente misura: la route risponderebbe 409. Si mostra il motivo e basta.
       setTarget(c);
       setDry(null);
@@ -280,6 +283,9 @@ export function OblioPanel({ userId }: { userId: string }) {
                     {c.registro_primaria && (
                       <span className="rounded-pill bg-kidville-warn-soft px-2 py-0.5 font-maven text-[10px] font-semibold uppercase text-kidville-warn-strong">{t('oblioRegistroPrimariaBadge')}</span>
                     )}
+                    {c.rette_da_incassare && (
+                      <span className="rounded-pill bg-kidville-warn-soft px-2 py-0.5 font-maven text-[10px] font-semibold uppercase text-kidville-warn-strong">{t('oblioRetteDaIncassareBadge')}</span>
+                    )}
                   </span>
                   <span className="truncate font-maven text-[11.5px] text-kidville-muted">
                     {c.classe_sezione ? t('oblioClasse', { classe: c.classe_sezione }) : ''}{t('oblioGenitori', { elenco: c.genitori.map((g) => g.nome).join(', ') || '—' })}
@@ -310,9 +316,9 @@ export function OblioPanel({ userId }: { userId: string }) {
                     2026-10-08): niente nominativo da digitare, niente bottone
                     rosso — solo il motivo. Il server rifiuterebbe comunque (409);
                     qui si evita di far digitare un nome per sentirsi dire di no. */}
-                {target.registro_primaria ? (
+                {target.registro_primaria || target.rette_da_incassare ? (
                   <>
-                    <p className="mt-2 mb-4 font-maven text-sm text-kidville-ink/80">{t('oblioRegistroPrimariaTesto')}</p>
+                    <p className="mt-2 mb-4 font-maven text-sm text-kidville-ink/80">{t(target.registro_primaria ? 'oblioRegistroPrimariaTesto' : 'oblioRetteDaIncassareTesto')}</p>
                     <div className="flex justify-end">
                       {/* `text-kidville-sub`, non `muted`: il grigio chiaro non passa il contrasto (lock a11y). */}
                       <button onClick={() => { setTarget(null); setMisura('assente'); }} className="rounded-pill border border-kidville-line px-4 py-2 font-maven text-sm text-kidville-sub hover:bg-kidville-cream">{t('annulla')}</button>

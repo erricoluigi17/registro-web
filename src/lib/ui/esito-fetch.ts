@@ -1372,6 +1372,15 @@ export const CODICI_ERRORE = {
      * `admin/students/elimina:POST` e `admin/gdpr/erase:POST`: una regola, una frase.
      */
     REGISTRO_PRIMARIA_DA_CONSERVARE: 'erroreRegistroPrimariaDaConservare',
+    // Retta dopo il ritiro (`admin/students/retta-dopo-ritiro`, `archivia`) e blocco dei dati finché ci sono rette da incassare.
+    RETTA_DOPO_RITIRO_NON_RITIRATO: 'erroreRettaDopoRitiroNonRitirato',
+    RETTA_DOPO_RITIRO_ANNO_CHIUSO: 'erroreRettaDopoRitiroAnnoChiuso',
+    RETTA_DOPO_RITIRO_ESENTE: 'erroreRettaDopoRitiroEsente',
+    RETTA_DOPO_RITIRO_A_CARICO: 'erroreRettaDopoRitiroACarico',
+    RETTA_DOPO_RITIRO_NON_DISPONIBILE: 'erroreRettaDopoRitiroNonDisponibile',
+    RETTA_DOPO_RITIRO_NON_SALVATA: 'erroreRettaDopoRitiroNonSalvata',
+    RETTA_DOPO_RITIRO_NON_LETTA: 'erroreRettaDopoRitiroNonLetta',
+    RETTE_DA_INCASSARE: 'erroreRetteDaIncassare',
     /** 500 — non si è potuto misurare cosa è collegato: non si elimina niente. */
     ALUNNO_ELIMINAZIONE_NON_MISURATA: 'erroreAlunnoEliminazioneNonMisurata',
     /** 502 — alcuni file non sono usciti dall'archivio: la scheda resta intatta. */
