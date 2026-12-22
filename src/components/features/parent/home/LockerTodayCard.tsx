@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import { Package, Bell } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { logClient, nomeErrore } from '@/lib/logging/client'
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio'
 
 interface StockItem {
   materiale: string
@@ -82,6 +83,7 @@ async function caricaSoglie(classeSezione: string): Promise<Record<string, Sogli
  * della scuola e i docenti della sezione (tipo `locker_scorte`).
  */
 export function LockerTodayCard({ studentId, classeSezione }: Props) {
+  const traPoco = useTimerSmontaggio()
   const t = useTranslations('home')
   const [items, setItems] = useState<StockItem[]>([])
   const [soglie, setSoglie] = useState<Record<string, Soglia>>({})
@@ -134,7 +136,7 @@ export function LockerTodayCard({ studentId, classeSezione }: Props) {
         : t('lockerInvioFallito'))
     } finally {
       setSending(false)
-      setTimeout(() => setToast(''), 2600)
+      traPoco(() => setToast(''), 2600)
     }
   }
 

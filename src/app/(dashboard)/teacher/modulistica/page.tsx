@@ -11,6 +11,7 @@ import { PannelloSemaforo } from '@/components/features/teacher/PannelloSemaforo
 import { PannelloCertificatiMedici } from '@/components/features/teacher/PannelloCertificatiMedici';
 import type { ModuloSelezionabile } from '@/components/features/teacher/filtri-modulistica';
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 interface FormTemplate {
   id: string;
@@ -35,6 +36,7 @@ interface FormTemplate {
  * la stessa pagina del genitore ha imparato la lezione prima di questa).
  */
 function ContenutoModulistica() {
+  const traPoco = useTimerSmontaggio();
   const t = useTranslations('teacherServizi');
   const { userId: teacherId } = useSessionIdentity();
   const parametri = useSearchParams();
@@ -122,7 +124,7 @@ function ContenutoModulistica() {
 
   const mostraToast = (messaggio: string) => {
     setToast(messaggio);
-    setTimeout(() => setToast(''), 3000);
+    traPoco(() => setToast(''), 3000);
   };
 
   return (

@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { User, Users, Plus, Heart, ShieldCheck, Trash2, Save, Loader2, CheckCircle2, XCircle, ArrowRight, RefreshCw } from 'lucide-react';
 import { ScrollableStudentForm, type StudentFormHandle } from './ScrollableStudentForm';
 import { ScrollableAdultForm, type AdultFormHandle } from './ScrollableAdultForm';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 interface TabDef {
     id: string;
@@ -17,6 +18,7 @@ interface TabDef {
 }
 
 export function FamilyRegistryManager() {
+    const traPoco = useTimerSmontaggio();
     const tr = useTranslations('adminStudents');
     const tAnno = useTranslations('annoFamiglia');
     const [tabs, setTabs] = useState<TabDef[]>([
@@ -43,7 +45,7 @@ export function FamilyRegistryManager() {
 
     const showToast = (t: { type: 'success' | 'error'; message: string }) => {
         setToast(t);
-        setTimeout(() => setToast(null), 4500);
+        traPoco(() => setToast(null), 4500);
     };
 
     const addAdultTab = () => {

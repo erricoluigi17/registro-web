@@ -13,6 +13,7 @@ import { ALLERGENI } from '@/lib/mensa/allergeni';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
 import { SezioniMultiSelect } from '@/components/features/admin/SezioniMultiSelect';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 interface Props { userId: string; scuolaId: string }
 interface MenuConfig { id: string; nome: string; ordine: number }
@@ -64,6 +65,7 @@ function PortataEditor({
 }
 
 export function MenuBuilder({ userId, scuolaId }: Props) {
+  const traPoco = useTimerSmontaggio();
   const t = useTranslations('adminMensa');
   const f = useDateFormat();
   const [menus, setMenus] = useState<MenuConfig[]>([]);
@@ -145,7 +147,7 @@ export function MenuBuilder({ userId, scuolaId }: Props) {
       body: JSON.stringify({ scuola_id: scuolaId, menu_config_id: selectedMenuId, classi: assegnaSezioni }),
     });
     const j = await res.json();
-    if (j.success) { setAssegnaSaved(true); setTimeout(() => setAssegnaSaved(false), 2500); } else alert(messaggioDaCorpo(j, t('erroreSalvataggio')));
+    if (j.success) { setAssegnaSaved(true); traPoco(() => setAssegnaSaved(false), 2500); } else alert(messaggioDaCorpo(j, t('erroreSalvataggio')));
   };
 
   const setNome = (giorno: number, p: PortataKey, val: string) => {

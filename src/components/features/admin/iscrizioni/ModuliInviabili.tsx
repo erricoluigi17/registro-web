@@ -20,6 +20,7 @@ import {
   type ModelloInviabile,
 } from '@/components/features/admin/iscrizioni/filtri-inviabili'
 import { logClient, nomeErrore } from '@/lib/logging/client'
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio'
 
 // "Moduli inviabili": moduli del form-builder + Modulo d'iscrizione standard,
 // da inviare ai genitori tramite link. Estratto da /admin/iscrizioni.
@@ -27,6 +28,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client'
 type FormModel = ModelloInviabile
 
 export function ModuliInviabili() {
+  const traPoco = useTimerSmontaggio()
   const t = useTranslations('adminAltro')
   // I testi della barra e degli stati dell'elenco vengono dal catalogo `shared`; le etichette
   // dei CAMPI da `adminModulistica`, dove i filtri di questa schermata vivono tutti insieme.
@@ -134,7 +136,7 @@ export function ModuliInviabili() {
       await navigator.clipboard.writeText(url)
       setCopied(id)
       if (id === 'std' || id === 'std-sede') setIndirizzoStd(url)
-      setTimeout(() => setCopied(null), 2000)
+      traPoco(() => setCopied(null), 2000)
     } catch (err: unknown) {
       // Gli appunti possono essere negati (permessi, contesto non sicuro): lo si dice nei log, e l'indirizzo resta comunque a schermo.
       logClient({ livello: 'warn', evento: 'fetch', messaggio: `ModuliInviabili: copia del link non riuscita — ${nomeErrore(err)}` })

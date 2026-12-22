@@ -40,6 +40,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { cx } from '@/lib/ui/cx';
 import { apriDocumento } from '@/lib/native/scarica';
 import { avvisoDocumento, baseNomeProtocollo, esportaDocumento, nomeFileProtocollo, type AvvisoDocumento } from '@/lib/ui/documento-segreteria';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 // Traduttore next-intl passato agli helper fuori dai componenti (stesso pattern
 // del resto del repo): il tipo del valore di ritorno di useTranslations.
@@ -206,6 +207,7 @@ async function caricaSuStaging(t: Traduttore, userId: string | null, file: File,
 
 // ============================ Pagina ============================
 function ProtocolliInner() {
+  const traPoco = useTimerSmontaggio();
   const t = useTranslations('adminAltro');
   const locale = useLocale();
   const { userId } = useSessionIdentity();
@@ -232,7 +234,7 @@ function ProtocolliInner() {
   const [dettaglioId, setDettaglioId] = useState<string | null>(null);
 
   const [toast, setToast] = useState('');
-  const mostraToast = useCallback((msg: string) => { setToast(msg); setTimeout(() => setToast(''), 3500); }, []);
+  const mostraToast = useCallback((msg: string) => { setToast(msg); traPoco(() => setToast(''), 3500); }, [traPoco]);
 
   const filtriQuery = useMemo(() => {
     const p = new URLSearchParams();
@@ -1013,6 +1015,7 @@ function TitolarioDrawer({ userId, categorie, onClose, onChange, mostraToast }: 
 function RigaCategoria({ userId, categoria, onChange, mostraToast }: {
   userId: string | null; categoria: Categoria; onChange: () => void; mostraToast: (m: string) => void;
 }) {
+  const traPoco = useTimerSmontaggio();
   const t = useTranslations('adminAltro');
   const [nome, setNome] = useState(categoria.nome);
   const [salvato, setSalvato] = useState(false);
@@ -1023,7 +1026,7 @@ function RigaCategoria({ userId, categoria, onChange, mostraToast }: {
     const res = await jsend(t, userId, 'categorie', 'PATCH', { id: categoria.id, ...patch });
     setBusy(false);
     if (!res.ok) { mostraToast(`❌ ${res.error ?? t('errore')}`); return; }
-    setSalvato(true); setTimeout(() => setSalvato(false), 1600);
+    setSalvato(true); traPoco(() => setSalvato(false), 1600);
     onChange();
   };
 
@@ -1043,6 +1046,7 @@ function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onCh
   userId: string | null; id: string; isAdmin: boolean; categorie: Categoria[];
   onApri: (id: string) => void; onClose: () => void; onChange: () => void; mostraToast: (m: string) => void;
 }) {
+  const traPoco = useTimerSmontaggio();
   const t = useTranslations('adminAltro');
   const locale = useLocale();
   const [rec, setRec] = useState<Protocollo | null>(null);
@@ -1186,7 +1190,7 @@ function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onCh
     const res = await jsend(t, userId, '', 'PATCH', { id, azione: 'aggiorna', ...patch });
     setBusy(false);
     if (!res.ok) { mostraToast(`❌ ${res.error ?? t('protSalvataggioFallito')}`); return; }
-    if (patch.noteInterne !== undefined) { setNoteSalvate(true); setTimeout(() => setNoteSalvate(false), 1600); }
+    if (patch.noteInterne !== undefined) { setNoteSalvate(true); traPoco(() => setNoteSalvate(false), 1600); }
     onChange();
     void carica();
   };

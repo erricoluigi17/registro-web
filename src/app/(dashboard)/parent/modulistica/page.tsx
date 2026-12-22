@@ -38,6 +38,7 @@ import {
   campiDaCompilare,
   descriviPeriodoIt,
 } from '@/components/features/parent/filtri-modulistica';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 type FormType = 'sondaggio' | 'gradimento' | 'autorizzazione';
 
@@ -136,6 +137,7 @@ function segnalaLetturaFallita(cosa: string, stato?: number): void {
 
 // Identità dalla sessione (URL → localStorage → /api/me), senza fallback demo (M4).
 function ContenutoModulistica() {
+  const traPoco = useTimerSmontaggio();
   const t = useTranslations('parentServizi');
   const ts = useTranslations('shared');
   const { userId: parentId } = useSessionIdentity();
@@ -316,7 +318,7 @@ function ContenutoModulistica() {
 
   const showToastMsg = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 3000);
+    traPoco(() => setToast(''), 3000);
   };
 
   // Compiler Setup & Autofill
@@ -449,7 +451,7 @@ function ContenutoModulistica() {
       }
 
       // La modale mostra l'esito; chiudiamo e ricarichiamo dopo un attimo
-      setTimeout(() => {
+      traPoco(() => {
         setShowOtpModal(false);
         setCompilingForm(null);
         setOtpSession(null);

@@ -25,6 +25,7 @@ import { FUOCO_ESITO } from '@/lib/ui/fuoco';
 import { logClient } from '@/lib/logging/client';
 import { ZonaPericolosaStaff, segreteriaVedeZonaPericolosa } from './ZonaPericolosaStaff';
 import { DatiDocumentoSezione } from './personale/DatiDocumentoForm';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 // Scheda dedicata di un membro dello STAFF (elenco reale da `utenti`, tab Staff
 // dell'anagrafica). Si auto-carica da GET /api/admin/staff e seleziona il membro.
@@ -538,6 +539,7 @@ const TONO_DOCUMENTO: Record<StatoDocumento, BadgeTone> = {
 };
 
 export function StaffDetailPanel({ staffId, onClose, tabIniziale }: Props) {
+  const traPoco = useTimerSmontaggio();
   const t = useTranslations('adminStudents');
   const ts = useTranslations('shared');
   const labelRuolo = useLabelRuolo();
@@ -1070,7 +1072,7 @@ export function StaffDetailPanel({ staffId, onClose, tabIniziale }: Props) {
     try {
       await navigator.clipboard.writeText(linkModulo);
       setCopiato(true);
-      setTimeout(() => setCopiato(false), 2000);
+      traPoco(() => setCopiato(false), 2000);
     } catch {
       // `navigator.clipboard` negato (contesto non sicuro, permesso rifiutato):
       // non è un guasto del prodotto, ma non si ingoia in silenzio — il pulsante

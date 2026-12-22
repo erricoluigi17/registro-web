@@ -19,6 +19,7 @@ import { leggiEsitoLotto } from '@/lib/ui/esito-lotto';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
 import { fileConsegnato, scaricaDocumento } from '@/lib/native/scarica';
+import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 
 type TipoVista = 'child' | 'adult' | 'sections' | 'staff' | 'codici' | 'archiviati' | 'inarrivo';
 
@@ -80,6 +81,7 @@ interface Student {
 
 
 function AdminStudentsInner() {
+  const traPoco = useTimerSmontaggio();
   const t = useTranslations('adminStudents');
   const labelRuolo = useLabelRuolo();
   // Tab iniziale dal query param (?tab=sections: back-link dal dettaglio sezione).
@@ -255,8 +257,8 @@ function AdminStudentsInner() {
   const showToastMsg = useCallback((msg: string) => {
     setToastMessage(msg);
     setShowToast(true);
-    setTimeout(() => setShowToast(false), 3000);
-  }, []);
+    traPoco(() => setShowToast(false), 3000);
+  }, [traPoco]);
 
   /**
    * Carica un elenco e DISTINGUE i tre esiti. Prima ce n'erano due soli — «ho
