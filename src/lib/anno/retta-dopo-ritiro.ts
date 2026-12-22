@@ -279,3 +279,50 @@ export async function registraSpegnimentoDaRientro(
 ): Promise<void> {
   await registra(supabase, { alunnoId, frequenza, dopo: false, attore, causa: 'rientro' })
 }
+
+/** Da dove viene un ritirato che paga ancora: la classe che aveva al ritiro. */
+export interface RitiratoPagante { section_id: string | null; classe_sezione: string | null }
+
+/**
+ * I ritirati con l'interruttore acceso, nell'anno non ancora chiuso delle sedi date. Serve alla CONTABILITÀ e all'elenco dei non
+ * iscritti, mai a una schermata didattica. Mappa vuota sul database non migrato; `null` se la lettura è caduta (già a log).
+ */
+export async function ritiratiPaganti(supabase: SupabaseClient, sedi: readonly string[]): Promise<Map<string, RitiratoPagante> | null> {
+  const paganti = new Map<string, RitiratoPagante>()
+  if (sedi.length === 0) return paganti
+  const caduta = (error: { code?: string | null }) => (letturaCaduta(error).esito === 'schema' ? paganti : null)
+
+  const f = await supabase
+    .from('frequenze')
+    .select('alunno_id, anno_sede_id, retta_dopo_ritiro_section_id')
+    .in('scuola_id', [...sedi])
+    .eq('retta_dopo_ritiro', true)
+  if (f.error) return caduta(f.error)
+  const righe = (f.data ?? []) as { alunno_id: string; anno_sede_id: string; retta_dopo_ritiro_section_id: string | null }[]
+  if (righe.length === 0) return paganti
+
+  const a = await supabase.from('anni_sede').select('id, stato').in('id', [...new Set(righe.map((r) => r.anno_sede_id))])
+  if (a.error) return caduta(a.error)
+  const inCorso = new Set(((a.data ?? []) as { id: string; stato: string }[]).filter((x) => ANNI_IN_CORSO.includes(x.stato)).map((x) => x.id))
+
+  const idClassi = [...new Set(righe.map((r) => r.retta_dopo_ritiro_section_id).filter((x): x is string => !!x))]
+  const nomi = new Map<string, string>()
+  if (idClassi.length > 0) {
+    const c = await supabase.from('sections').select('id, name').in('id', idClassi)
+    if (c.error) return caduta(c.error)
+    for (const x of (c.data ?? []) as { id: string; name: string | null }[]) nomi.set(x.id, x.name ?? '')
+  }
+  for (const r of righe) {
+    if (!inCorso.has(r.anno_sede_id)) continue
+    const classe = r.retta_dopo_ritiro_section_id
+    paganti.set(r.alunno_id, { section_id: classe, classe_sezione: classe ? nomi.get(classe) || null : null })
+  }
+  return paganti
+}
+
+/** La riga di un bambino con la classe di provenienza al posto di quella che non ha più, e `ritirato: true`. Le altre restano com'erano. */
+export function conClasseDiProvenienza<T extends { section_id?: string | null; classe_sezione?: string | null }>(
+  riga: T, provenienza: RitiratoPagante | undefined,
+): T & { ritirato?: boolean } {
+  return provenienza ? { ...riga, ...provenienza, ritirato: true } : riga
+}
