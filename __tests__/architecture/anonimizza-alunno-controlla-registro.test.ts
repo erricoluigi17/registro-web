@@ -53,6 +53,8 @@ const SRC = path.join(RADICE, 'src')
 const CHIAMATA = /\banonimizzaAlunno\s*\(/g
 const DEFINIZIONE = /\bfunction\s+anonimizzaAlunno\s*\($/
 const CONTROLLO = /\b(?:leggiRegistroPrimaria|alunniConRegistroPrimaria)\s*\(/
+/** Dal 2026-12-22 (titolare): chi ha rette da incassare non si anonimizza. Stesso confine, seconda domanda (`@/lib/alunni/rette-da-incassare`). */
+const CONTROLLO_RETTE = /\b(?:fermaSeRetteDaIncassare|alunniConRetteDaIncassare)\s*\(/
 // Ogni dichiarazione di PRIMO LIVELLO (a inizio riga), esportata o no: una
 // funzione di aiuto è un gestore a sé, e il controllo di un altro non la copre.
 const INIZIO_GESTORE = /^(?:export\s+)?(?:default\s+)?(?:const|let|var|class|async\s+function|function)\b/gm
@@ -99,7 +101,7 @@ interface ChiamataScoperta {
 }
 
 /** Le chiamate ad `anonimizzaAlunno(` di un sorgente senza controllo del registro nel proprio gestore. */
-function chiamateSenzaControllo(sorgente: string): { chiamate: number; scoperte: ChiamataScoperta[] } {
+function chiamateSenzaControllo(sorgente: string, controllo = CONTROLLO): { chiamate: number; scoperte: ChiamataScoperta[] } {
   // `struttura` per cercare (stringhe spente), `senzaCommenti` per l'etichetta (stessi indici).
   const { struttura, senzaCommenti } = mascheraSorgente(sorgente)
   const inizi = [...struttura.matchAll(INIZIO_GESTORE)].map((m) => m.index ?? 0)
@@ -111,7 +113,7 @@ function chiamateSenzaControllo(sorgente: string): { chiamate: number; scoperte:
     if (DEFINIZIONE.test(struttura.slice(Math.max(0, i - 40), i + m[0].length))) continue
     chiamate++
     const inizio = inizi.filter((s) => s < i).pop() ?? 0
-    if (!CONTROLLO.test(struttura.slice(inizio, i))) {
+    if (!controllo.test(struttura.slice(inizio, i))) {
       scoperte.push({ riga: riga(struttura, i), gestore: senzaCommenti.slice(inizio, inizio + 60).split('\n')[0].trim() })
     }
   }
@@ -136,6 +138,25 @@ function scansione() {
   }
   return { chiamanti: chiamanti.sort(), scoperte, valori }
 }
+
+describe('LOCK · chi anonimizza un alunno guarda prima le rette da incassare', () => {
+  it('controllo positivo: guardare solo il registro non basta', () => {
+    const finto = ['export async function esegui() {', '  await leggiRegistroPrimaria(db, id)', '  await anonimizzaAlunno(db, alunno, at, op)', '}'].join('\n')
+    expect(chiamateSenzaControllo(finto, CONTROLLO_RETTE).scoperte).toHaveLength(1)
+  })
+
+  it('ogni gestore che chiama `anonimizzaAlunno` passa da `rette-da-incassare`', () => {
+    let chiamate = 0
+    const scoperte: string[] = []
+    for (const assoluto of fileSorgente(SRC)) {
+      const esito = chiamateSenzaControllo(fs.readFileSync(assoluto, 'utf8'), CONTROLLO_RETTE)
+      chiamate += esito.chiamate
+      for (const x of esito.scoperte) scoperte.push(`${relativo(assoluto)}:${x.riga} (gestore «${x.gestore}»)`)
+    }
+    expect(chiamate).toBeGreaterThanOrEqual(3)
+    expect(scoperte).toEqual([])
+  })
+})
 
 describe('LOCK · chi anonimizza un alunno guarda prima il registro della primaria', () => {
   // ── Il lock sa vedere: prove su sorgenti finti ──────────────────────────────

@@ -89,6 +89,13 @@ type Trovata =
   | { esito: 'trovata'; riga: RigaFrequenza; anno: RigaAnno }
   | { esito: 'schema' | 'senza_frequenza' | 'anno_chiuso' | 'guasto' }
 
+const CODICE_SENZA_FREQUENZA = {
+  guasto: 'RETTA_DOPO_RITIRO_NON_SALVATA',
+  schema: 'RETTA_DOPO_RITIRO_NON_DISPONIBILE',
+  anno_chiuso: 'RETTA_DOPO_RITIRO_ANNO_CHIUSO',
+  senza_frequenza: 'RETTA_DOPO_RITIRO_NON_RITIRATO',
+} as const satisfies Record<string, CodiceRettaDopoRitiro>
+
 function letturaCaduta(error: { code?: string | null }): Trovata {
   if (schemaAnnoIndietro(error)) {
     logEvento('pagamento', 'info', { operazione: `${OPERAZIONE}:lettura`, esito: 'schema-indietro', error_code: error.code })
@@ -198,10 +205,7 @@ export async function cambiaRettaDopoRitiro(
   }
 
   const t = await trovaFrequenza(supabase, alunnoId, scuolaId)
-  if (t.esito === 'guasto') return rifiuta('RETTA_DOPO_RITIRO_NON_SALVATA')
-  if (t.esito === 'schema') return rifiuta('RETTA_DOPO_RITIRO_NON_DISPONIBILE')
-  if (t.esito === 'anno_chiuso') return rifiuta('RETTA_DOPO_RITIRO_ANNO_CHIUSO')
-  if (t.esito === 'senza_frequenza') return rifiuta('RETTA_DOPO_RITIRO_NON_RITIRATO')
+  if (t.esito !== 'trovata') return rifiuta(CODICE_SENZA_FREQUENZA[t.esito])
   const { riga, anno } = t
   if (riga.stato !== STATO_RITIRATO) return rifiuta('RETTA_DOPO_RITIRO_NON_RITIRATO')
   if (riga.retta_dopo_ritiro === attivo) return { ok: true, cambiato: false, stato: await componi(supabase, riga, anno, alunnoId) }

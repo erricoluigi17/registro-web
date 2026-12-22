@@ -9,6 +9,7 @@ import { contaAccountOblio } from '@/lib/gdpr/account-oblio'
 import { contaCosaDistrugge, sommaConteggiOblio } from '@/lib/gdpr/cosa-distrugge'
 import { eNonPiuIscritto, eAncoraIscritto } from '@/lib/alunni/stato'
 import { alunniConRegistroPrimaria } from '@/lib/alunni/registro-primaria'
+import { alunniConRetteDaIncassare, rispostaRetteDaIncassare } from '@/lib/alunni/rette-da-incassare'
 import { contaChiaviCondivise, MOTIVO_CHIAVI_CONDIVISE, type ConChiaviCondivise } from '@/lib/gdpr/chiavi-condivise'
 import { schemaAssente } from '@/lib/news/schema-assente'
 import { parseBody } from '@/lib/validation/http'
@@ -100,6 +101,9 @@ export const GET = withRoute('admin/gdpr/richieste:GET', async (request: NextReq
       // letti «zero col registro» sarebbe un numero inventato.
       let registroPrimaria: number | null = linksErr ? null : 0
       const nonIscrittiIds: string[] = []
+      // I figli con rette da incassare: finché ce n'è uno la richiesta non si può evadere, e l'elenco lo dice. `null` = non misurato.
+      let retteDaIncassare: number | null = linksErr ? null : 0
+      const viviIds: string[] = []
       if (childIds.length > 0) {
         const { data: figli, error: figliErr } = await admin
           .from('alunni')
@@ -108,6 +112,7 @@ export const GET = withRoute('admin/gdpr/richieste:GET', async (request: NextReq
         if (figliErr) {
           conteggiIncerti('figli-non-letti', r.id, figliErr)
           registroPrimaria = null
+          retteDaIncassare = null
         }
         for (const f of (figli ?? []) as {
           id: string
@@ -116,6 +121,7 @@ export const GET = withRoute('admin/gdpr/richieste:GET', async (request: NextReq
           scuola_id: string | null
         }[]) {
           if (f.anonimizzato_il) continue
+          viviIds.push(f.id)
           // Un figlio di un altro plesso non entra nei conteggi di QUESTA
           // Direzione: si dichiara a parte, così il numero mostrato è quello su
           // cui si potrà davvero agire. Sede assente ⇒ fuori scope (fail-closed).
@@ -150,6 +156,13 @@ export const GET = withRoute('admin/gdpr/richieste:GET', async (request: NextReq
             nonIscritti -= reg.conRegistro.size
           }
         }
+        const rette = await alunniConRetteDaIncassare(admin, viviIds)
+        if (!rette.ok) {
+          conteggiIncerti('rette-da-incassare-non-lette', r.id, rette.errore)
+          retteDaIncassare = null
+        } else if (retteDaIncassare !== null) {
+          retteDaIncassare = rette.bloccati.size
+        }
       }
       out.push({
         id: r.id,
@@ -158,6 +171,7 @@ export const GET = withRoute('admin/gdpr/richieste:GET', async (request: NextReq
         alunni_iscritti: iscritti,
         alunni_non_iscritti: nonIscritti,
         alunni_registro_primaria: registroPrimaria,
+        alunni_rette_da_incassare: retteDaIncassare,
         alunni_fuori_scope: fuoriScope,
       })
     }
@@ -292,6 +306,27 @@ export const POST = withRoute('admin/gdpr/richieste:POST', async (request: NextR
     // `eNonPiuIscritto`: i due numeri qui sotto non possono divergere.
     const nonPiuIscritti = inScope.filter((f) => eNonPiuIscritto(f.stato))
     const iscrittiMantenuti = inScope.filter((f) => eAncoraIscritto(f.stato)).length
+
+    // ─── RETTE DA INCASSARE: LA RICHIESTA ASPETTA (titolare, 2026-12-22) ───────
+    //
+    // A differenza del registro, qui si ferma TUTTA la richiesta: serve anche il genitore, che è chi paga e a cui si fattura.
+    // Si guardano tutti i figli, anche quelli di un'altra sede: il debito è della stessa famiglia. La richiesta resta `pending`
+    // e si evade appena le rette sono saldate (o tolte dalla Contabilità perché non dovute) e l'interruttore è spento.
+    const rette = await alunniConRetteDaIncassare(admin, vivi.map((f) => f.id))
+    if (!rette.ok) {
+      logErrore({ operazione: 'admin/gdpr/richieste:POST', stato: 500, evento: 'rette_da_incassare' }, rette.errore)
+      return NextResponse.json({ error: 'Errore interno', codice: 'GDPR_ERASE_NON_RIUSCITO' }, { status: 500 })
+    }
+    if (rette.bloccati.size > 0) {
+      const blocchi = [...rette.bloccati.values()]
+      logEvento('gdpr', 'warn', {
+        operazione: 'admin/gdpr/richieste:POST', esito: 'oblio-in-attesa-rette-da-incassare', richiesta: id, n: rette.bloccati.size,
+      })
+      return rispostaRetteDaIncassare({
+        rette: blocchi.reduce((n, x) => n + x.rette, 0),
+        continua_a_pagare: blocchi.some((x) => x.continua_a_pagare),
+      })
+    }
 
     // ─── IL REGISTRO DELLA PRIMARIA NON SI ANONIMIZZA (titolare, 2026-10-08) ──
     //

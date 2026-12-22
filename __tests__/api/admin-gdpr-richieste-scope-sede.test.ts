@@ -56,6 +56,7 @@ vi.mock('@/lib/logging/logger', () => ({
 }))
 vi.mock('@/lib/supabase/server-client', () => ({
   createAdminClient: async () => ({
+    rpc: async () => ({ data: [], error: null }), // `alunni_con_rette_da_incassare`: nessuna retta aperta
     from(table: string) {
       const filtri: Filtro[] = []
       let patch: Riga | null = null

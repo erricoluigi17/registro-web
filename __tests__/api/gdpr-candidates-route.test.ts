@@ -30,6 +30,7 @@ vi.mock('@/lib/logging/logger', async (originale) => {
 })
 vi.mock('@/lib/supabase/server-client', () => ({
   createAdminClient: async () => ({
+    rpc: async () => ({ data: [], error: null }), // `alunni_con_rette_da_incassare`: nessuna retta aperta
     from: (table: string) => {
       // Il doppio APPLICA i filtri su `stato`, non li ignora: questo file esiste
       // per provare CHI finisce nell'elenco dei candidati all'oblio, e un doppio

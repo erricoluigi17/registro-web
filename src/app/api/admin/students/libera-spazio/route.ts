@@ -6,6 +6,7 @@ import { assertAlunnoInScope, scuoleDiUtente } from '@/lib/auth/scope'
 import { logScrittura } from '@/lib/audit/scrittura'
 import { confermaValida, nomeConferma } from '@/lib/gdpr/anonimizza'
 import { eNonPiuIscritto, STATO_RITIRATO } from '@/lib/alunni/stato'
+import { fermaSeRetteDaIncassare } from '@/lib/alunni/rette-da-incassare'
 import { RUOLI_LIBERA_SPAZIO, colonnaAssente } from '@/lib/alunni/archiviazione'
 import {
   BUCKET_INTATTI,
@@ -173,6 +174,12 @@ export const POST = withRoute('admin/students/libera-spazio:POST', async (reques
         { status: 409 },
       )
     }
+
+    // 4. NIENTE FINCHÉ CI SONO RETTE DA INCASSARE, in anteprima come in esecuzione.
+    const rette = await fermaSeRetteDaIncassare(supabase, {
+      alunnoId: alunno_id, operazione: OP, codiceGuasto: 'SPAZIO_NON_LIBERATO',
+    })
+    if (rette) return rette
 
     // Ciò che NON si tocca viaggia in ENTRAMBE le risposte, non solo nel dry-run:
     // è la promessa su cui la Direzione decide, e va riletta anche a cose fatte.

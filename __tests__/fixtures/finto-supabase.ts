@@ -602,6 +602,8 @@ const RPC_DI_SERIE: Record<string, (args: Riga) => RispostaRpc> = {
   thread_e_visibile: schemaIndietro,
   voci_visibili_genitore: schemaIndietro,
   galleria_pagina_genitore: schemaIndietro,
+  // «Rette da incassare» (2026-12-22): assente come sulla CI, cioè nessun blocco. Chi prova il blocco la passa in `opzioni.rpc`.
+  alunni_con_rette_da_incassare: schemaIndietro,
 }
 
 /**

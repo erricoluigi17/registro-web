@@ -17,6 +17,7 @@ import {
   type MotivoBloccoEliminazione,
 } from '@/lib/alunni/elimina-definitivo'
 import { leggiRegistroPrimaria } from '@/lib/alunni/registro-primaria'
+import { fermaSeRetteDaIncassare, rispostaRetteDaIncassare } from '@/lib/alunni/rette-da-incassare'
 import { parseBody } from '@/lib/validation/http'
 import { withRoute } from '@/lib/logging/with-route'
 import { logErrore, logEvento } from '@/lib/logging/logger'
@@ -154,6 +155,8 @@ function rispostaAlRifiutoDelDb(code: string | undefined, effettiGiaAvvenuti: Ef
         { error: 'Il registro della primaria va conservato', codice: 'REGISTRO_PRIMARIA_DA_CONSERVARE', effetti },
         { status: 409 },
       )
+    case 'rette_da_incassare':
+      return rispostaRetteDaIncassare(null, effetti)
     case 'ha_pagamenti':
       return NextResponse.json(
         { error: 'Ci sono pagamenti', codice: 'ALUNNO_ELIMINAZIONE_HA_PAGAMENTI', effetti },
@@ -351,6 +354,13 @@ export const POST = withRoute('admin/students/elimina:POST', async (request: Req
         { status: 409 },
       )
     }
+
+    // Rette ancora da incassare: nessuna delle scelte è ammessa, nemmeno «cancella anche i pagamenti». Si rilegge a ogni
+    // chiamata, quindi vale per l'anteprima e per l'esecuzione; la funzione SQL lo ricontrolla dentro la transazione.
+    const rette = await fermaSeRetteDaIncassare(supabase, {
+      alunnoId: alunno_id, operazione: OP, codiceGuasto: 'ALUNNO_ELIMINAZIONE_NON_MISURATA',
+    })
+    if (rette) return rette
 
     // Le sedi dell'operatore: l'avviso doppione non guarda fuori di lì.
     const misura = await contaPerEliminazione(supabase, alunno_id, OP, plessi)

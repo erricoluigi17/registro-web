@@ -55,6 +55,7 @@ vi.mock('@/lib/gdpr/esegui', () => ({
 }))
 vi.mock('@/lib/supabase/server-client', () => ({
   createAdminClient: async () => ({
+    rpc: async () => ({ data: [], error: null }), // `alunni_con_rette_da_incassare`: nessuna retta aperta
     from: (table: string) => {
       let patch: Record<string, unknown> | null = null
       // Il filtro vive nel SINGOLO builder, non nello stato condiviso: il

@@ -80,6 +80,7 @@ vi.mock('@/lib/supabase/server-client', () => ({
       }),
     },
     rpc: async (nome: string) => {
+      if (nome === 'alunni_con_rette_da_incassare') return { data: [], error: null }
       h.scritture.push({ tipo: 'rpc', tabella: nome })
       return { data: { ok: true, intenti: 0, revocati: 0 }, error: null }
     },

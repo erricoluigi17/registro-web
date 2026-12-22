@@ -15,8 +15,13 @@ type Guasto = { tabella: 'student_parents' | 'alunni'; code: string }
 // Doppio minimo del client: `student_parents` risponde i legami, `alunni` le
 // righe dei fratelli. Nessun filtro da applicare — la funzione legge `stato` e
 // `anonimizzato_il` in memoria, ed è esattamente lì che si decide.
-const client = (legami: string[], fratelli: Riga[], guasto?: Guasto) =>
+type Rette = { data: unknown; error: unknown }
+const client = (legami: string[], fratelli: Riga[], guasto?: Guasto, rette: Rette = { data: [], error: null }) =>
   ({
+    rpc: async (nome: string) => {
+      expect(nome).toBe('alunni_con_rette_da_incassare')
+      return rette
+    },
     from: (table: string) => {
       const b: Record<string, unknown> = {}
       b.select = () => b
@@ -61,6 +66,18 @@ describe('gdpr/orfano — chi protegge il genitore dall’anonimizzazione', () =
   it('un fratello già anonimizzato non trattiene nessuno', async () => {
     const s = client(['al-1', 'al-2'], [{ id: 'al-2', stato: 'iscritto', anonimizzato_il: '2026-01-01T00:00:00Z' }])
     expect(await leggiAltriFigliIscritti(s, 'p-1', 'al-1')).toEqual({ ok: true, haAltriFigli: false })
+  })
+
+  it('un fratello RITIRATO con rette da incassare trattiene il genitore: è lui che paga', async () => {
+    const s = client(['al-1', 'al-2'], [{ id: 'al-2', stato: 'ritirato', anonimizzato_il: null }], undefined, {
+      data: [{ alunno_id: 'al-2', rette_aperte: 2, continua_a_pagare: false }], error: null,
+    })
+    expect(await leggiAltriFigliIscritti(s, 'p-1', 'al-1')).toEqual({ ok: true, haAltriFigli: true })
+  })
+
+  it('rette non lette ⇒ si dichiara il guasto, non «orfano»', async () => {
+    const s = client(['al-1', 'al-2'], [{ id: 'al-2', stato: 'ritirato', anonimizzato_il: null }], undefined, { data: null, error: { code: '57014' } })
+    expect((await leggiAltriFigliIscritti(s, 'p-1', 'al-1')).ok).toBe(false)
   })
 
   it('nessun altro figlio ⇒ genitore orfano', async () => {

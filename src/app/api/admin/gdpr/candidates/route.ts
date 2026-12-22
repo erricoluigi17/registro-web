@@ -8,6 +8,7 @@ import { withRoute } from '@/lib/logging/with-route'
 import { logErrore, logEvento } from '@/lib/logging/logger'
 import { STATI_NON_PIU_ISCRITTO, STATO_ISCRITTO, eInArrivo, eNonPiuIscritto } from '@/lib/alunni/stato'
 import { alunniConRegistroPrimaria } from '@/lib/alunni/registro-primaria'
+import { alunniConRetteDaIncassare } from '@/lib/alunni/rette-da-incassare'
 
 // ─── Schemi di validazione input (M3) ────────────────────────────────────────
 const getQuerySchema = z.object({}) // nessun parametro in ingresso
@@ -178,6 +179,13 @@ export const GET = withRoute('admin/gdpr/candidates:GET', async (request: NextRe
     return NextResponse.json({ error: 'Errore interno', codice: 'GDPR_CANDIDATI_NON_LETTI' }, { status: 500 })
   }
 
+  // Stessa regola per chi ha rette da incassare: resta in elenco col motivo, e una lettura fallita ferma l'elenco.
+  const rette = await alunniConRetteDaIncassare(supabase, ids)
+  if (!rette.ok) {
+    logErrore({ operazione: OP, stato: 500, evento: 'rette_da_incassare' }, rette.errore)
+    return NextResponse.json({ error: 'Errore interno', codice: 'GDPR_CANDIDATI_NON_LETTI' }, { status: 500 })
+  }
+
   const parentById = new Map(parents.map((p) => [p.id, p]))
   const result = (alunni ?? []).map((a: { id: string }) => {
     const genitori = links
@@ -185,7 +193,7 @@ export const GET = withRoute('admin/gdpr/candidates:GET', async (request: NextRe
       .map((x) => parentById.get(x.parent_id))
       .filter(Boolean)
       .map((p) => ({ id: p!.id, nome: `${p!.first_name ?? ''} ${p!.last_name ?? ''}`.trim() }))
-    return { ...a, genitori, registro_primaria: registro.conRegistro.has(a.id) }
+    return { ...a, genitori, registro_primaria: registro.conRegistro.has(a.id), rette_da_incassare: rette.bloccati.has(a.id) }
   })
 
   return NextResponse.json(result)

@@ -142,6 +142,7 @@ vi.mock('@/lib/supabase/server-client', () => ({
     // Dal 3.6 le scritture del registro dell'anno passano da `anno_oblio_scrivi`: la UPDATE si registra in `updates`
     // come prima (tabella + set), il numero di righe è 0 (il finto non ha righe di presenza).
     rpc: async (nome: string, args: Record<string, unknown>) => {
+      if (nome === 'alunni_con_rette_da_incassare') return { data: [], error: null }
       if (nome === 'anno_oblio_scrivi') {
         if (args.p_azione === 'update') h.updates.push({ table: args.p_tabella, ...(args.p_set as object) })
         return { data: 0, error: null }
