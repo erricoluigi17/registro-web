@@ -188,7 +188,7 @@ beforeEach(() => {
             return {
                 ok: true,
                 status: 200,
-                json: async () => ({ success: true, data: [] }),
+                json: async () => ({ success: true, data: { p1: [], p2: [], p3: [] }, negati: [] }),
             };
         }
         if (u.startsWith('/api/pagamenti/sospensione-stato')) {
@@ -280,7 +280,7 @@ describe('S4-A — la ricarica NON rifà le N chiamate a `fattura/list`', () => 
         expect(
             conta('/api/pagamenti/fattura/list'),
             'le righe non hanno chiesto il loro elenco fatture: la prova misurerebbe il nulla',
-        ).toBe(VOCI.length);
+        ).toBe(1);
 
         await avanza(RITMO_PAGAMENTI_MS);
         await assorbi();
@@ -288,7 +288,7 @@ describe('S4-A — la ricarica NON rifà le N chiamate a `fattura/list`', () => 
         expect(chiamateElenco(), "l'orologio non ha ricaricato l'elenco").toBe(2);
         expect(
             conta('/api/pagamenti/fattura/list'),
-            'la ricarica ha rimontato le righe: N chiamate a `fattura/list` per ogni giro',
-        ).toBe(VOCI.length);
+            'la ricarica ha rimontato le righe: una chiamata in più a `fattura/list` per ogni giro',
+        ).toBe(1);
     });
 });
