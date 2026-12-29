@@ -291,7 +291,7 @@ function videoFilters(probe: VideoProbe): string[] {
  * peggiore dagli ARGOMENTI che questa funzione emette e pretende di ritrovarli qui sopra:
  * se la costante si muove ancora, il test diventa rosso e il conto va riscritto.
  *
- * NON È UN DEGRADO DELLA QUALITÀ. Resta CRF 18 a decidere il bitrate: il tetto è
+ * NON È UN DEGRADO DELLA QUALITÀ. Resta il CRF (`CRF_VIDEO`) a decidere il bitrate: il tetto è
  * un tetto, non un target (`-b:v` non compare). A 52,3 Mbit/s dovrebbe mordere solo
  * su sorgenti che a Full HD non esistono nella pratica — cioè esattamente il caso
  * patologico che ha prodotto quei 2,07 GB — ma «dovrebbe» è una stima: non è stato
@@ -299,6 +299,15 @@ function videoFilters(probe: VideoProbe): string[] {
  * spec (§10.3), non questa riga.
  * ═══════════════════════════════════════════════════════════════════════════════ */
 
+/**
+ * Il CRF di libx264 per i video NUOVI: più è alto, più il file è piccolo.
+ *
+ * Decisione del titolare del 2026-12-29: compressione media, da 18 a 21, per frenare la
+ * crescita del traffico video in uscita da Supabase (la voce di costo che aumenta).
+ * Si muove solo questo numero: 1080p, preset `medium`, fps, audio e tetto VBV restano
+ * quelli di prima. I video già pubblicati non si ricodificano.
+ */
+export const CRF_VIDEO = 21
 /** Lo stesso `192k` che finisce in `-b:a`: se cambia lì, cambia il conto qui. */
 const BITRATE_AUDIO_BPS = 192_000
 /** Secondi di buffer VBV: più largo lascia respirare il CRF, ma va contato nel tetto. */
@@ -396,7 +405,7 @@ export function buildVideoEncodeArgs(probe: VideoProbe, options: VideoEncodeOpti
     '-preset',
     'medium',
     '-crf',
-    '18',
+    String(CRF_VIDEO),
     // Il default 1/framerate arrotonda i PTS VFR anche quando nessun frame
     // viene perso. Il filtro mantiene la timebase sorgente (o 1/60 dopo fps),
     // e passthrough evita un secondo ricampionamento deciso dal muxer.
