@@ -382,97 +382,107 @@ async function verificaGruppo(
   return { ammesse }
 }
 
-// ⚠️ Le due forme stanno DENTRO l'handler: i lock di sede leggono l'handler, e
-// una query spostata in una funzione del modulo risulta senza gate.
+/**
+ * La forma in blocco (`?pagamento_ids=`). `user` viene da `requireUser`.
+ *
+ * ⚠️ Per `isolamento-sede-coverage` questa funzione è `<modulo>`, ed è esentata:
+ * legge per id arrivati dal client. L'ordine è ciò che regge l'esenzione: di
+ * `pagamenti` non esce niente, e `fatture_emesse` si legge SOLO per i pagamenti
+ * passati da `assertFatturaInScope` (via `verificaGruppo`). Una query nuova in
+ * una funzione di questo file erediterebbe l'esenzione: non aggiungerla senza
+ * rileggere quella voce.
+ */
+async function elencoInBlocco(request: Request, user: AppUser): Promise<Response> {
+  const q = parseQuery(request, getBloccoSchema)
+  if ('response' in q) return q.response
+  const richiesti = q.data.pagamento_ids
+
+  const supabase = await createAdminClient()
+
+  const { data: lette, error: errPag } = await supabase
+    .from('pagamenti')
+    .select('id, scuola_id, alunno_id, tipo')
+    .in('id', richiesti)
+  if (errPag) return pagamentoNonLetto(errPag)
+  const perId = new Map(((lette ?? []) as PagamentoLetto[]).map((p) => [p.id.toLowerCase(), p]))
+
+  const gruppi = new Map<string, Voce[]>()
+  for (const richiesto of richiesti) {
+    const pag = perId.get(richiesto.toLowerCase())
+    if (!pag) continue
+    const chiave = JSON.stringify([pag.alunno_id, pag.scuola_id])
+    gruppi.set(chiave, [...(gruppi.get(chiave) ?? []), { richiesto, pag }])
+  }
+
+  const verdetti = await aGruppi([...gruppi.values()], (gruppo) => verificaGruppo(supabase, user, gruppo))
+  const passati = new Map<string, Voce>()
+  for (const verdetto of verdetti) {
+    if ('guasto' in verdetto) return verdetto.guasto
+    for (const voce of verdetto.ammesse) passati.set(voce.richiesto, voce)
+  }
+  const ammesse = richiesti.flatMap((id) => passati.get(id) ?? [])
+  // Inesistenti e altrui insieme: chi chiede non deve poterli distinguere.
+  const negati = richiesti.filter((id) => !passati.has(id))
+  if (ammesse.length === 0) return NextResponse.json({ success: true, data: {}, negati })
+
+  // La visibilità dipende da chi chiede, dalla sede e dal tipo di voce.
+  const chiaveVisibilita = (pag: PagamentoLetto) => JSON.stringify([pag.scuola_id, pag.tipo])
+  const predicati = new Map<string, (riga: RigaVisibilitaFattura) => boolean>()
+  for (const { pag } of ammesse) {
+    if (predicati.has(chiaveVisibilita(pag))) continue
+    const esito = await caricaVisibilitaFatture(supabase, user, pag.scuola_id as string, pag.tipo)
+    if (esito.esito === 'errore') return esito.response
+    predicati.set(chiaveVisibilita(pag), esito.puoVedere)
+  }
+
+  // A blocchi: PostgREST taglia a 1000 righe senza dirlo, e con 50 pagamenti le
+  // quote più recenti sparirebbero dall'elenco.
+  const lettura = await leggiABlocchi<RigaFattura & { pagamento_id: string }>(() =>
+    supabase
+      .from('fatture_emesse')
+      .select(`pagamento_id, ${COLONNE_FATTURA}`)
+      .in('pagamento_id', ammesse.map((voce) => voce.pag.id))
+      .order('numero', { ascending: true }),
+  )
+  if (!lettura.ok) {
+    if (lettura.motivo === 'tetto') {
+      logErrore(
+        { operazione: 'pagamenti/fattura/list:GET', stato: 500, evento: 'db' },
+        new Error(descriviTetto('fatture_emesse', lettura)),
+      )
+      return NextResponse.json(
+        { error: 'Elenco delle fatture non disponibile', codice: CODICE_LETTURA_FALLITA },
+        { status: 500 },
+      )
+    }
+    const risposta = registroNonLetto(lettura.error)
+    if (risposta) return risposta
+  }
+
+  const perPagamento = new Map<string, RigaFattura[]>()
+  for (const riga of lettura.ok ? lettura.righe : []) {
+    perPagamento.set(riga.pagamento_id, [...(perPagamento.get(riga.pagamento_id) ?? []), riga])
+  }
+
+  const motivoVisibile = haUnRuolo(user, RUOLI_MOTIVO_SCARTO)
+  const elenchi = await aGruppi(ammesse, async ({ richiesto, pag }) => {
+    const registrate = soloDellaSede(perPagamento.get(pag.id) ?? [], richiesto, pag.scuola_id)
+    const scelte = unaPerQuota(registrate.filter(predicati.get(chiaveVisibilita(pag))!))
+    return [richiesto, await componiElenco(supabase, richiesto, scelte, motivoVisibile)] as const
+  })
+
+  return NextResponse.json({ success: true, data: Object.fromEntries(elenchi), negati })
+}
+
 export const GET = withRoute('pagamenti/fattura/list:GET', async (request: Request) => {
   try {
     const auth = await requireUser(request)
     if (auth.response) return auth.response
 
-    // ── IN BLOCCO ──────────────────────────────────────────────────────────
     if (new URL(request.url).searchParams.has('pagamento_ids')) {
-      const q = parseQuery(request, getBloccoSchema)
-      if ('response' in q) return q.response
-      const richiesti = q.data.pagamento_ids
-
-      const supabase = await createAdminClient()
-
-      const { data: lette, error: errPag } = await supabase
-        .from('pagamenti')
-        .select('id, scuola_id, alunno_id, tipo')
-        .in('id', richiesti)
-      if (errPag) return pagamentoNonLetto(errPag)
-      const perId = new Map(((lette ?? []) as PagamentoLetto[]).map((p) => [p.id.toLowerCase(), p]))
-
-      const gruppi = new Map<string, Voce[]>()
-      for (const richiesto of richiesti) {
-        const pag = perId.get(richiesto.toLowerCase())
-        if (!pag) continue
-        const chiave = JSON.stringify([pag.alunno_id, pag.scuola_id])
-        gruppi.set(chiave, [...(gruppi.get(chiave) ?? []), { richiesto, pag }])
-      }
-
-      const verdetti = await aGruppi([...gruppi.values()], (gruppo) => verificaGruppo(supabase, auth.user, gruppo))
-      const passati = new Map<string, Voce>()
-      for (const verdetto of verdetti) {
-        if ('guasto' in verdetto) return verdetto.guasto
-        for (const voce of verdetto.ammesse) passati.set(voce.richiesto, voce)
-      }
-      const ammesse = richiesti.flatMap((id) => passati.get(id) ?? [])
-      // Inesistenti e altrui insieme: chi chiede non deve poterli distinguere.
-      const negati = richiesti.filter((id) => !passati.has(id))
-      if (ammesse.length === 0) return NextResponse.json({ success: true, data: {}, negati })
-
-      // La visibilità dipende da chi chiede, dalla sede e dal tipo di voce.
-      const chiaveVisibilita = (pag: PagamentoLetto) => JSON.stringify([pag.scuola_id, pag.tipo])
-      const predicati = new Map<string, (riga: RigaVisibilitaFattura) => boolean>()
-      for (const { pag } of ammesse) {
-        if (predicati.has(chiaveVisibilita(pag))) continue
-        const esito = await caricaVisibilitaFatture(supabase, auth.user, pag.scuola_id as string, pag.tipo)
-        if (esito.esito === 'errore') return esito.response
-        predicati.set(chiaveVisibilita(pag), esito.puoVedere)
-      }
-
-      // A blocchi: PostgREST taglia a 1000 righe senza dirlo, e con 50 pagamenti
-      // le quote più recenti sparirebbero dall'elenco.
-      const lettura = await leggiABlocchi<RigaFattura & { pagamento_id: string }>(() =>
-        supabase
-          .from('fatture_emesse')
-          .select(`pagamento_id, ${COLONNE_FATTURA}`)
-          .in('pagamento_id', ammesse.map((voce) => voce.pag.id))
-          .order('numero', { ascending: true }),
-      )
-      if (!lettura.ok) {
-        if (lettura.motivo === 'tetto') {
-          logErrore(
-            { operazione: 'pagamenti/fattura/list:GET', stato: 500, evento: 'db' },
-            new Error(descriviTetto('fatture_emesse', lettura)),
-          )
-          return NextResponse.json(
-            { error: 'Elenco delle fatture non disponibile', codice: CODICE_LETTURA_FALLITA },
-            { status: 500 },
-          )
-        }
-        const risposta = registroNonLetto(lettura.error)
-        if (risposta) return risposta
-      }
-
-      const perPagamento = new Map<string, RigaFattura[]>()
-      for (const riga of lettura.ok ? lettura.righe : []) {
-        perPagamento.set(riga.pagamento_id, [...(perPagamento.get(riga.pagamento_id) ?? []), riga])
-      }
-
-      const motivoVisibile = haUnRuolo(auth.user, RUOLI_MOTIVO_SCARTO)
-      const elenchi = await aGruppi(ammesse, async ({ richiesto, pag }) => {
-        const registrate = soloDellaSede(perPagamento.get(pag.id) ?? [], richiesto, pag.scuola_id)
-        const scelte = unaPerQuota(registrate.filter(predicati.get(chiaveVisibilita(pag))!))
-        return [richiesto, await componiElenco(supabase, richiesto, scelte, motivoVisibile)] as const
-      })
-
-      return NextResponse.json({ success: true, data: Object.fromEntries(elenchi), negati })
+      return await elencoInBlocco(request, auth.user)
     }
 
-    // ── UN PAGAMENTO SOLO ──────────────────────────────────────────────────
     const q = parseQuery(request, getQuerySchema)
     if ('response' in q) return q.response
     const { pagamento_id } = q.data

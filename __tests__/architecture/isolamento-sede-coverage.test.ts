@@ -1311,6 +1311,12 @@ const AMMESSE: Record<string, string> = {
     // scadenza. Stessa decisione, stesse cinque query: è cambiato solo il nome dello span. Il POST
     // nuovo non tocca tabelle (prende e rilascia la presa con due RPC senza sede, `cron_prese`).
     'pagamenti/fattura/sync:<modulo>': 'sincronizzazione SDI: interroga il provider sulle fatture in volo, che sono di tutte le sedi; ogni aggiornamento è per `id` della fattura',
+    // ── Elenco fatture IN BLOCCO (2026-12-29, riduzione dei costi) ──
+    // Solo `<modulo>`, cioè `elencoInBlocco`: `GET` resta controllato. La forma singola non ha bisogno di voci perché la sua
+    // riga di `pagamenti` è una sola; la stessa lettura su un elenco di id il lock la vede (giustamente) come agganciata a id
+    // del client. Un filtro di sede qui sarebbe sbagliato per la famiglia: due figli possono stare in due plessi.
+    // La prova che il gate c'è davvero sta in `__tests__/api/fattura-list-blocco.test.ts` (altrui, altra sede, guasto).
+    'pagamenti/fattura/list:<modulo>': 'elenco fatture in blocco: di `pagamenti` non esce niente prima del gate; ogni pagamento passa `assertFatturaInScope` (famiglia per legame, staff per sede del pagamento) e `fatture_emesse` si legge solo per gli ammessi, poi filtro di sede e visibilità per documento',
     // ── La coda fatture Aruba (2026-09-23, nucleo) — due esenzioni, misurate ──
     // L'utenza Aruba è UNA per tutte e tre le sedi e il tetto orario è condiviso
     // (decisione 6 del titolare): la coda è una sola, e si legge da tutte le sedi.
@@ -3501,7 +3507,10 @@ describe('coverage-lock isolamento fra sedi', () => {
             // Esce la voce `gallery:<modulo>`: l'helper `alunniTaggatiNeiMieiMediaVivi` si è spostato in
             // `src/lib/gallery/titolo-su-media.ts`, fuori dal perimetro di questo lock (`src/app/api`). È un'esenzione
             // che non serve più qui perché il codice non è più qui: la sua ragione resta scritta nella testata della funzione.
-            handlerEsentati: 107,
+            // ── 107 → 108 il 2026-12-29 (elenco fatture in blocco): SALE, ed è una decisione da far leggere ──
+            // Entra `pagamenti/fattura/list:<modulo>` (la ragione è accanto alla voce). Esentata è la sola funzione della forma
+            // in blocco; `pagamenti/fattura/list:GET`, cioè la forma singola, resta controllata come prima.
+            handlerEsentati: 108,
         })
     })
 })
