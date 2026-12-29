@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
   sendEmailDetailed: vi.fn(async (opts: {
     to: string; subject: string; text: string; html?: string
     chiaveIdempotenza?: string; ritentativi?: { scadenza?: number }
-  }): Promise<{ ok: boolean; error: string | null; incerto?: boolean }> => ({ ok: Boolean(opts), error: null })),
+  }): Promise<{ ok: boolean; error: string | null; incerto?: boolean; rinviabile?: boolean }> => ({ ok: Boolean(opts), error: null })),
   enqueueNotifiche: vi.fn(async () => {}),
   pagamenti: [] as Record<string, unknown>[],
   sollecitiEsistenti: [] as Record<string, unknown>[],
@@ -266,7 +266,7 @@ describe('POST /api/pagamenti/solleciti', () => {
     const orologio = vi.spyOn(Date, 'now')
     h.sendEmailDetailed.mockImplementationOnce(async () => {
       orologio.mockReturnValue(inizio + 241_000)
-      return { ok: true }
+      return { ok: true, error: null }
     })
     try {
       const res = await POST(post({ pagamento_ids: [PID, PID2] }))
