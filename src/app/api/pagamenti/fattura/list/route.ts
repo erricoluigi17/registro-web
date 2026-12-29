@@ -8,9 +8,10 @@ import { requireUser } from '@/lib/auth/require-staff'
 // intero con una factory `vi.mock`, e un export in più là dentro li renderebbe
 // rossi in massa («No "haUnRuolo" export is defined on the mock»). Il modulo puro
 // non fa I/O, nessuno lo mocka, ed è il motivo per cui esiste.
-import { haUnRuolo, type AppRole } from '@/lib/auth/predicati-ruolo'
+import { haUnRuolo, type AppRole, type AppUser } from '@/lib/auth/predicati-ruolo'
 import { assertFatturaInScope } from '@/lib/pagamenti/scope-fattura'
-import { caricaVisibilitaFatture } from '@/lib/pagamenti/visibilita-fatture'
+import { caricaVisibilitaFatture, type RigaVisibilitaFattura } from '@/lib/pagamenti/visibilita-fatture'
+import { descriviTetto, leggiABlocchi } from '@/lib/db/leggi-a-blocchi'
 import { parseQuery } from '@/lib/validation/http'
 import { zUuid } from '@/lib/validation/common'
 import { withRoute } from '@/lib/logging/with-route'
@@ -25,8 +26,33 @@ import { logErrore, logEvento } from '@/lib/logging/logger'
 // `assertFatturaInScope`, che ha assorbito sia il vecchio `assertPagamentoInScope`
 // applicato a tutti — quello che dava 403 al genitore multi-sede — sia il blocco
 // `isStaff`/`genitoreHasFiglio` scritto a mano qui dentro.
+//
+// ── IN BLOCCO: `?pagamento_ids=uuid,uuid,…` (da 1 a 50) ──────────────────────
+//
+// Una richiesta per riga di pagamento costava circa cinque chiamate a Supabase
+// ciascuna. La forma in blocco risponde `{ success, data: { [pagamentoId]: Riga[] },
+// negati: string[] }` e risparmia sulle LETTURE, non sulle regole: ogni pagamento
+// passa lo stesso gate, la stessa visibilità per documento e lo stesso filtro di
+// sede della forma singola (le funzioni qui sotto sono le stesse per tutte e due).
+// `negati` raccoglie 403 e 404 senza distinguerli; un guasto resta un 500.
 
 const getQuerySchema = z.object({ pagamento_id: zUuid })
+
+const MASSIMO_PAGAMENTI = 50
+
+const getBloccoSchema = z.object({
+  pagamento_id: z.never({ error: 'Indica pagamento_id oppure pagamento_ids, non entrambi' }).optional(),
+  pagamento_ids: z
+    .string()
+    // Un id ripetuto conta una volta (anche scritto con lettere maiuscole).
+    .transform((elenco) => [...new Map(elenco.split(',').map((id) => [id.toLowerCase(), id])).values()])
+    .pipe(z.array(zUuid).max(MASSIMO_PAGAMENTI, `Al massimo ${MASSIMO_PAGAMENTI} pagamenti per richiesta`)),
+})
+
+/** Quante verifiche o elenchi dello Storage partono insieme. */
+const IN_PARALLELO = 10
+
+const COLONNE_FATTURA = 'id, scuola_id, numero, anno, quota_label, quota_adult_id, intestatario, pdf_path, sdi_stato, sdi_stato_label, sdi_scarto_motivo, modalita_emissione, parent_registry_id'
 
 /**
  * Codici PostgREST che significano «questo schema qui non c'è», non «è andata
@@ -183,11 +209,270 @@ async function nomiNelBucket(
   }
 }
 
+interface PagamentoLetto {
+  id: string
+  scuola_id: string | null
+  alunno_id: string | null
+  tipo: string | null
+}
+
+/** 500 — la riga di `pagamenti` non si è potuta leggere: non è «non esiste». */
+function pagamentoNonLetto(errore: unknown): NextResponse {
+  logErrore({ operazione: 'pagamenti/fattura/list:GET', stato: 500, evento: 'db' }, errore)
+  return NextResponse.json(
+    { error: 'Lettura del pagamento non riuscita', codice: CODICE_LETTURA_FALLITA },
+    { status: 500 },
+  )
+}
+
+/**
+ * La lettura di `fatture_emesse` è fallita. `null` = lo schema qui non c'è, e il
+ * chiamante risponde con elenchi vuoti; altrimenti è il 500 già pronto.
+ *
+ * ─── LA PROSA DI POSTGREST NON ARRIVA A UNA SCHERMATA DI FAMIGLIA ───────────
+ *
+ * Qui c'era `{ error: error.message }`: davanti a un genitore finiva il messaggio
+ * inglese del database, col nome di una colonna dentro. È lo stesso difetto che
+ * il 2026-09-05 ha messo davanti alla segreteria di Cesa «there is no unique or
+ * exclusion constraint matching the ON CONFLICT specification», nove volte di fila.
+ */
+function registroNonLetto(errore: unknown): NextResponse | null {
+  const codice = (errore as { code?: string }).code ?? ''
+  if (SCHEMA_ASSENTE.has(codice)) {
+    // Non è un guasto: è il DB E2E della CI, che non è migrato. Elenco vuoto
+    // e una riga `info` per dirlo — il canale `db` è in deroga dichiarata
+    // (`DEROGHE_INFO_NON_PERSISTITI`) proprio per questi degradi di schema.
+    logEvento('db', 'info', {
+      operazione: 'pagamenti/fattura/list:GET',
+      esito: 'registro-fatture-assente',
+      entita_tipo: 'fatture_emesse',
+      error_code: codice,
+    }, errore)
+    return null
+  }
+  logEvento('db', 'error', {
+    operazione: 'pagamenti/fattura/list:GET',
+    esito: 'registro-fatture-non-letto',
+    entita_tipo: 'fatture_emesse',
+    error_code: codice || null,
+  }, errore)
+  return NextResponse.json(
+    { error: 'Elenco delle fatture non disponibile', codice: CODICE_LETTURA_FALLITA },
+    { status: 500 },
+  )
+}
+
+/**
+ * Le righe registrate sulla sede del pagamento. Passa PRIMA della visibilità; una
+ * riga di un'altra sede non esce e lascia un log.
+ */
+function soloDellaSede(tutte: RigaFattura[], pagamentoId: string, scuolaPagamento: unknown): RigaFattura[] {
+  const dellaSede = tutte.filter((riga) => stessaSedeFattura(riga.scuola_id, scuolaPagamento))
+  const righeFuoriSede = tutte.length - dellaSede.length
+  if (righeFuoriSede > 0) {
+    logEvento('fattura', 'error', {
+      operazione: 'pagamenti/fattura/list:GET',
+      esito: 'registro-sede-incoerente',
+      pagamento_id: pagamentoId,
+      scuola_id: scuolaPagamento as string | null,
+      righe_fuori_sede: righeFuoriSede,
+    }, undefined, { distingui: ['pagamento_id', 'scuola_id'] })
+  }
+  return dellaSede
+}
+
+/**
+ * Una riga per quota: tengo la più recente (numero massimo), così una quota
+ * scartata e poi ri-emessa non compare due volte. E il motivo dello scarto
+ * segue QUELLA riga, non la più vecchia: mostrare il rifiuto di un documento
+ * già sostituito manderebbe la segreteria a correggere una fattura ripartita.
+ *
+ * Riceve righe GIÀ filtrate per visibilità: una riemissione più recente ma
+ * intestata all'altro genitore non può cancellare dall'elenco la quota visibile.
+ */
+function unaPerQuota(visibili: RigaFattura[]): RigaFattura[] {
+  const perQuota = new Map<string, RigaFattura>()
+  for (const r of visibili) {
+    const key = r.quota_adult_id ?? '__single__'
+    const cur = perQuota.get(key)
+    if (!cur || r.numero >= cur.numero) perQuota.set(key, r)
+  }
+
+  return [...perQuota.values()].sort((a, b) => a.numero - b.numero)
+}
+
+/** Le righe scelte nella forma che viaggia verso il client. */
+async function componiElenco(
+  supabase: SupabaseClient,
+  pagamentoId: string,
+  scelte: RigaFattura[],
+  motivoVisibile: boolean,
+) {
+  // Lo Storage si interroga UNA volta sola, e solo se c'è almeno una chiave da
+  // verificare: quando nessuna riga ha `pdf_path` la risposta è già nota (tutti
+  // `false`) e una chiamata al bucket sarebbe pagata per niente.
+  const daVerificare = scelte.some((r) => Boolean(r.pdf_path))
+  const presenti = daVerificare ? await nomiNelBucket(supabase, pagamentoId) : new Set<string>()
+
+  return scelte.map((r) => {
+    const intest = r.intestatario ?? {}
+    const nome = `${intest.nome ?? ''} ${intest.cognome ?? ''}`.trim()
+    return {
+      id: r.id,
+      numero: r.numero,
+      anno: r.anno,
+      quota_label: r.quota_label,
+      intestatario: nome || r.quota_label || 'Intestatario',
+      // La colonna dice DOVE cercare, il bucket dice se c'è: servono entrambi.
+      pdf_disponibile: Boolean(r.pdf_path) && presenti !== null && presenti.has(r.pdf_path as string),
+      sdi_stato_label: r.sdi_stato_label,
+      // La chiave si OMETTE, non si azzera: per la famiglia questo campo non
+      // deve comparire affatto nel corpo — nemmeno come `null`, che sarebbe
+      // comunque il racconto di una colonna che non la riguarda.
+      ...(motivoVisibile ? { sdi_scarto_motivo: r.sdi_scarto_motivo ?? null } : {}),
+    }
+  })
+}
+
+/** Come `Promise.all(voci.map(f))`, ma a gruppi di `IN_PARALLELO`. */
+async function aGruppi<T, R>(voci: T[], f: (voce: T) => Promise<R>): Promise<R[]> {
+  const esiti: R[] = []
+  for (let i = 0; i < voci.length; i += IN_PARALLELO) {
+    esiti.push(...(await Promise.all(voci.slice(i, i + IN_PARALLELO).map(f))))
+  }
+  return esiti
+}
+
+interface Voce {
+  /** L'id com'è stato chiesto: è la chiave della risposta. */
+  richiesto: string
+  pag: PagamentoLetto
+}
+
+/**
+ * Il gate su pagamenti che hanno LO STESSO alunno e la STESSA sede.
+ *
+ * Il verdetto di `assertFatturaInScope` dipende da chi chiede, dall'alunno (il
+ * legame di famiglia) e dalla sede del pagamento (lo scope di lavoro): a parità
+ * di tutti e tre, un SÌ vale per tutto il gruppo. L'alunno da solo non basta:
+ * allo staff di una sede aprirebbe i pagamenti dello stesso bambino in un'altra.
+ * ⚠️ Se il gate comincerà a guardare altro del pagamento, va nella chiave del
+ * gruppo anche quello.
+ *
+ * Un NO invece si ripete pagamento per pagamento: ogni rifiuto deve lasciare la
+ * sua riga di log, come nella richiesta singola. Succede solo fuori dall'uso
+ * normale, quindi non costa.
+ */
+async function verificaGruppo(
+  supabase: SupabaseClient,
+  user: AppUser,
+  gruppo: Voce[],
+): Promise<{ guasto: NextResponse } | { ammesse: Voce[] }> {
+  const ammesse: Voce[] = []
+  for (const [i, voce] of gruppo.entries()) {
+    const rifiuto = await assertFatturaInScope(supabase, user, voce.richiesto, voce.pag.alunno_id)
+    if (!rifiuto) {
+      if (i === 0) return { ammesse: gruppo }
+      ammesse.push(voce)
+    } else if (rifiuto.status !== 403 && rifiuto.status !== 404) {
+      // «Non ho potuto verificare» non è «non è tuo».
+      return { guasto: rifiuto }
+    }
+  }
+  return { ammesse }
+}
+
+// ⚠️ Le due forme stanno DENTRO l'handler: i lock di sede leggono l'handler, e
+// una query spostata in una funzione del modulo risulta senza gate.
 export const GET = withRoute('pagamenti/fattura/list:GET', async (request: Request) => {
   try {
     const auth = await requireUser(request)
     if (auth.response) return auth.response
 
+    // ── IN BLOCCO ──────────────────────────────────────────────────────────
+    if (new URL(request.url).searchParams.has('pagamento_ids')) {
+      const q = parseQuery(request, getBloccoSchema)
+      if ('response' in q) return q.response
+      const richiesti = q.data.pagamento_ids
+
+      const supabase = await createAdminClient()
+
+      const { data: lette, error: errPag } = await supabase
+        .from('pagamenti')
+        .select('id, scuola_id, alunno_id, tipo')
+        .in('id', richiesti)
+      if (errPag) return pagamentoNonLetto(errPag)
+      const perId = new Map(((lette ?? []) as PagamentoLetto[]).map((p) => [p.id.toLowerCase(), p]))
+
+      const gruppi = new Map<string, Voce[]>()
+      for (const richiesto of richiesti) {
+        const pag = perId.get(richiesto.toLowerCase())
+        if (!pag) continue
+        const chiave = JSON.stringify([pag.alunno_id, pag.scuola_id])
+        gruppi.set(chiave, [...(gruppi.get(chiave) ?? []), { richiesto, pag }])
+      }
+
+      const verdetti = await aGruppi([...gruppi.values()], (gruppo) => verificaGruppo(supabase, auth.user, gruppo))
+      const passati = new Map<string, Voce>()
+      for (const verdetto of verdetti) {
+        if ('guasto' in verdetto) return verdetto.guasto
+        for (const voce of verdetto.ammesse) passati.set(voce.richiesto, voce)
+      }
+      const ammesse = richiesti.flatMap((id) => passati.get(id) ?? [])
+      // Inesistenti e altrui insieme: chi chiede non deve poterli distinguere.
+      const negati = richiesti.filter((id) => !passati.has(id))
+      if (ammesse.length === 0) return NextResponse.json({ success: true, data: {}, negati })
+
+      // La visibilità dipende da chi chiede, dalla sede e dal tipo di voce.
+      const chiaveVisibilita = (pag: PagamentoLetto) => JSON.stringify([pag.scuola_id, pag.tipo])
+      const predicati = new Map<string, (riga: RigaVisibilitaFattura) => boolean>()
+      for (const { pag } of ammesse) {
+        if (predicati.has(chiaveVisibilita(pag))) continue
+        const esito = await caricaVisibilitaFatture(supabase, auth.user, pag.scuola_id as string, pag.tipo)
+        if (esito.esito === 'errore') return esito.response
+        predicati.set(chiaveVisibilita(pag), esito.puoVedere)
+      }
+
+      // A blocchi: PostgREST taglia a 1000 righe senza dirlo, e con 50 pagamenti
+      // le quote più recenti sparirebbero dall'elenco.
+      const lettura = await leggiABlocchi<RigaFattura & { pagamento_id: string }>(() =>
+        supabase
+          .from('fatture_emesse')
+          .select(`pagamento_id, ${COLONNE_FATTURA}`)
+          .in('pagamento_id', ammesse.map((voce) => voce.pag.id))
+          .order('numero', { ascending: true }),
+      )
+      if (!lettura.ok) {
+        if (lettura.motivo === 'tetto') {
+          logErrore(
+            { operazione: 'pagamenti/fattura/list:GET', stato: 500, evento: 'db' },
+            new Error(descriviTetto('fatture_emesse', lettura)),
+          )
+          return NextResponse.json(
+            { error: 'Elenco delle fatture non disponibile', codice: CODICE_LETTURA_FALLITA },
+            { status: 500 },
+          )
+        }
+        const risposta = registroNonLetto(lettura.error)
+        if (risposta) return risposta
+      }
+
+      const perPagamento = new Map<string, RigaFattura[]>()
+      for (const riga of lettura.ok ? lettura.righe : []) {
+        perPagamento.set(riga.pagamento_id, [...(perPagamento.get(riga.pagamento_id) ?? []), riga])
+      }
+
+      const motivoVisibile = haUnRuolo(auth.user, RUOLI_MOTIVO_SCARTO)
+      const elenchi = await aGruppi(ammesse, async ({ richiesto, pag }) => {
+        const registrate = soloDellaSede(perPagamento.get(pag.id) ?? [], richiesto, pag.scuola_id)
+        const scelte = unaPerQuota(registrate.filter(predicati.get(chiaveVisibilita(pag))!))
+        return [richiesto, await componiElenco(supabase, richiesto, scelte, motivoVisibile)] as const
+      })
+
+      return NextResponse.json({ success: true, data: Object.fromEntries(elenchi), negati })
+    }
+
+    // ── UN PAGAMENTO SOLO ──────────────────────────────────────────────────
     const q = parseQuery(request, getQuerySchema)
     if ('response' in q) return q.response
     const { pagamento_id } = q.data
@@ -204,13 +489,7 @@ export const GET = withRoute('pagamenti/fattura/list:GET', async (request: Reque
     // PostgREST non lancia: senza questo controllo un guasto di lettura sarebbe
     // uscito come «Pagamento non trovato», cioè un'affermazione su un dato che
     // non si è letto.
-    if (errPag) {
-      logErrore({ operazione: 'pagamenti/fattura/list:GET', stato: 500, evento: 'db' }, errPag)
-      return NextResponse.json(
-        { error: 'Lettura del pagamento non riuscita', codice: CODICE_LETTURA_FALLITA },
-        { status: 500 },
-      )
-    }
+    if (errPag) return pagamentoNonLetto(errPag)
     if (!pag) {
       return NextResponse.json(
         { error: 'Pagamento non trovato', codice: CODICE_PAGAMENTO_NON_TROVATO },
@@ -231,98 +510,21 @@ export const GET = withRoute('pagamenti/fattura/list:GET', async (request: Reque
 
     const { data, error } = await supabase
       .from('fatture_emesse')
-      .select('id, scuola_id, numero, anno, quota_label, quota_adult_id, intestatario, pdf_path, sdi_stato, sdi_stato_label, sdi_scarto_motivo, modalita_emissione, parent_registry_id')
+      .select(COLONNE_FATTURA)
       .eq('pagamento_id', pagamento_id)
       .order('numero', { ascending: true })
-    if (error) {
-      // ─── LA PROSA DI POSTGREST NON ARRIVA A UNA SCHERMATA DI FAMIGLIA ─────
-      //
-      // Qui c'era `{ error: error.message }`: davanti a un genitore finiva il
-      // messaggio inglese del database, col nome di una colonna dentro. È lo
-      // stesso difetto che il 2026-09-05 ha messo davanti alla segreteria di Cesa
-      // «there is no unique or exclusion constraint matching the ON CONFLICT
-      // specification», nove volte di fila.
-      const codice = (error as { code?: string }).code ?? ''
-      if (SCHEMA_ASSENTE.has(codice)) {
-        // Non è un guasto: è il DB E2E della CI, che non è migrato. Elenco vuoto
-        // e una riga `info` per dirlo — il canale `db` è in deroga dichiarata
-        // (`DEROGHE_INFO_NON_PERSISTITI`) proprio per questi degradi di schema.
-        logEvento('db', 'info', {
-          operazione: 'pagamenti/fattura/list:GET',
-          esito: 'registro-fatture-assente',
-          entita_tipo: 'fatture_emesse',
-          error_code: codice,
-        }, error)
-        return NextResponse.json({ success: true, data: [] })
-      }
-      logEvento('db', 'error', {
-        operazione: 'pagamenti/fattura/list:GET',
-        esito: 'registro-fatture-non-letto',
-        entita_tipo: 'fatture_emesse',
-        error_code: codice || null,
-      }, error)
-      return NextResponse.json(
-        { error: 'Elenco delle fatture non disponibile', codice: CODICE_LETTURA_FALLITA },
-        { status: 500 },
-      )
-    }
+    if (error) return registroNonLetto(error) ?? NextResponse.json({ success: true, data: [] })
 
-    // Una riga per quota: tengo la più recente (numero massimo), così una quota
-    // scartata e poi ri-emessa non compare due volte. E il motivo dello scarto
-    // segue QUELLA riga, non la più vecchia: mostrare il rifiuto di un documento
-    // già sostituito manderebbe la segreteria a correggere una fattura ripartita.
-    const tutte = (data ?? []) as RigaFattura[]
-    const dellaSede = tutte.filter((riga) => stessaSedeFattura(riga.scuola_id, pag.scuola_id))
-    const righeFuoriSede = tutte.length - dellaSede.length
-    if (righeFuoriSede > 0) {
-      logEvento('fattura', 'error', {
-        operazione: 'pagamenti/fattura/list:GET',
-        esito: 'registro-sede-incoerente',
-        pagamento_id,
-        scuola_id: pag.scuola_id,
-        righe_fuori_sede: righeFuoriSede,
-      }, undefined, { distingui: ['pagamento_id', 'scuola_id'] })
-    }
-
-    const perQuota = new Map<string, RigaFattura>()
-    // Il filtro viene PRIMA del dedupe: una riemissione più recente ma intestata
-    // all'altro genitore non può cancellare dall'elenco la quota visibile.
-    for (const r of dellaSede.filter(visibilita.puoVedere)) {
-      const key = r.quota_adult_id ?? '__single__'
-      const cur = perQuota.get(key)
-      if (!cur || r.numero >= cur.numero) perQuota.set(key, r)
-    }
-
-    const scelte = [...perQuota.values()].sort((a, b) => a.numero - b.numero)
-
-    // Lo Storage si interroga UNA volta sola, e solo se c'è almeno una chiave da
-    // verificare: quando nessuna riga ha `pdf_path` la risposta è già nota (tutti
-    // `false`) e una chiamata al bucket sarebbe pagata per niente.
-    const daVerificare = scelte.some((r) => Boolean(r.pdf_path))
-    const presenti = daVerificare ? await nomiNelBucket(supabase, pagamento_id) : new Set<string>()
+    const tutte = (data ?? []) as unknown as RigaFattura[]
+    const dellaSede = soloDellaSede(tutte, pagamento_id, pag.scuola_id)
+    // Il filtro per documento viene PRIMA del dedupe (vedi `unaPerQuota`).
+    const scelte = unaPerQuota(dellaSede.filter(visibilita.puoVedere))
 
     // La domanda si fa UNA volta, fuori dal ciclo: è una proprietà di chi chiede,
     // non della singola riga.
     const motivoVisibile = haUnRuolo(auth.user, RUOLI_MOTIVO_SCARTO)
 
-    const fatture = scelte.map((r) => {
-      const intest = r.intestatario ?? {}
-      const nome = `${intest.nome ?? ''} ${intest.cognome ?? ''}`.trim()
-      return {
-        id: r.id,
-        numero: r.numero,
-        anno: r.anno,
-        quota_label: r.quota_label,
-        intestatario: nome || r.quota_label || 'Intestatario',
-        // La colonna dice DOVE cercare, il bucket dice se c'è: servono entrambi.
-        pdf_disponibile: Boolean(r.pdf_path) && presenti !== null && presenti.has(r.pdf_path as string),
-        sdi_stato_label: r.sdi_stato_label,
-        // La chiave si OMETTE, non si azzera: per la famiglia questo campo non
-        // deve comparire affatto nel corpo — nemmeno come `null`, che sarebbe
-        // comunque il racconto di una colonna che non la riguarda.
-        ...(motivoVisibile ? { sdi_scarto_motivo: r.sdi_scarto_motivo ?? null } : {}),
-      }
-    })
+    const fatture = await componiElenco(supabase, pagamento_id, scelte, motivoVisibile)
 
     return NextResponse.json({ success: true, data: fatture })
   } catch (err) {
