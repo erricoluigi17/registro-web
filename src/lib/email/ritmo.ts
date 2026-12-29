@@ -1,3 +1,5 @@
+import { logEvento } from '@/lib/logging/logger'
+
 /**
  * IL PASSO FRA DUE EMAIL — uno solo, e per una ragione che è cambiata.
  *
@@ -27,8 +29,52 @@
  * Quindi: stringere questa pausa non fa uscire quasi niente in più, e allargarla
  * non è ciò che rallenta. Chi vuole un giro più veloce guardi il numero di
  * chiamate per destinatario, non questo numero.
+ *
+ * ─── DAL 2026-12-29 IL PIANO PUÒ TORNARE GRATUITO ───────────────────────────
+ * Lo dice `EMAIL_TETTO_MASSA_GIORNO`, qui sotto. Assente: piano Pro, tutto come sopra. Presente:
+ * piano gratuito, 100 email al giorno in tutto; la pausa torna a 550 ms e chi spedisce in massa
+ * si ferma al tetto. Prima dell'import delle iscrizioni si riattiva Pro e si toglie la variabile.
  */
 export const PAUSA_FRA_EMAIL_MS = 150
+
+/** Il passo col tetto attivo: il piano gratuito regge ~2 richieste al secondo. */
+export const PAUSA_FRA_EMAIL_TETTO_MS = 550
+
+/**
+ * IL TETTO DELLE EMAIL IN MASSA — `EMAIL_TETTO_MASSA_GIORNO` (2026-12-29).
+ *
+ * Il piano gratuito di Resend dà 100 email al giorno in tutto, e codici OTP e password ci
+ * devono stare: chi spedisce in massa si ferma al numero scritto qui e riprende al giro
+ * dopo. Senza la variabile non cambia niente; per tornare a Pro basta toglierla.
+ */
+const VARIABILE_TETTO = 'EMAIL_TETTO_MASSA_GIORNO'
+const TETTO_MASSIMO = 100
+
+/** Lettura muta: la usa anche la pausa, che non deve scrivere una riga a ogni email. */
+function leggiTetto(): { tetto: number | null; valido: boolean } {
+  const grezzo = (process.env[VARIABILE_TETTO] ?? '').trim()
+  if (grezzo === '') return { tetto: null, valido: true }
+  const n = /^\d+$/.test(grezzo) ? Number(grezzo) : Number.NaN
+  if (n >= 1 && n <= TETTO_MASSIMO) return { tetto: n, valido: true }
+  return { tetto: null, valido: false }
+}
+
+/**
+ * Il tetto da rispettare, o `null` se non ce n'è. Un valore che non è un intero da 1 a 100
+ * vale come assente, ma è un incidente di configurazione: riga `error`. Chi spedisce in
+ * massa lo chiede UNA volta per giro.
+ */
+export function tettoMassaEmail(): number | null {
+  const { tetto, valido } = leggiTetto()
+  if (!valido) {
+    logEvento('config', 'error', {
+      operazione: 'email-tetto-massa',
+      esito: 'tetto-email-non-valido',
+      msg: `${VARIABILE_TETTO} non è un intero da 1 a ${TETTO_MASSIMO}: invii in massa SENZA tetto`,
+    })
+  }
+  return tetto
+}
 
 /**
  * La pausa, come funzione.
@@ -38,5 +84,6 @@ export const PAUSA_FRA_EMAIL_MS = 150
  * il modo in cui le quattro copie di prima sono nate.
  */
 export async function pausaFraEmail(): Promise<void> {
-  await new Promise((r) => setTimeout(r, PAUSA_FRA_EMAIL_MS))
+  const ms = leggiTetto().tetto === null ? PAUSA_FRA_EMAIL_MS : PAUSA_FRA_EMAIL_TETTO_MS
+  await new Promise((r) => setTimeout(r, ms))
 }

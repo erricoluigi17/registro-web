@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import Link from 'next/link';
+import { LinkIntento } from '@/components/ui/LinkIntento';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X, type LucideIcon } from 'lucide-react';
 import { LogoutMenuButton } from '@/components/ui/LogoutMenuButton';
@@ -157,7 +157,7 @@ function Binario({ ariaNav, tab, gruppi, pathname, isActive, menuAcceso, hrefDi,
           // barra in basso (l'ordine conta: vedi `useBadgeChatNonLetti`).
           const conBadge = voce.id === idBadge;
           return (
-            <Link
+            <LinkIntento
               key={voce.id}
               href={hrefDi(voce.href)}
               aria-current={attivo ? 'page' : undefined}
@@ -170,7 +170,7 @@ function Binario({ ariaNav, tab, gruppi, pathname, isActive, menuAcceso, hrefDi,
                 <Icon className={icona} strokeWidth={2} />
               </span>
               <span className={etichetta}>{voce.label}</span>
-            </Link>
+            </LinkIntento>
           );
         })}
       </nav>
@@ -275,7 +275,7 @@ function Sidebar({ ariaNav, tab, gruppi, pathname, hrefDi, idBadge, nonLetti, te
     }
     const conBadge = v.id === idBadge;
     return (
-      <Link
+      <LinkIntento
         key={v.id}
         href={hrefDi(v.href)}
         aria-current={attivo ? 'page' : undefined}
@@ -293,7 +293,7 @@ function Sidebar({ ariaNav, tab, gruppi, pathname, hrefDi, idBadge, nonLetti, te
           />
         </span>
         <span className="min-w-0 flex-1 leading-snug">{v.label}</span>
-      </Link>
+      </LinkIntento>
     );
   };
 

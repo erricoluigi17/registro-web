@@ -30,6 +30,7 @@ Leggi prima, secondo il bisogno: la skill `systematic-debugging`, `AGENTS.md`, `
    `SELECT`:
    `supabase db query --linked "SELECT … FROM app_log WHERE (creato_il > now() - interval '1 day' OR visto_l_ultima > now() - interval '1 day') AND livello IN ('warn','error')"` (sola lettura)
    (le righe uguali sono raggruppate: `visto_l_ultima` dice se il guasto si ripresenta ancora, `occorrenze` quante volte)
+   I log di Vercel possono coprire solo l'ultimo giorno: per i giorni prima vale `app_log`.
    Se `vercel` chiede di collegarti, salta i log di Vercel e scrivilo fra le cose che non hai potuto verificare.
 5. Leggi i dati (sola lettura) con `supabase db query --linked "<SELECT …>"`, lanciato dalla radice del registro, solo con
    `SELECT`. Conta con `SELECT count(*)` e non copiare nomi né numeri personali nel resoconto. Escludi sempre la sede

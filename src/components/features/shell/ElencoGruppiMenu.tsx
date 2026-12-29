@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LinkIntento } from '@/components/ui/LinkIntento';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { LogoutMenuButton } from '@/components/ui/LogoutMenuButton';
 import { CambiaProfiloMenuButton } from '@/components/ui/CambiaProfiloMenuButton';
@@ -103,7 +103,7 @@ export function ElencoGruppiMenu({ gruppi, pathname, hrefDi, onChiudi, etichetta
                 );
               }
               return (
-                <Link
+                <LinkIntento
                   key={it.id}
                   href={hrefDi(it.href)}
                   onClick={active ? onChiudi : undefined}
@@ -111,7 +111,7 @@ export function ElencoGruppiMenu({ gruppi, pathname, hrefDi, onChiudi, etichetta
                   className={`flex items-center gap-[13px] px-3 py-[11px] active:bg-kidville-cream ${borderCls}`}
                 >
                   {inner}
-                </Link>
+                </LinkIntento>
               );
             })}
           </div>

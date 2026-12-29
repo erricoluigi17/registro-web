@@ -181,6 +181,22 @@ beforeEach(() => {
         // dell'elenco delle FATTURE.
         if (u.includes('/api/pagamenti/fattura/list')) {
             const quale = new URL(u, 'http://localhost').searchParams.get('pagamento_id') ?? '';
+            // Le voci montate insieme partono in UNA richiesta (`pagamento_ids`): la risposta
+            // torna quando il test ha consegnato le righe di ciascuna.
+            const tanti = new URL(u, 'http://localhost').searchParams.get('pagamento_ids');
+            if (tanti !== null) {
+                const ids = tanti.split(',');
+                const data: Record<string, unknown[]> = {};
+                return new Promise<Response>((risolvi) => {
+                    for (const id of ids) {
+                        consegnaPer[id] = (righe: unknown[]) => {
+                            data[id] = righe;
+                            if (Object.keys(data).length < ids.length) return;
+                            risolvi({ ok: true, status: 200, json: async () => ({ success: true, data, negati: [] }) } as unknown as Response);
+                        };
+                    }
+                });
+            }
             return new Promise<Response>((risolvi) => {
                 consegnaPer[quale] = (righe: unknown[]) =>
                     risolvi({ ok: true, status: 200, json: async () => ({ success: true, data: righe }) } as unknown as Response);
@@ -220,7 +236,7 @@ function elencoChiestoUnaVolta(quale: string): void {
     expect(
         chiamateElenco(quale),
         `L'elenco delle fatture di ${quale} va chiesto una volta e una sola: `
-        + `\`render()\` gira dentro \`act()\`, quindi a questo punto la GET è già partita.`,
+        + `la GET parte nel microtask dopo il montaggio, quindi dopo un \`act()\` è già partita.`,
     ).toHaveLength(1);
     expect(
         typeof consegnaPer[quale],
@@ -284,6 +300,7 @@ describe('segreteria · fattura scartata: il motivo sta accanto al pulsante che 
         // Evidenza POSITIVA che la riga è quella giusta: il comando di ritrasmissione c'è.
         expect(screen.getByRole('button').textContent).toContain(CONTABILITA.fatBtn_riprova);
         // …e l'elenco è stato chiesto: il vuoto qui sotto è «non lo so ancora».
+        await act(async () => {});
         elencoChiestoUnaVolta(PAG);
         expect(riquadri()).toHaveLength(0);
 
@@ -307,7 +324,9 @@ describe('segreteria · fattura scartata: il motivo sta accanto al pulsante che 
                 <FatturaButton pagamentoId={SENT} userId={UTENTE} fatturaStato="scartata" />
             </>,
         );
+        await act(async () => {});
         elencoChiestoUnaVolta(PAG);
+        await act(async () => {});
         elencoChiestoUnaVolta(SENT);
 
         await consegnaEAssorbi(PAG, [riga({ motivo: null })]);
@@ -325,7 +344,9 @@ describe('segreteria · fattura scartata: il motivo sta accanto al pulsante che 
                 <FatturaButton pagamentoId={SENT} userId={UTENTE} fatturaStato="scartata" />
             </>,
         );
+        await act(async () => {});
         elencoChiestoUnaVolta(PAG);
+        await act(async () => {});
         elencoChiestoUnaVolta(SENT);
 
         await consegnaEAssorbi(PAG, [riga({ motivo: '   ' })]);
@@ -344,6 +365,7 @@ describe('segreteria · fattura «emessa»: i tre rami di EmessaLinks, tutti e t
         // È il caso misurato in produzione (`sdi_stato = 2`): finora questa riga
         // rendeva NIENTE, ed è il buco più silenzioso dei due.
         render(<FatturaButton pagamentoId={PAG} userId={UTENTE} fatturaStato="emessa" />);
+        await act(async () => {});
         elencoChiestoUnaVolta(PAG);
         await consegnaEAssorbi(PAG, [riga({ pdf: false, motivo: MOTIVO })]);
 
@@ -360,6 +382,7 @@ describe('segreteria · fattura «emessa»: i tre rami di EmessaLinks, tutti e t
         // comandi della prima e DEVE rendere il perché della seconda: è il ramo che
         // il lock precedente non toccava.
         render(<FatturaButton pagamentoId={PAG} userId={UTENTE} fatturaStato="emessa" />);
+        await act(async () => {});
         elencoChiestoUnaVolta(PAG);
         await consegnaEAssorbi(PAG, [
             riga({ id: F1, numero: 1948, pdf: true, motivo: null }),
@@ -380,6 +403,7 @@ describe('segreteria · fattura «emessa»: i tre rami di EmessaLinks, tutti e t
 
     it('PIÙ comandi e una quota respinta: il riquadro si legge senza aprire la tendina, e resta uno anche aperta', async () => {
         render(<FatturaButton pagamentoId={PAG} userId={UTENTE} fatturaStato="emessa" />);
+        await act(async () => {});
         elencoChiestoUnaVolta(PAG);
         await consegnaEAssorbi(PAG, [
             riga({ id: F1, numero: 1948, pdf: true, motivo: null }),
@@ -408,6 +432,7 @@ describe('segreteria · fattura «emessa»: i tre rami di EmessaLinks, tutti e t
 
     it('PDF disponibile e nessun motivo → i due comandi, e nessun riquadro', async () => {
         render(<FatturaButton pagamentoId={PAG} userId={UTENTE} fatturaStato="emessa" />);
+        await act(async () => {});
         elencoChiestoUnaVolta(PAG);
         await consegnaEAssorbi(PAG, [riga({ pdf: true, motivo: null })]);
 
@@ -458,6 +483,7 @@ describe('genitore · la prosa del provider non arriva mai sulla card di famigli
 
         // La segreteria chiede subito (l'effetto gira dentro l'`act` di `render`);
         // il genitore solo dopo l'elenco delle voci, che è una GET in più.
+        await act(async () => {});
         elencoChiestoUnaVolta(SENT);
         expect(await within(genitore).findByText(VOCE.descrizione)).toBeInTheDocument();
         await attendiElenco(PAG);

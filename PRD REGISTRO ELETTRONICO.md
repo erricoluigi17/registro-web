@@ -1,3 +1,19 @@
+## 💸 Changelog — 2026-12-29 · Meno chiamate e meno costi, a parità di funzioni (🟡 ramo `perf/riduzione-costi`)
+
+**Stato.** 🟡 In revisione. Nessuna migrazione e nessun testo nuovo.
+
+**Perché.** A dicembre server, database ed email costano circa 300 $ al mese, e più di metà non viene dal lavoro utile dell'app. Decisioni del titolare del 29/12/2026.
+
+**Cosa cambia nell'app.**
+- **Fatture in una richiesta sola.** Lo storico pagamenti chiedeva l'elenco delle fatture una volta per ogni voce (circa 7.200 richieste al giorno). Ora le voci montate insieme partono in una richiesta: `GET /api/pagamenti/fattura/list?pagamento_ids=…`, da 1 a 50 id, risposta `{ data: { <pagamento>: righe }, negati }`. La forma con `pagamento_id` resta uguale. Ogni pagamento passa lo stesso controllo di accesso di prima (`assertFatturaInScope`) e la stessa visibilità per documento; quelli altrui o inesistenti finiscono insieme in `negati`. Il raggruppamento sta in `src/lib/pagamenti/raccogli-fatture.ts` e non tiene niente in memoria. Se il blocco cade per un guasto (500), le voci si richiedono una per una: una verifica non riuscita non toglie i comandi alle altre.
+- **Link che precaricano solo quando si sta per aprirli.** `LinkIntento` (`src/components/ui/LinkIntento.tsx`) sostituisce `next/link` nelle card delle news e nelle barre di navigazione: il precaricamento parte al puntatore, al tocco o al fuoco.
+- **Video nuovi più leggeri.** CRF da 18 a 21 (`CRF_VIDEO` in `src/lib/media/video/encode.ts`), sempre 1080p. I video già pubblicati non si toccano.
+- **Tetto alle email in massa.** Con `EMAIL_TETTO_MASSA_GIORNO` il giro automatico dei solleciti e il digest delle news si fermano a quel numero di email e riprendono al giro dopo; la pausa fra due email torna a 550 ms. Una voce con due genitori parte intera o aspetta intera. L'invio a mano dal pannello Solleciti non ha il tetto, ma ora si ferma dopo 240 secondi e mostra come rinviate le voci non spedite. Senza la variabile non cambia niente. L'invio automatico del digest (`news-digest`) in produzione è spento: per una sede grande, col tetto, il bottone «genera» va premuto in più giorni. Serve al piano gratuito di Resend (100 email al giorno): prima dell'import delle iscrizioni si riattiva Pro e si toglie la variabile.
+
+**Fuori da questo repository.** I due server MCP (posta e Meta Ads) rifiutano con 405 le connessioni a vuoto, che restavano aperte 60 secondi l'una. Il motore vendita legge il CRM ogni 120 secondi invece di 30.
+
+**Lasciato com'era.** La verifica della sessione in locale: circa 77.000 chiamate al giorno contro la soglia di 200.000 fissata il 20/10/2026.
+
 ## ⏱️ Changelog — 2026-12-22 · Gli avvisi a scomparsa si spengono con la schermata (🟡 ramo `fix/timer-allo-smontaggio`)
 
 **Stato.** 🟡 In revisione. Nessuna migrazione, nessun testo nuovo, niente cambia per chi usa l'app.

@@ -121,6 +121,22 @@ beforeEach(() => {
         // nessuna fase 1 da misurare.
         if (u.includes('/api/pagamenti/fattura/list')) {
             const quale = new URL(u, 'http://localhost').searchParams.get('pagamento_id') ?? '';
+            // Le voci montate insieme partono in UNA richiesta (`pagamento_ids`): la risposta
+            // torna quando il test ha consegnato le righe di ciascuna.
+            const tanti = new URL(u, 'http://localhost').searchParams.get('pagamento_ids');
+            if (tanti !== null) {
+                const ids = tanti.split(',');
+                const data: Record<string, unknown[]> = {};
+                return new Promise<Response>((risolvi) => {
+                    for (const id of ids) {
+                        consegnaPer[id] = (righe: unknown[]) => {
+                            data[id] = righe;
+                            if (Object.keys(data).length < ids.length) return;
+                            risolvi({ ok: true, status: 200, json: async () => ({ success: true, data, negati: [] }) } as unknown as Response);
+                        };
+                    }
+                });
+            }
             return new Promise<Response>((risolvi) => {
                 consegnaPer[quale] = (righe: unknown[]) =>
                     risolvi({ ok: true, status: 200, json: async () => ({ success: true, data: righe }) } as unknown as Response);
@@ -157,7 +173,9 @@ const comandiDi = (pagamento: string) => {
 async function montaEAspettaLaFase1(): Promise<void> {
     render(<StoricoPagamenti userId={UTENTE} />);
     expect(await screen.findByText(VOCE.descrizione)).toBeInTheDocument();
-    await waitFor(() => expect(chiamateElenco()).toHaveLength(2));
+    // Una richiesta sola per le due card montate insieme, e chiede di tutte e due.
+    await waitFor(() => expect(chiamateElenco()).toHaveLength(1));
+    expect(Object.keys(consegnaPer)).toHaveLength(2);
 }
 
 /**

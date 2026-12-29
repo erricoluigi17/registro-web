@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
   sendEmailDetailed: vi.fn(async (opts: {
     to: string; subject: string; text: string; html?: string
     chiaveIdempotenza?: string; ritentativi?: { scadenza?: number }
-  }): Promise<{ ok: boolean; error: string | null; incerto?: boolean }> => ({ ok: Boolean(opts), error: null })),
+  }): Promise<{ ok: boolean; error: string | null; incerto?: boolean; rinviabile?: boolean }> => ({ ok: Boolean(opts), error: null })),
   enqueueNotifiche: vi.fn(async () => {}),
   pagamenti: [] as Record<string, unknown>[],
   sollecitiEsistenti: [] as Record<string, unknown>[],
@@ -45,6 +45,10 @@ const h = vi.hoisted(() => ({
   erroreAnnullamento: null as null | { code: string; message: string },
   contenimenti: [] as { table: string; col: string; val: string }[],
   logEvento: vi.fn(),
+  // Il tetto delle email in massa: la pausa contata senza aspettare, e i destinatari voce per
+  // voce (una lista per ogni lettura di `utenti`; vuota = vale `utenti`).
+  pausa: vi.fn(async () => {}),
+  utentiPerLettura: [] as Record<string, unknown>[][],
 }))
 
 // Il logger VERO, con il solo `logEvento` spiato: `withRoute` e il resto della
@@ -58,6 +62,13 @@ vi.mock('@/lib/logging/logger', async (importOriginal) => {
       return vero.logEvento(...a)
     },
   }
+})
+
+// `tettoMassaEmail` resta quello VERO; si sostituisce solo l'attesa (provata a parte in
+// `__tests__/lib/email-tetto-massa.test.ts`).
+vi.mock('@/lib/email/ritmo', async (importOriginal) => {
+  const vero = await importOriginal<typeof import('@/lib/email/ritmo')>()
+  return { ...vero, pausaFraEmail: h.pausa }
 })
 
 vi.mock('@/lib/auth/require-staff', () => ({ requireStaff: h.requireStaff }))
@@ -146,7 +157,7 @@ vi.mock('@/lib/supabase/server-client', () => {
               : table === 'solleciti' ? (c ? h.sollecitiEsistenti.filter((r) => contiene(r[c.col], c.val)) : h.sollecitiEsistenti)
               : table === 'admin_settings' ? h.settingsRows
               : table === 'legame_genitori_alunni' ? h.legami
-              : table === 'utenti' ? h.utenti
+              : table === 'utenti' ? (h.utentiPerLettura.shift() ?? h.utenti)
               : table === 'pagamenti_quote' ? h.quote
               : [],
             error: null,
@@ -158,6 +169,8 @@ vi.mock('@/lib/supabase/server-client', () => {
   }
 })
 
+import { sollecitaPagamenti } from '@/lib/pagamenti/solleciti-invio'
+import { createAdminClient } from '@/lib/supabase/server-client'
 import { POST } from '@/app/api/pagamenti/solleciti/route'
 import { POST as RUN } from '@/app/api/pagamenti/solleciti/run/route'
 
@@ -197,6 +210,8 @@ beforeEach(() => {
   h.annullamenti = []
   h.erroreAnnullamento = null
   h.contenimenti = []
+  h.utentiPerLettura = []
+  h.pausa.mockImplementation(async () => { h.sequenza.push('pausa') })
   h.sendEmailDetailed.mockImplementation(async (opts) => {
     h.sequenza.push('email')
     return { ok: Boolean(opts), error: null }
@@ -243,6 +258,26 @@ describe('POST /api/pagamenti/solleciti', () => {
     expect(text).toContain('1.234,50')
     expect(text).not.toContain('1234.50')
     expect(text).not.toContain('1234.5')
+  })
+
+  it('dopo 240 secondi non prende voci nuove: la risposta torna, con le restanti rinviate', async () => {
+    h.pagamenti = [{ ...h.pagamenti[0] }, { ...h.pagamenti[0], id: PID2 }]
+    const inizio = Date.now()
+    const orologio = vi.spyOn(Date, 'now')
+    h.sendEmailDetailed.mockImplementationOnce(async () => {
+      orologio.mockReturnValue(inizio + 241_000)
+      return { ok: true, error: null }
+    })
+    try {
+      const res = await POST(post({ pagamento_ids: [PID, PID2] }))
+      expect(res.status).toBe(200)
+      const { data } = await res.json()
+      expect(data[0].ok).toBe(true)
+      expect(data[1]).toMatchObject({ pagamento_id: PID2, ok: false, rinviato: true })
+      expect(h.sendEmailDetailed).toHaveBeenCalledTimes(1)
+    } finally {
+      orologio.mockRestore()
+    }
   })
 
   it('invio: email al genitore, log a registro e ultimo_sollecito_il aggiornato', async () => {
@@ -1095,5 +1130,180 @@ describe('POST /api/pagamenti/solleciti/run — il battito dice com’è andata 
     h.sendEmailDetailed.mockClear()
     await POST(post({ pagamento_ids: [PID] }))
     expect(h.sendEmailDetailed.mock.calls[0][0].ritentativi).toBeUndefined()
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// IL TETTO GIORNALIERO (piano gratuito di Resend: 100 email al giorno, da dividere con codici
+// OTP e password). `EMAIL_TETTO_MASSA_GIORNO` limita il SOLO giro automatico.
+// ─────────────────────────────────────────────────────────────────────────────
+describe('il tetto delle email in massa', () => {
+  const PID3 = 'cccccccc-cccc-4ccc-8ccc-ccccccccccc3'
+  const due = [
+    { id: 'g-1', email: 'genitore.uno@example.test' },
+    { id: 'g-2', email: 'genitore.due@example.test' },
+  ]
+  const voci = (...ids: string[]) => ids.map((id) => ({ ...h.pagamenti[0], id }))
+  const gira = async (ids: string[], opts: Parameters<typeof sollecitaPagamenti>[2] = { automatico: true }) =>
+    sollecitaPagamenti(await createAdminClient(), ids, opts)
+  const prese = () => h.sequenza.filter((x) => x === 'presa').length
+  const registrate = () => h.inserts.filter((i) => i.table === 'solleciti').map((i) => i.row.pagamento_id)
+  const righeTetto = () => h.logEvento.mock.calls.filter((c) =>
+    (c[2] as { esito?: string }).esito === 'tetto-massa')
+
+  beforeEach(() => {
+    h.utenti = due
+    h.pagamenti = voci(PID, PID2)
+  })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('variabile assente ⇒ come prima: partono tutte, nessuna pausa, nessuna riga sul tetto', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', undefined)
+    const esiti = await gira([PID, PID2])
+
+    expect(esiti.map((e) => e.ok)).toEqual([true, true])
+    expect(h.sequenza).toEqual(['presa', 'email', 'email', 'presa', 'email', 'email'])
+    expect(h.pausa).not.toHaveBeenCalled()
+    expect(righeTetto()).toHaveLength(0)
+  })
+
+  it('tetto 3, voci da 2 destinatari: la prima parte, la seconda è rinviata INTERA', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '3')
+    const esiti = await gira([PID, PID2])
+
+    expect(esiti[0]).toMatchObject({ ok: true, inviate: 2, tentate: 2 })
+    expect(esiti[1]).toEqual({ pagamento_id: PID2, ok: false, motivo: 'rinviato per tetto email', rinviato: true })
+    // Niente presa, niente email a uno solo dei due genitori, niente push, niente registro.
+    expect(prese()).toBe(1)
+    expect(h.sendEmailDetailed).toHaveBeenCalledTimes(2)
+    expect(h.enqueueNotifiche).toHaveBeenCalledTimes(1)
+    expect(registrate()).toEqual([PID])
+    expect(h.updates.filter((u) => u.table === 'pagamenti')).toHaveLength(1)
+  })
+
+  it('un indirizzo rifiutato per sempre non consuma il tetto: le voci dopo partono', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '2')
+    h.sendEmailDetailed
+      .mockResolvedValueOnce({ ok: false, error: 'invalid to (422)' })
+      .mockResolvedValueOnce({ ok: false, error: 'invalid to (422)' })
+    const esiti = await gira([PID, PID2])
+
+    expect(esiti[0]).toMatchObject({ ok: false, inviate: 0, tentate: 2 })
+    expect(esiti[1]).toMatchObject({ ok: true, inviate: 2 })
+    // La pausa resta fra TUTTI i tentativi: il limite di ritmo li conta comunque.
+    expect(h.pausa).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([{ rinviabile: true }, { incerto: true }])('un rifiuto per quota o dall’esito incerto (%o) consuma il tetto', async (come) => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '2')
+    h.sendEmailDetailed
+      .mockResolvedValueOnce({ ok: false, error: 'x', ...come })
+      .mockResolvedValueOnce({ ok: false, error: 'x', ...come })
+    const esiti = await gira([PID, PID2])
+
+    expect(esiti[1]).toMatchObject({ ok: false, rinviato: true })
+  })
+
+  it('a fine giro una riga con inviate, rinviate e tetto', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '3')
+    await gira([PID, PID2])
+
+    expect(righeTetto()).toHaveLength(1)
+    expect(righeTetto()[0][0]).toBe('pagamento')
+    expect(righeTetto()[0][1]).toBe('warn')
+    expect(righeTetto()[0][2]).toMatchObject({
+      operazione: 'solleciti-invio', inviate: 2, rinviate: 1, tetto: 3,
+    })
+  })
+
+  it('tetto non raggiunto ⇒ la riga c’è lo stesso, a `info`, con zero rinviate', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '55')
+    await gira([PID, PID2])
+
+    expect(righeTetto()[0][1]).toBe('info')
+    expect(righeTetto()[0][2]).toMatchObject({ inviate: 4, rinviate: 0, tetto: 55 })
+  })
+
+  it('il giro dopo riprende la voce rinviata, dal 1° livello anche se è passato del tempo', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '3')
+    await gira([PID, PID2])
+    // Il DB ora ha la cadenza della prima voce; la seconda è intatta.
+    h.pagamenti[0].ultimo_sollecito_il = new Date().toISOString()
+    h.sendEmailDetailed.mockClear()
+
+    const esiti = await gira([PID, PID2])
+
+    expect(esiti[0].motivo).toContain('cadenza minima')
+    expect(esiti[1]).toMatchObject({ ok: true, livello: 1, inviate: 2 })
+    expect(h.sendEmailDetailed).toHaveBeenCalledTimes(2)
+  })
+
+  it('il bottone della segreteria non è limitato, ma tiene il passo del piano gratuito', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '1')
+    const j = await (await POST(post({ pagamento_ids: [PID, PID2] }))).json()
+
+    expect(j.data.map((e: { ok: boolean }) => e.ok)).toEqual([true, true])
+    expect(h.sendEmailDetailed).toHaveBeenCalledTimes(4)
+    expect(h.pausa).toHaveBeenCalledTimes(3)
+    expect(righeTetto()).toHaveLength(0)
+  })
+
+  it('col tetto attivo c’è una pausa FRA due email, anche a cavallo di due voci', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '55')
+    await gira([PID, PID2])
+
+    expect(h.sequenza).toEqual([
+      'presa', 'email', 'pausa', 'email',
+      'presa', 'pausa', 'email', 'pausa', 'email',
+    ])
+  })
+
+  it('una voce che da sola supera il tetto parte, se il giro non ha ancora spedito niente', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '1')
+    const esiti = await gira([PID, PID2])
+
+    expect(esiti[0]).toMatchObject({ ok: true, inviate: 2 })
+    expect(esiti[1]).toMatchObject({ ok: false, rinviato: true })
+  })
+
+  it('un guasto del provider (5xx, esito incerto) consuma il tetto anche se non è partito niente', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '3')
+    h.sendEmailDetailed.mockImplementation(async () => ({ ok: false, incerto: true, error: 'rifiutato dal provider email (500): errore finto' }))
+    const esiti = await gira([PID, PID2])
+
+    expect(esiti[0]).toMatchObject({ ok: false, tentate: 2 })
+    expect(esiti[1]).toMatchObject({ rinviato: true })
+    expect(h.sendEmailDetailed).toHaveBeenCalledTimes(2)
+    expect(righeTetto()[0][2]).toMatchObject({ inviate: 0, rinviate: 1 })
+  })
+
+  it('conta solo chi ha un indirizzo: un genitore senza email non occupa posto', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '2')
+    h.utenti = [due[0], { id: 'g-2', email: null }]
+    const esiti = await gira([PID, PID2])
+
+    expect(esiti.map((e) => e.ok)).toEqual([true, true])
+    expect(h.sendEmailDetailed).toHaveBeenCalledTimes(2)
+  })
+
+  it('raggiunto il tetto, nessuna voce più giovane passa davanti a quella rinviata', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '3')
+    h.pagamenti = voci(PID, PID2, PID3)
+    // 2 destinatari, 2 destinatari, 1 destinatario: il terzo ci starebbe, ma è più recente.
+    h.utentiPerLettura = [due, due, [due[0]]]
+    const esiti = await gira([PID, PID2, PID3])
+
+    expect(esiti.map((e) => !!e.rinviato)).toEqual([false, true, true])
+    expect(prese()).toBe(1)
+    expect(righeTetto()[0][2]).toMatchObject({ inviate: 2, rinviate: 2 })
+  })
+
+  it('il giro di `/run` conta le rinviate per tetto fra le `rinviati`, e chiude `ok`', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '3')
+    vi.stubEnv('CRON_SECRET', 'test-secret')
+    h.settingsRows = [{ scuola_id: 'sc-1', solleciti_config: { enabled: true } }]
+    const res = await RUN(runReq())
+
+    expect(await res.json()).toMatchObject({ success: true, inviati: 1, fallite: 0, esaminati: 2, rinviati: 1 })
   })
 })

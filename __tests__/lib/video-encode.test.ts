@@ -10,9 +10,11 @@ import {
 } from '../fixtures/ffmpeg'
 import {
   buildVideoEncodeArgs,
+  CRF_VIDEO,
   outputVideoColorMetadata,
   type VideoEncodeOptions,
 } from '@/lib/media/video/encode'
+import { CANALI_VIDEO } from '@/lib/media/video/contratto'
 import { MAX_VIDEO_DURATION_SECONDS, MAX_VIDEO_INPUT_BYTES } from '@/lib/media/video/limiti'
 import type { VideoProbe } from '@/lib/media/video/probe'
 
@@ -75,7 +77,7 @@ describe('buildVideoEncodeArgs', () => {
       '-map', '0:3',
       '-c:v', 'libx264',
       '-preset', 'medium',
-      '-crf', '18',
+      '-crf', '21',
       '-pix_fmt', 'yuv420p',
       '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709',
       '-c:a', 'aac',
@@ -86,6 +88,33 @@ describe('buildVideoEncodeArgs', () => {
     expect(filterGraph(args)).not.toContain('fps=')
     expect(filterGraph(args)).not.toMatch(/transpose|rotate=/)
     expect(args).not.toContain('-t')
+  })
+
+  /* ──────────────────────────────────────────────────────────────────────────
+   * CRF 21, decisione del 2026-12-29 per ridurre il traffico dei video nuovi.
+   * Si muove SOLO il CRF: risoluzione, preset, fps, audio e tetto VBV restano quelli
+   * di prima, e questo caso li fissa tutti insieme perché un «comprimiamo di più»
+   * non diventi per strada un 720p o un audio più povero.
+   * ────────────────────────────────────────────────────────────────────────── */
+  it.each(CANALI_VIDEO)('canale %s: CRF 21 e tutto il resto della ricetta invariato', (channel) => {
+    const paths = { inputPath: '/tmp/in.mov', outputPath: '/tmp/out.mp4' }
+    const options: VideoEncodeOptions =
+      channel === 'gallery'
+        ? { channel, ...paths, watermarkPath: '/tmp/wm.png' }
+        : { channel, ...paths }
+    const args = buildVideoEncodeArgs({ ...probeBase, fps: 120 }, options)
+
+    expect(CRF_VIDEO).toBe(21)
+    expect(args.filter((arg) => arg === '-crf')).toHaveLength(1)
+    expect(valoreDi(args, '-crf')).toBe('21')
+    expect(valoreDi(args, '-preset')).toBe('medium')
+    expect(filterGraph(args)).toContain('scale=1920:1080:')
+    expect(filterGraph(args)).toContain('fps=60')
+    expect(valoreDi(args, '-c:a')).toBe('aac')
+    expect(valoreDi(args, '-b:a')).toBe('192k')
+    expect(valoreDi(args, '-maxrate:v')).toBe('52261509')
+    expect(valoreDi(args, '-bufsize:v')).toBe('104523018')
+    expect(args).not.toContain('-b:v')
   })
 
   it('non ingrandisce e usa il box verticale per un video portrait', () => {
@@ -270,13 +299,13 @@ describe('buildVideoEncodeArgs', () => {
     expect(bitPeggiori / 8).toBeLessThanOrEqual(MAX_VIDEO_INPUT_BYTES)
 
     // …e nemmeno un tetto così basso da degradare ogni video per mettersi al
-    // sicuro: resta capped CRF, con CRF 18 a guidare e il tetto che morde solo nei
+    // sicuro: resta capped CRF, con il CRF a guidare e il tetto che morde solo nei
     // casi patologici. Abbassare la soglia per far passare un rosso è la forma in
     // cui questo caso smetterebbe di misurare qualcosa.
     expect(bitPeggiori / 8).toBeGreaterThan(MAX_VIDEO_INPUT_BYTES * 0.95)
 
     // La qualità continua a decidere il bitrate: il tetto è un tetto, non un target.
-    expect(args).toEqual(expect.arrayContaining(['-crf', '18']))
+    expect(args).toEqual(expect.arrayContaining(['-crf', String(CRF_VIDEO)]))
     expect(args).not.toContain('-b:v')
   })
 
