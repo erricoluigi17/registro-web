@@ -11,6 +11,7 @@ import {
     type RisultatoScarico,
 } from '@/lib/native/scarica';
 import { registraEsitoFattura } from '@/lib/pagamenti/esito-fattura';
+import { leggiFatture } from '@/lib/pagamenti/raccogli-fatture';
 import { SUPABASE_URL } from '@/lib/supabase/public-config';
 
 /**
@@ -171,12 +172,13 @@ function chiaveDi(pagamentoId: string, userId: string): string {
 /**
  * Le fatture di un pagamento che si possono davvero scaricare.
  *
- * Interroga `/api/pagamenti/fattura/list` e FILTRA su `pdf_disponibile`: quel
- * campo il server lo verifica sul bucket, ed è l'unico modo che il browser ha di
- * sapere se dietro il comando c'è un file. Né una risposta d'errore né una fetch
- * caduta sono un elenco vuoto silenzioso: TUTTI E DUE i rami lasciano una riga in
- * `app_log` (regola 6 di AGENTS.md) — quello della risposta col codice HTTP
- * dentro al MESSAGGIO, per la ragione scritta sul posto — e a schermo non compare
+ * Chiede l'elenco a `leggiFatture` (`raccogli-fatture.ts`), che riunisce in una sola
+ * richiesta a `/api/pagamenti/fattura/list` le righe montate insieme, e FILTRA su
+ * `pdf_disponibile`: quel campo il server lo verifica sul bucket, ed è l'unico modo che il
+ * browser ha di sapere se dietro il comando c'è un file. Né una risposta d'errore né una
+ * fetch caduta sono un elenco vuoto silenzioso: la riga in `app_log` (regola 6 di
+ * AGENTS.md) la scrive `leggiFatture`, una per richiesta — quello della risposta col codice
+ * HTTP dentro al MESSAGGIO, per la ragione scritta sul posto — e a schermo non compare
  * niente, che è la fase 2.
  */
 export function useFattureScaricabili(pagamentoId: string, userId: string): ElencoFatture {
@@ -186,67 +188,30 @@ export function useFattureScaricabili(pagamentoId: string, userId: string): Elen
         let attivo = true;
         const chiave = chiaveDi(pagamentoId, userId);
 
-        const leggi = async () => {
-            try {
-                const res = await fetch(
-                    `/api/pagamenti/fattura/list?pagamento_id=${encodeURIComponent(pagamentoId)}&userId=${encodeURIComponent(userId)}`,
-                    { headers: { 'x-user-id': userId } },
-                );
-                if (!res.ok) {
-                    // IL CODICE VA NEL MESSAGGIO, NON NEL CAMPO `stato`, ED È UNA SCELTA.
-                    // Dichiarare `stato` significa consegnare il livello a `livelloFetch`
-                    // (`client.ts`), che per ogni 4xx fuori da {408,409,413,429} risponde
-                    // `null`, cioè NON SPEDIRE: un 403 o un 404 di questa route non
-                    // produrrebbe nessuna riga. E dall'altro lato non ne produce comunque —
-                    // `with-route.ts` manda 401/403/404 a `info`, «mai in tabella». Delle
-                    // due l'una: o il codice sta qui dentro, o di questo guasto non resta
-                    // traccia da nessuna parte mentre al genitore i comandi della fattura
-                    // spariscono in silenzio. Non è il rumore che quella politica tiene
-                    // fuori (una sessione scaduta su una fetch qualunque): è UNA route
-                    // nostra, chiamata sul pagamento che l'utente sta già guardando.
-                    // Sul 5xx questa riga si affianca a quella del patch di `fetch`, che
-                    // quel livello lo spedisce da sé: due righe, e dicono cose diverse —
-                    // il patch dice «la richiesta è andata male», questa dice «al genitore
-                    // i comandi della fattura sono spariti dallo schermo».
-                    logClient({
-                        livello: 'warn',
-                        evento: 'fetch',
-                        messaggio: `fattura-elenco-non-letto: http-${res.status}`,
-                    });
-                    if (attivo) setStato({ caricamento: false, scaricabili: [], scarti: [], chiave });
-                    return;
-                }
-                const corpo = (await res.json()) as { success?: boolean; data?: unknown } | null;
-                const righe = corpo?.success && Array.isArray(corpo.data)
-                    ? (corpo.data as FatturaScaricabile[])
-                    : [];
-                if (attivo) {
-                    setStato({
-                        caricamento: false,
-                        // `=== true` e non un valore vero qualunque: `pdf_disponibile`
-                        // assente su una risposta più vecchia deve valere «non lo so»,
-                        // cioè nessun comando — mai «probabilmente sì».
-                        scaricabili: righe.filter((f) => f?.pdf_disponibile === true),
-                        // NON filtrato su `pdf_disponibile`: una fattura respinta il
-                        // file può non averlo affatto, ed è il caso in cui il motivo
-                        // serve di più. Vedi `ElencoFatture.scarti`.
-                        scarti: scartiDa(righe),
-                        chiave,
-                    });
-                }
-            } catch (e) {
-                // Solo il `name` dell'errore: il `message` di una fetch fallita si porta
-                // dietro l'URL, e in quell'URL c'è l'identificativo di una famiglia.
-                logClient({
-                    livello: 'warn',
-                    evento: 'fetch',
-                    messaggio: `fattura-elenco-non-letto: ${nomeErrore(e)}`,
+        // Chiamata SINCRONA dentro l'effetto, di proposito: è ciò che mette nello stesso
+        // blocco le righe dello stesso commit.
+        void leggiFatture(pagamentoId, userId).then(
+            (righe) => {
+                if (!attivo) return;
+                setStato({
+                    caricamento: false,
+                    // `=== true` e non un valore vero qualunque: `pdf_disponibile`
+                    // assente su una risposta più vecchia deve valere «non lo so»,
+                    // cioè nessun comando — mai «probabilmente sì».
+                    scaricabili: righe.filter((f) => f?.pdf_disponibile === true),
+                    // NON filtrato su `pdf_disponibile`: una fattura respinta il
+                    // file può non averlo affatto, ed è il caso in cui il motivo
+                    // serve di più. Vedi `ElencoFatture.scarti`.
+                    scarti: scartiDa(righe),
+                    chiave,
                 });
+            },
+            // Qui non si rilogga: il guasto è già in `app_log`, scritto da `leggiFatture`
+            // una volta per richiesta e non una per riga.
+            () => {
                 if (attivo) setStato({ caricamento: false, scaricabili: [], scarti: [], chiave });
-            }
-        };
-
-        void leggi();
+            },
+        );
         return () => { attivo = false; };
     }, [pagamentoId, userId]);
 
