@@ -40,6 +40,9 @@
  * comunque la scelta giusta. La domanda successiva costa altre decine di
  * chiamate, non c'è nessuna fretta che valga una famiglia lasciata a metà, e
  * insistere brucerebbe i tentativi di domande **buone** portandole a `bloccata`.
+ *
+ * Se il piano torna gratuito (`EMAIL_TETTO_MASSA_GIORNO` in `@/lib/email/ritmo`, dal 2026-12-29)
+ * il `429` vuol dire di nuovo «quota di oggi finita»: il giro riprende il giorno dopo.
  * Quindi il 429 non incrementa `tentativi`, non porta a `fallita` e ferma il giro
  * in modo pulito: il caso peggiore resta «il giro finisce prima e riprende
  * domani».

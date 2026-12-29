@@ -29,6 +29,11 @@ import { logEvento } from '@/lib/logging/logger'
  * Quindi: stringere questa pausa non fa uscire quasi niente in più, e allargarla
  * non è ciò che rallenta. Chi vuole un giro più veloce guardi il numero di
  * chiamate per destinatario, non questo numero.
+ *
+ * ─── DAL 2026-12-29 IL PIANO PUÒ TORNARE GRATUITO ───────────────────────────
+ * Lo dice `EMAIL_TETTO_MASSA_GIORNO`, qui sotto. Assente: piano Pro, tutto come sopra. Presente:
+ * piano gratuito, 100 email al giorno in tutto; la pausa torna a 550 ms e chi spedisce in massa
+ * si ferma al tetto. Prima dell'import delle iscrizioni si riattiva Pro e si toglie la variabile.
  */
 export const PAUSA_FRA_EMAIL_MS = 150
 
