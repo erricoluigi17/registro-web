@@ -24,7 +24,7 @@
  */
 
 import { useRef, useState } from 'react';
-import Link from 'next/link';
+import { LinkIntento } from '@/components/ui/LinkIntento';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { LayoutGrid } from 'lucide-react';
@@ -76,7 +76,7 @@ export function AdminBottomNav() {
               const active = tab.isActive(current) && !menuOpen;
               const Icon = tab.icon;
               return (
-                <Link
+                <LinkIntento
                   key={tab.href}
                   href={withUser(tab.href)}
                   aria-current={active ? 'page' : undefined}
@@ -96,7 +96,7 @@ export function AdminBottomNav() {
                   >
                     {t(tab.labelKey)}
                   </span>
-                </Link>
+                </LinkIntento>
               );
             })}
 

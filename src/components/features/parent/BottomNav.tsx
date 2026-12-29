@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import Link from 'next/link';
+import { LinkIntento } from '@/components/ui/LinkIntento';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -244,7 +244,7 @@ export default function BottomNav() {
               const conBadge = tab.id === 'chat';
 
               return (
-                <Link
+                <LinkIntento
                   key={tab.id}
                   href={tab.href!}
                   aria-current={active ? 'page' : undefined}
@@ -269,7 +269,7 @@ export default function BottomNav() {
                   <span className={`${ETICHETTA} ${active ? 'text-kidville-green' : 'text-kidville-sub'}`}>
                     {tab.label}
                   </span>
-                </Link>
+                </LinkIntento>
               );
             })}
           </nav>
