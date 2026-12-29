@@ -8,6 +8,10 @@
  * stesso giro partono insieme con `pagamento_ids`; chi chiama continua a chiedere UN
  * pagamento e a ricevere le SUE righe.
  *
+ * Qui stanno la coda, i blocchi, la distribuzione delle risposte e il log. La `fetch` no: la
+ * passa `scarico-fattura.ts`, accanto al contratto della route, dove era già ed è già
+ * dichiarata nei lock sul traffico di rete.
+ *
  * ⚠️ NESSUNA CACHE. La coda vive fino alla spedizione e basta: chi chiede di nuovo, rilegge.
  * Una fattura appena emessa deve comparire al montaggio successivo.
  *
@@ -25,6 +29,11 @@ import type { FatturaScaricabile } from '@/lib/pagamenti/scarico-fattura';
 /** Il tetto della route: `pagamento_ids` accetta da 1 a 50 id. */
 const MASSIMO_ID_PER_RICHIESTA = 50;
 
+/** La GET dell'elenco: `quali` è `pagamento_id=…` oppure `pagamento_ids=…`, già codificato. */
+export type ChiediElenco = (quali: string, userId: string) => Promise<Response>;
+
+export type LeggiFatture = (pagamentoId: string, userId: string) => Promise<FatturaScaricabile[]>;
+
 interface Attesa {
     risolvi: (righe: FatturaScaricabile[]) => void;
     rifiuta: (errore: Error) => void;
@@ -33,18 +42,30 @@ interface Attesa {
 /** Un pagamento e tutti quelli che, in questo giro, ne aspettano le righe. */
 type Voce = [pagamentoId: string, attese: Attesa[]];
 
-/** utente → pagamento → chi aspetta. L'utente separa i blocchi: viaggia in `x-user-id`. */
-let coda = new Map<string, Map<string, Attesa[]>>();
-
 /**
- * Le righe di `fattura/list` per un pagamento, non filtrate.
+ * La coda davanti a una `chiedi`.
  *
- * Rifiuta quando l'elenco non è stato letto (errore HTTP, rete, pagamento negato o assente
- * dalla risposta): «non letto» non è «nessuna fattura». La riga in `app_log` è GIÀ scritta
- * qui, una per richiesta: il chiamante non la ripete.
+ * La funzione che torna dà le righe di `fattura/list` per un pagamento, non filtrate. Rifiuta
+ * quando l'elenco non è stato letto (errore HTTP, rete, pagamento negato o assente dalla
+ * risposta): «non letto» non è «nessuna fattura». La riga in `app_log` è GIÀ scritta qui, una
+ * per richiesta: il chiamante non la ripete.
  */
-export function leggiFatture(pagamentoId: string, userId: string): Promise<FatturaScaricabile[]> {
-    return new Promise((risolvi, rifiuta) => {
+export function creaRaccoltaFatture(chiedi: ChiediElenco): LeggiFatture {
+    /** utente → pagamento → chi aspetta. L'utente separa i blocchi: viaggia in `x-user-id`. */
+    let coda = new Map<string, Map<string, Attesa[]>>();
+
+    const spedisci = () => {
+        const giro = coda;
+        coda = new Map();
+        for (const [userId, perPagamento] of giro) {
+            const voci: Voce[] = [...perPagamento];
+            for (let i = 0; i < voci.length; i += MASSIMO_ID_PER_RICHIESTA) {
+                void leggiBlocco(chiedi, userId, voci.slice(i, i + MASSIMO_ID_PER_RICHIESTA));
+            }
+        }
+    };
+
+    return (pagamentoId, userId) => new Promise((risolvi, rifiuta) => {
         if (coda.size === 0) queueMicrotask(spedisci);
         const perPagamento = coda.get(userId) ?? new Map<string, Attesa[]>();
         coda.set(userId, perPagamento);
@@ -52,17 +73,6 @@ export function leggiFatture(pagamentoId: string, userId: string): Promise<Fattu
         perPagamento.set(pagamentoId, attese);
         attese.push({ risolvi, rifiuta });
     });
-}
-
-function spedisci(): void {
-    const giro = coda;
-    coda = new Map();
-    for (const [userId, perPagamento] of giro) {
-        const voci: Voce[] = [...perPagamento];
-        for (let i = 0; i < voci.length; i += MASSIMO_ID_PER_RICHIESTA) {
-            void leggiBlocco(userId, voci.slice(i, i + MASSIMO_ID_PER_RICHIESTA));
-        }
-    }
 }
 
 function nonLetto(motivo: string): void {
@@ -76,17 +86,14 @@ function rifiutaTutti(voci: Voce[], motivo: string): void {
     }
 }
 
-async function leggiBlocco(userId: string, voci: Voce[]): Promise<void> {
+async function leggiBlocco(chiedi: ChiediElenco, userId: string, voci: Voce[]): Promise<void> {
     try {
         // Con un pagamento solo la richiesta è quella di sempre, risposta compresa.
         const solo = voci.length === 1 ? voci[0][0] : null;
         const quali = solo !== null
             ? `pagamento_id=${encodeURIComponent(solo)}`
             : `pagamento_ids=${voci.map(([id]) => encodeURIComponent(id)).join(',')}`;
-        const res = await fetch(
-            `/api/pagamenti/fattura/list?${quali}&userId=${encodeURIComponent(userId)}`,
-            { headers: { 'x-user-id': userId } },
-        );
+        const res = await chiedi(quali, userId);
         if (!res.ok) {
             // IL CODICE VA NEL MESSAGGIO, NON NEL CAMPO `stato`, ED È UNA SCELTA.
             // Dichiarare `stato` significa consegnare il livello a `livelloFetch`

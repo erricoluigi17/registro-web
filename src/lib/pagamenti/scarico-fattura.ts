@@ -11,7 +11,7 @@ import {
     type RisultatoScarico,
 } from '@/lib/native/scarica';
 import { registraEsitoFattura } from '@/lib/pagamenti/esito-fattura';
-import { leggiFatture } from '@/lib/pagamenti/raccogli-fatture';
+import { creaRaccoltaFatture } from '@/lib/pagamenti/raccogli-fatture';
 import { SUPABASE_URL } from '@/lib/supabase/public-config';
 
 /**
@@ -168,6 +168,16 @@ interface StatoElenco extends ElencoFatture {
 function chiaveDi(pagamentoId: string, userId: string): string {
     return `${pagamentoId}|${userId}`;
 }
+
+/**
+ * Le righe di `fattura/list` per un pagamento. Le richieste dello stesso giro partono insieme
+ * e non c'è cache: tutte le regole stanno in `raccogli-fatture.ts`.
+ */
+export const leggiFatture = creaRaccoltaFatture((quali, userId) =>
+    fetch(
+        `/api/pagamenti/fattura/list?${quali}&userId=${encodeURIComponent(userId)}`,
+        { headers: { 'x-user-id': userId } },
+    ));
 
 /**
  * Le fatture di un pagamento che si possono davvero scaricare.

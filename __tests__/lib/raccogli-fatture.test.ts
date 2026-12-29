@@ -18,8 +18,7 @@ vi.mock('@/lib/logging/client', () => ({
     nomeErrore: (e: unknown) => (e instanceof Error ? e.name : 'errore'),
 }));
 
-import { leggiFatture } from '@/lib/pagamenti/raccogli-fatture';
-import { useFattureScaricabili } from '@/lib/pagamenti/scarico-fattura';
+import { leggiFatture, useFattureScaricabili } from '@/lib/pagamenti/scarico-fattura';
 
 const UTENTE = 'bbbbbbbb-0000-4000-8000-000000000001';
 const ALTRO_UTENTE = 'bbbbbbbb-0000-4000-8000-000000000002';
