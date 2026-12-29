@@ -86,6 +86,14 @@ function rifiutaTutti(voci: Voce[], motivo: string): void {
     }
 }
 
+/**
+ * Gli stati per cui un blocco si ripete voce per voce, una volta sola. 500: una sola verifica
+ * non riuscita fa cadere tutta la risposta, e le righe sane non devono perdere i comandi. 400:
+ * la route di prima non conosce `pagamento_ids` (scheda nuova e server vecchio, durante un
+ * rilascio o un ritorno indietro). Sugli altri (sessione, ritmo, servizio giù) insistere non aiuta.
+ */
+const RIPROVA_VOCE_PER_VOCE: ReadonlySet<number> = new Set([400, 500]);
+
 async function leggiBlocco(chiedi: ChiediElenco, userId: string, voci: Voce[]): Promise<void> {
     try {
         // Con un pagamento solo la richiesta è quella di sempre, risposta compresa.
@@ -94,6 +102,11 @@ async function leggiBlocco(chiedi: ChiediElenco, userId: string, voci: Voce[]): 
             ? `pagamento_id=${encodeURIComponent(solo)}`
             : `pagamento_ids=${voci.map(([id]) => encodeURIComponent(id)).join(',')}`;
         const res = await chiedi(quali, userId);
+        if (solo === null && RIPROVA_VOCE_PER_VOCE.has(res.status)) {
+            logClient({ livello: 'warn', evento: 'fetch', messaggio: `fattura-elenco-in-blocco-non-letto: http-${res.status}` });
+            await Promise.all(voci.map((voce) => leggiBlocco(chiedi, userId, [voce])));
+            return;
+        }
         if (!res.ok) {
             // IL CODICE VA NEL MESSAGGIO, NON NEL CAMPO `stato`, ED È UNA SCELTA.
             // Dichiarare `stato` significa consegnare il livello a `livelloFetch`

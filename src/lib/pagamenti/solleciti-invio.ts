@@ -59,7 +59,7 @@ import { aBlocchi, ID_PER_QUERY } from '@/lib/db/blocchi'
 //
 // IL TETTO DELLE EMAIL IN MASSA (2026-12-29, piano gratuito di Resend). Con
 // `EMAIL_TETTO_MASSA_GIORNO` (vedi `@/lib/email/ritmo`) il SOLO giro automatico si ferma a quel
-// numero di email TENTATE: le voci oltre escono `rinviato per tetto email`, senza presa, push né
+// numero di email accettate, incerte o respinte per quota: le voci oltre escono `rinviato per tetto email`, senza presa, push né
 // registro, quindi il loro livello non cambia e il giro dopo le riprende dalle più vecchie. Il
 // conto è di UN giro, non del giorno: vale perché il cron ne fa uno al giorno. Col tetto attivo,
 // automatico o no, fra due email c'è `pausaFraEmail()`.
@@ -344,7 +344,9 @@ export async function sollecitaPagamenti(
     // Il tetto delle email in massa: `null` = non c'è, e niente di quanto segue si muove.
     const tetto = tettoMassaEmail()
     const limitato = tetto !== null && !!opts.automatico
+    /** Le email che pesano sulla quota: vedi `consumaQuota`, dopo l'invio. */
     let emailDelGiro = 0
+    let tentateDelGiro = 0
     let tettoChiuso = false
     let rinviatiPerTetto = 0
     for (const id of pagamentoIds) {
@@ -635,8 +637,8 @@ export async function sollecitaPagamenti(
                 continue
             }
             tentate++
-            if (tetto !== null && emailDelGiro > 0) await pausaFraEmail()
-            emailDelGiro++
+            if (tetto !== null && tentateDelGiro > 0) await pausaFraEmail()
+            tentateDelGiro++
             const invio = await sendEmailDetailed({
                 to: d.email, subject: oggetto, text: corpo, html: messaggio.html,
                 // voce + livello + destinatario + giorno + impronta del contenuto: lo stesso
@@ -658,6 +660,10 @@ export async function sollecitaPagamenti(
                 ultimoErrore = invio.error
                 if (invio.incerto) incerte++
             }
+            // Un rifiuto definitivo (indirizzo non valido) non consuma la quota. Se contasse, le
+            // voci con un indirizzo rotto, che tornano in testa ogni giorno, fermerebbero le altre.
+            const consumaQuota = invio.ok || !!invio.incerto || !!invio.rinviabile
+            if (consumaQuota) emailDelGiro++
             registrati.push({ id: d.id, email: d.email, inviata: invio.ok, ...(invio.incerto ? { incerta: true as const } : {}) })
         }
         // Il registro è l'AUDIT di ciò che si è TENTATO, con l'esito per destinatario, e la fonte

@@ -191,12 +191,30 @@ describe('leggiFatture — i guasti', () => {
         expect(messaggi()).toEqual(['fattura-elenco-non-letto: risposta-incompleta']);
     });
 
-    it('risposta non `ok` → errore per tutto il blocco, UN log col codice HTTP', async () => {
-        rete.mockImplementation(async () => risposta({ error: 'no' }, 500));
+    // Il server risponde 500 a tutto il blocco se UNA verifica non riesce, e 400 se è ancora la
+    // versione di prima (rilascio o ritorno indietro): le righe sane non devono pagare per quella.
+    it.each([500, 400])('blocco rifiutato con %i → si riprova voce per voce, e cade solo quella guasta', async (stato) => {
+        rete.mockImplementation(async (u) => {
+            const { ids, blocco } = chiesti(u);
+            return blocco || ids[0] === 'p2' ? risposta({ error: 'no' }, stato) : server(u);
+        });
+        const esiti = await Promise.allSettled(['p1', 'p2', 'p3'].map((id) => leggiFatture(id, UTENTE)));
+
+        expect(esiti.map((e) => e.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
+        expect(rete).toHaveBeenCalledTimes(4);
+        expect(messaggi()).toEqual([
+            `fattura-elenco-in-blocco-non-letto: http-${stato}`,
+            `fattura-elenco-non-letto: http-${stato}`,
+        ]);
+    });
+
+    it.each([401, 403, 429, 503])('blocco rifiutato con %i → errore per tutti, UN log, nessun nuovo tentativo', async (stato) => {
+        rete.mockImplementation(async () => risposta({ error: 'no' }, stato));
         const esiti = await Promise.allSettled(['p1', 'p2', 'p3'].map((id) => leggiFatture(id, UTENTE)));
 
         expect(esiti.map((e) => e.status)).toEqual(['rejected', 'rejected', 'rejected']);
-        expect(messaggi()).toEqual(['fattura-elenco-non-letto: http-500']);
+        expect(rete).toHaveBeenCalledTimes(1);
+        expect(messaggi()).toEqual([`fattura-elenco-non-letto: http-${stato}`]);
     });
 
     it('il guasto di un blocco non tocca l\'altro', async () => {
@@ -294,13 +312,13 @@ describe('useFattureScaricabili — stessi stati di prima, sopra la richiesta in
     });
 
     it('blocco fallito → tutte le righe in fase 2, un log solo', async () => {
-        rete.mockImplementation(async () => risposta({}, 500));
+        rete.mockImplementation(async () => risposta({}, 503));
         const { result } = renderHook(() => useTre());
         await assorbi();
 
         expect(result.current.map((e) => [e.caricamento, e.scaricabili.length, e.scarti.length]))
             .toEqual([[false, 0, 0], [false, 0, 0], [false, 0, 0]]);
-        expect(messaggi()).toEqual(['fattura-elenco-non-letto: http-500']);
+        expect(messaggi()).toEqual(['fattura-elenco-non-letto: http-503']);
     });
 
     it('un nuovo montaggio rilegge', async () => {

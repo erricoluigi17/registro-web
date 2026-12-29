@@ -260,6 +260,26 @@ describe('POST /api/pagamenti/solleciti', () => {
     expect(text).not.toContain('1234.5')
   })
 
+  it('dopo 240 secondi non prende voci nuove: la risposta torna, con le restanti rinviate', async () => {
+    h.pagamenti = [{ ...h.pagamenti[0] }, { ...h.pagamenti[0], id: PID2 }]
+    const inizio = Date.now()
+    const orologio = vi.spyOn(Date, 'now')
+    h.sendEmailDetailed.mockImplementationOnce(async () => {
+      orologio.mockReturnValue(inizio + 241_000)
+      return { ok: true }
+    })
+    try {
+      const res = await POST(post({ pagamento_ids: [PID, PID2] }))
+      expect(res.status).toBe(200)
+      const { data } = await res.json()
+      expect(data[0].ok).toBe(true)
+      expect(data[1]).toMatchObject({ pagamento_id: PID2, ok: false, rinviato: true })
+      expect(h.sendEmailDetailed).toHaveBeenCalledTimes(1)
+    } finally {
+      orologio.mockRestore()
+    }
+  })
+
   it('invio: email al genitore, log a registro e ultimo_sollecito_il aggiornato', async () => {
     const res = await POST(post({ pagamento_ids: [PID] }))
     expect(res.status).toBe(200)
@@ -1161,6 +1181,29 @@ describe('il tetto delle email in massa', () => {
     expect(h.updates.filter((u) => u.table === 'pagamenti')).toHaveLength(1)
   })
 
+  it('un indirizzo rifiutato per sempre non consuma il tetto: le voci dopo partono', async () => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '2')
+    h.sendEmailDetailed
+      .mockResolvedValueOnce({ ok: false, error: 'invalid to (422)' })
+      .mockResolvedValueOnce({ ok: false, error: 'invalid to (422)' })
+    const esiti = await gira([PID, PID2])
+
+    expect(esiti[0]).toMatchObject({ ok: false, inviate: 0, tentate: 2 })
+    expect(esiti[1]).toMatchObject({ ok: true, inviate: 2 })
+    // La pausa resta fra TUTTI i tentativi: il limite di ritmo li conta comunque.
+    expect(h.pausa).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([{ rinviabile: true }, { incerto: true }])('un rifiuto per quota o dall’esito incerto (%o) consuma il tetto', async (come) => {
+    vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '2')
+    h.sendEmailDetailed
+      .mockResolvedValueOnce({ ok: false, error: 'x', ...come })
+      .mockResolvedValueOnce({ ok: false, error: 'x', ...come })
+    const esiti = await gira([PID, PID2])
+
+    expect(esiti[1]).toMatchObject({ ok: false, rinviato: true })
+  })
+
   it('a fine giro una riga con inviate, rinviate e tetto', async () => {
     vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '3')
     await gira([PID, PID2])
@@ -1223,9 +1266,9 @@ describe('il tetto delle email in massa', () => {
     expect(esiti[1]).toMatchObject({ ok: false, rinviato: true })
   })
 
-  it('contano le email TENTATE: anche quelle fallite consumano il tetto', async () => {
+  it('un guasto del provider (5xx, esito incerto) consuma il tetto anche se non è partito niente', async () => {
     vi.stubEnv('EMAIL_TETTO_MASSA_GIORNO', '3')
-    h.sendEmailDetailed.mockImplementation(async () => ({ ok: false, error: 'rifiutato dal provider email (500): errore finto' }))
+    h.sendEmailDetailed.mockImplementation(async () => ({ ok: false, incerto: true, error: 'rifiutato dal provider email (500): errore finto' }))
     const esiti = await gira([PID, PID2])
 
     expect(esiti[0]).toMatchObject({ ok: false, tentate: 2 })

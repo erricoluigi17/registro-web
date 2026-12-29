@@ -21,6 +21,14 @@ const postBodySchema = z.object({
   anteprima: z.boolean().optional(),
 })
 
+/**
+ * Fino a 200 voci per richiesta, e col tetto delle email attivo c'è una pausa fra un invio e
+ * l'altro. Una funzione uccisa a metà lascerebbe una voce presa e mai spedita, e nessun
+ * resoconto: a 240 s si smette di prendere voci nuove, e le restanti tornano «rinviate».
+ */
+export const maxDuration = 300
+const TETTO_INVIO_MS = 240_000
+
 const SCHEMA_MANCANTE = new Set(['42P01', '42703', 'PGRST204', 'PGRST205'])
 
 // GET /api/pagamenti/solleciti?pagamento_id= — storico invii (staff).
@@ -57,6 +65,7 @@ export const GET = withRoute('pagamenti/solleciti:GET', async (request: NextRequ
 // POST /api/pagamenti/solleciti — invio manuale (staff). Con `anteprima: true`
 // rende i testi SENZA inviare: la conferma esplicita è un secondo POST.
 export const POST = withRoute('pagamenti/solleciti:POST', async (request: Request) => {
+  const t0 = Date.now()
   try {
     const auth = await requireStaff(request)
     if (auth.response) return auth.response
@@ -72,6 +81,7 @@ export const POST = withRoute('pagamenti/solleciti:POST', async (request: Reques
       automatico: false,
       attoreId: auth.user.id,
       sediAmmesse: sediAttive,
+      scadenza: t0 + TETTO_INVIO_MS,
     })
     return NextResponse.json({ success: true, data: esiti })
   } catch (err) {

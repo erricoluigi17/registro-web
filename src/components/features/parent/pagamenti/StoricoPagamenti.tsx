@@ -107,8 +107,8 @@ export function StoricoPagamenti({ userId }: Props) {
      * `incassi`: ogni genitore riceveva le modifiche di tutte le famiglie e rifetchava su
      * ognuna. Il conto, e perché il ritmo è quello, in `@/lib/pagamenti/ritmo`.
      *
-     * ⚠️ La ricarica NON deve rimontare le righe, altrimenti ogni giro costerebbe N chiamate
-     * a `/api/pagamenti/fattura/list` (una per riga con fattura) invece di una sola a
+     * ⚠️ La ricarica NON deve rimontare le righe, altrimenti ogni giro costerebbe
+     * anche la rilettura di tutte le fatture (`/api/pagamenti/fattura/list`) invece della sola
      * `/api/pagamenti`. Due cose lo garantiscono, e vanno tenute insieme: le chiavi di lista
      * sono stabili (`key={g.categoria}` sulla sezione, `key={p.id}` sulla card, e
      * `raggruppaPerCategoria` è deterministica) e l'effetto di `useFattureScaricabili` dipende
