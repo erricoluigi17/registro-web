@@ -1,6 +1,6 @@
-## 💸 Changelog — 2026-12-29 · Meno chiamate e meno costi, a parità di funzioni (🟡 ramo `perf/riduzione-costi`)
+## 💸 Changelog — 2026-12-29 · Meno chiamate e meno costi, a parità di funzioni (✅ in produzione, PR #354)
 
-**Stato.** 🟡 In revisione. Nessuna migrazione e nessun testo nuovo.
+**Stato.** ✅ In produzione dal 29/12/2026 (`37569ed3`). Nessuna migrazione e nessun testo nuovo. Dallo stesso giorno `EMAIL_TETTO_MASSA_GIORNO` vale 55 in produzione. La misura del risparmio si fa al rientro dalle feste.
 
 **Perché.** A dicembre server, database ed email costano circa 300 $ al mese, e più di metà non viene dal lavoro utile dell'app. Decisioni del titolare del 29/12/2026.
 
@@ -14,9 +14,9 @@
 
 **Lasciato com'era.** La verifica della sessione in locale: circa 77.000 chiamate al giorno contro la soglia di 200.000 fissata il 20/10/2026.
 
-## ⏱️ Changelog — 2026-12-22 · Gli avvisi a scomparsa si spengono con la schermata (🟡 ramo `fix/timer-allo-smontaggio`)
+## ⏱️ Changelog — 2026-12-22 · Gli avvisi a scomparsa si spengono con la schermata (✅ in produzione, PR #353)
 
-**Stato.** 🟡 In revisione. Nessuna migrazione, nessun testo nuovo, niente cambia per chi usa l'app.
+**Stato.** ✅ In produzione dal 22/12/2026 (`652fb1e1`). Nessuna migrazione, nessun testo nuovo, niente cambia per chi usa l'app.
 
 **Perché.** Conferme come «Copiato» e «Salvato» spariscono da sole dopo qualche secondo. Se la persona chiudeva la schermata prima, il timer restava acceso. Nell'app era lavoro inutile; nei controlli automatici faceva diventare rosso il job Unit con tutti i test verdi (`window is not defined`): il 05/11/2026 da Protocolli, il 22/12/2026 da «Come pagare».
 
