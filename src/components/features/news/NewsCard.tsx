@@ -1,10 +1,10 @@
 'use client'
 
-import Link from 'next/link'
 import { useLocale, useTranslations } from 'next-intl'
 import { Pin, Newspaper, Megaphone, Camera } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
+import { LinkIntento } from '@/components/ui/LinkIntento'
 import { cx } from '@/lib/ui/cx'
 import type { NewsPost, NewsTipo } from '@/lib/news/tipi'
 import { formattaIstante } from '@/i18n/config'
@@ -47,7 +47,7 @@ export function NewsCard({ post, categoriaNome, href }: Props) {
   const estratto = estrattoTesto(post.contenuto_testo)
 
   return (
-    <Link href={href} className="block active:scale-[.99]">
+    <LinkIntento href={href} className="block active:scale-[.99]">
       <Card className="overflow-hidden">
         {post.copertina_url && (
           <div className="aspect-[16/9] w-full bg-kidville-cream-dark">
@@ -87,6 +87,6 @@ export function NewsCard({ post, categoriaNome, href }: Props) {
           )}
         </div>
       </Card>
-    </Link>
+    </LinkIntento>
   )
 }

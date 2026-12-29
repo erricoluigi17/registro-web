@@ -1,10 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { useTranslations, useLocale } from 'next-intl'
 import { Newspaper, Megaphone, Camera, Pin } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
+import { LinkIntento } from '@/components/ui/LinkIntento'
 import { cx } from '@/lib/ui/cx'
 import { withIdentity } from '@/lib/auth/current-user'
 import type { NewsPost, NewsTipo } from '@/lib/news/tipi'
@@ -67,7 +67,7 @@ export function NewsPreview({ parentId, studentId }: Props) {
       {items.map((p) => {
         const Icon = TIPO_ICON[p.tipo] ?? Newspaper
         return (
-          <Link key={p.id} href={withIdentity(`/parent/news/${p.id}`, parentId, studentId)} className="block active:scale-[.99]">
+          <LinkIntento key={p.id} href={withIdentity(`/parent/news/${p.id}`, parentId, studentId)} className="block active:scale-[.99]">
             <Card className="p-[14px]">
               <div className="flex items-start gap-3">
                 <div className={cx(
@@ -92,7 +92,7 @@ export function NewsPreview({ parentId, studentId }: Props) {
                 </div>
               </div>
             </Card>
-          </Link>
+          </LinkIntento>
         )
       })}
     </div>
