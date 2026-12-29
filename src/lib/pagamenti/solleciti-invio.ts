@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendEmailDetailed } from '@/lib/email/send'
 import { risolviContestoSede, type ContestoSede } from '@/lib/email/contesto'
+import { pausaFraEmail, tettoMassaEmail } from '@/lib/email/ritmo'
 import { FRASE_PAGAMENTO_CONTANTI, messaggioSollecito, type LivelloSollecito } from '@/lib/email/messaggi/sollecito'
 import { getGenitoriDiAlunno } from '@/lib/anagrafiche/legami'
 import { enqueueNotifiche } from '@/lib/push/enqueue'
@@ -56,6 +57,13 @@ import { aBlocchi, ID_PER_QUERY } from '@/lib/db/blocchi'
 //  • un tetto di tempo (`scadenza`): oltre, le voci restanti escono `rinviato per
 //    tempo` e le riprende il giro dopo, invece di morire col muro della Function.
 //
+// IL TETTO DELLE EMAIL IN MASSA (2026-12-29, piano gratuito di Resend). Con
+// `EMAIL_TETTO_MASSA_GIORNO` (vedi `@/lib/email/ritmo`) il SOLO giro automatico si ferma a quel
+// numero di email TENTATE: le voci oltre escono `rinviato per tetto email`, senza presa, push né
+// registro, quindi il loro livello non cambia e il giro dopo le riprende dalle più vecchie. Il
+// conto è di UN giro, non del giorno: vale perché il cron ne fa uno al giorno. Col tetto attivo,
+// automatico o no, fra due email c'è `pausaFraEmail()`.
+//
 // SESSIONE 9 DELLA SECONDA SERIE (email e fornitori senza successi finti):
 //  • un sollecito è «inviato» solo se ALMENO UNA email è partita. Se non ne parte nessuna, la
 //    presa si annulla con un UPDATE condizionato sulla presa stessa (se un altro giro l'ha già
@@ -96,7 +104,7 @@ export interface EsitoSollecito {
     /** `true` = non inviato per un GUASTO (lettura fallita, presa non scritta), non per una
      *  regola: il giro automatico non lo può chiudere con il battito «ok». */
     guasto?: boolean
-    /** `true` = non tentato perché il giro ha raggiunto il suo tetto di tempo. */
+    /** `true` = non tentato perché il giro ha raggiunto il suo tetto, di tempo o di email. */
     rinviato?: boolean
     /** Sessione 9: le email partite e quelle tentate (i destinatari con un indirizzo). */
     inviate?: number
@@ -333,6 +341,12 @@ export async function sollecitaPagamenti(
     const adesso = Date.now()
 
     let rinviati = 0
+    // Il tetto delle email in massa: `null` = non c'è, e niente di quanto segue si muove.
+    const tetto = tettoMassaEmail()
+    const limitato = tetto !== null && !!opts.automatico
+    let emailDelGiro = 0
+    let tettoChiuso = false
+    let rinviatiPerTetto = 0
     for (const id of pagamentoIds) {
         // Il tetto di tempo: si guarda PRIMA della presa, così una voce rinviata resta
         // intatta per il giro dopo.
@@ -533,6 +547,20 @@ export async function sollecitaPagamenti(
             continue
         }
 
+        // IL TETTO DELLE EMAIL IN MASSA: si guarda PRIMA della presa, e contando TUTTI i
+        // destinatari della voce, così una voce non parte per un genitore sì e l'altro no.
+        // Alla prima voce che non ci sta il giro si chiude: nessuna voce più recente le passa
+        // davanti. Una voce che da sola supera il tetto parte se il giro non ha ancora spedito
+        // niente, altrimenti resterebbe rinviata per sempre.
+        if (limitato) {
+            const daSpedire = destinatari.filter((d) => !!d.email).length
+            if (tettoChiuso || (emailDelGiro > 0 && emailDelGiro + daSpedire > tetto)) {
+                tettoChiuso = true
+                rinviatiPerTetto++
+                esiti.push({ pagamento_id: id, ok: false, motivo: 'rinviato per tetto email', rinviato: true }); continue
+            }
+        }
+
         // ─── L'EMAIL: la STRUTTURA la dà il design, la PROSA la dà la sede ───
         // `corpo` resta ciò che è sempre stato — testo semplice — perché è tre
         // cose insieme: il gemello testuale dell'email, l'anteprima che
@@ -607,6 +635,8 @@ export async function sollecitaPagamenti(
                 continue
             }
             tentate++
+            if (tetto !== null && emailDelGiro > 0) await pausaFraEmail()
+            emailDelGiro++
             const invio = await sendEmailDetailed({
                 to: d.email, subject: oggetto, text: corpo, html: messaggio.html,
                 // voce + livello + destinatario + giorno + impronta del contenuto: lo stesso
@@ -709,6 +739,16 @@ export async function sollecitaPagamenti(
         logEvento('pagamento', 'warn', {
             operazione: 'solleciti-invio', esito: 'rinviati-per-tempo', rinviati,
             msg: `solleciti: ${rinviati} voci rinviate al giro successivo per il tetto di tempo`,
+        })
+    }
+    // A fine giro col tetto, anche quando non è stato toccato: `inviate` sono le email partite,
+    // `rinviate` le voci lasciate al giro successivo.
+    if (limitato) {
+        const inviate = esiti.reduce((n, e) => n + (e.inviate ?? 0), 0)
+        logEvento('pagamento', rinviatiPerTetto > 0 ? 'warn' : 'info', {
+            operazione: 'solleciti-invio', esito: 'tetto-massa',
+            inviate, rinviate: rinviatiPerTetto, tetto,
+            msg: `solleciti: ${inviate} email inviate, ${rinviatiPerTetto} voci rinviate per il tetto di ${tetto} email`,
         })
     }
     return esiti
