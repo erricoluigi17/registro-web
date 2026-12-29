@@ -376,6 +376,19 @@ describe('news/cron/run — job digest', () => {
       expect(news.generaEInviaDigest).toHaveBeenCalledTimes(2)
     })
 
+    it('il mese chiuso e le arretrate ricevono lo STESSO `giro`: il tetto delle email è uno', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-09-01T08:00:00Z'))
+      db.state.pendenti = [{ anno: 2026, mese: 7 }]
+
+      await cronPOST(req({ job: 'digest' }, SEGRETO))
+
+      const giri = news.generaEInviaDigest.mock.calls.map((c) => (c[1] as { giro?: object }).giro)
+      expect(giri).toHaveLength(2)
+      expect(giri[0]).toBeDefined()
+      expect(giri[1]).toBe(giri[0])
+    })
+
     it('se la lettura delle pendenti fallisce lo DICE, e il giro non muore', async () => {
       vi.useFakeTimers()
       vi.setSystemTime(new Date('2026-09-01T08:00:00Z'))

@@ -9,7 +9,7 @@ import { externalFetch, type EsitoEsterno } from '@/lib/logging/external'
 import { schemaAssente } from '@/lib/news/schema-assente'
 import { parseInstagramUrl, buildEmbedUrl, esitoHealthCheck } from '@/lib/news/instagram'
 import { notificaNewsPubblicata, type PostDaNotificare } from '@/lib/news/notifiche'
-import { generaEInviaDigest, riprendiDigestInterrotti, TETTO_GIRO_DIGEST_MS } from '@/lib/news/digest'
+import { generaEInviaDigest, riprendiDigestInterrotti, TETTO_GIRO_DIGEST_MS, type GiroDigest } from '@/lib/news/digest'
 import { verificaPermanenzaConsenso } from '@/lib/news/permanenza-consenso'
 import { segretoCronValido } from '@/lib/security/segreto-cron'
 
@@ -219,7 +219,9 @@ async function eseguiDigest(supabase: SupabaseClient, t0: number): Promise<NextR
   // Un tetto di tempo SOLO per tutta la route: il mese precedente e le arretrate se
   // lo dividono. Chi resta a metà lo riprende il tick (`riprendiDigestInterrotti`).
   const scadenza = t0 + TETTO_GIRO_DIGEST_MS
-  const { edizioni } = await generaEInviaDigest(supabase, { anno, mese, scadenza })
+  // Anche il tetto delle email in massa è di tutta la route, non di una chiamata.
+  const giro: GiroDigest = {}
+  const { edizioni } = await generaEInviaDigest(supabase, { anno, mese, scadenza, giro })
 
   // ── LE EDIZIONI RIMASTE IN CODA ─────────────────────────────────────────────
   //
@@ -271,7 +273,7 @@ async function eseguiDigest(supabase: SupabaseClient, t0: number): Promise<NextR
     // Niente `break` a tetto scaduto, di proposito: un'arretrata saltata qui non
     // avrebbe nessuna presa, e il tick non la vedrebbe. Passando da
     // `generaEInviaDigest` la prende e la lascia subito SCADUTA, e il tick la riprende.
-    const { edizioni: rec } = await generaEInviaDigest(supabase, { ...a, scadenza })
+    const { edizioni: rec } = await generaEInviaDigest(supabase, { ...a, scadenza, giro })
     edizioniArretrate += rec.length
   }
   if (arretrate.length > 0) {

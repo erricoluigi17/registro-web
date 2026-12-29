@@ -51,7 +51,10 @@ vi.mock('@/lib/email/send', () => ({
 }))
 // Il passo fra due email è un `setTimeout` vero da 150 ms: con 45 famiglie sarebbero
 // sette secondi per test. Qui il tempo che conta è quello di `Date`, guidato a mano.
-vi.mock('@/lib/email/ritmo', () => ({ pausaFraEmail: async () => undefined, PAUSA_FRA_EMAIL_MS: 0 }))
+vi.mock('@/lib/email/ritmo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/email/ritmo')>()),
+  pausaFraEmail: async () => undefined,
+}))
 vi.mock('@/lib/anagrafiche/legami', () => ({
   getGenitoriDiAlunni: vi.fn(async (_s: unknown, ids: string[]) => {
     const m = new Map<string, string[]>()

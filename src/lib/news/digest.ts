@@ -10,7 +10,7 @@ import { messaggioDigestNews } from '@/lib/email/messaggi/digest-news'
 import { risolviContestoSede, type ContestoSede } from '@/lib/email/contesto'
 import { schemaAssente } from '@/lib/news/schema-assente'
 import { MESI_IT } from '@/lib/news/tipi'
-import { pausaFraEmail } from '@/lib/email/ritmo'
+import { pausaFraEmail, tettoMassaEmail } from '@/lib/email/ritmo'
 import { colonnaNuovaAssente } from '@/lib/db/colonna-assente'
 import { createHash, randomUUID } from 'node:crypto'
 
@@ -51,6 +51,14 @@ import { createHash, randomUUID } from 'node:crypto'
 //  · ogni email porta una chiave d'idempotenza per destinatario: le poche spedite
 //    dopo l'ultimo salvataggio, se il giro muore, Resend non le rispedisce (24 h).
 // Senza le colonne (DB della CI, non migrato) si spedisce come prima, e lo si dice.
+//
+// ── IL TETTO DELLE EMAIL IN MASSA (2026-12-29) ──────────────────────────────
+//
+// Con `EMAIL_TETTO_MASSA_GIORNO` (vedi `@/lib/email/ritmo`) un giro TENTA al massimo
+// quel numero di email, contando insieme tutte le edizioni che tocca (vedi
+// `GiroDigest`). Raggiunto il numero fa come sul 429: avanzamento salvato, presa
+// lasciata, edizione in coda. ⚠️ Il tick dei dieci minuti NON la riprende: riparte col
+// giro mensile o col bottone «genera». Senza la variabile non cambia niente.
 // =============================================================================
 
 /** Quanto vale la presa di un giro sull'edizione. Più della vita massima della route
@@ -69,6 +77,15 @@ export const AVANZAMENTO_OGNI = 20
 export const FINESTRA_RIPRESA_MS = 2 * 60 * 60_000
 /** Quante edizioni interrotte riprende un tick al massimo. */
 const RIPRESE_PER_TICK = 3
+
+/**
+ * Quello che più chiamate dello STESSO giro si dividono: il tetto delle email in massa,
+ * chiesto una volta sola, e quante ne sono già state tentate. Chi fa più chiamate (la
+ * route del cron, la ripresa del tick) crea un oggetto vuoto e passa sempre quello.
+ */
+export interface GiroDigest {
+  email?: { tetto: number | null; tentate: number }
+}
 
 /**
  * La chiave d'idempotenza dell'edizione per UN destinatario.
@@ -413,13 +430,18 @@ async function scriviSeMia(
  * `scadenza` (epoch ms) è il tetto di tempo del giro, CONDIVISO fra le sedi e fra
  * chiamate successive nella stessa route: chi chiama più volte (il ripescaggio delle
  * arretrate) passa la stessa. Senza, vale `TETTO_GIRO_DIGEST_MS` da adesso.
+ *
+ * `giro` si condivide allo stesso modo, per il tetto delle email (vedi `GiroDigest`).
  */
 export async function generaEInviaDigest(
   supabase: SupabaseClient,
-  opts: { anno: number; mese: number; scuolaId?: string; scadenza?: number },
+  opts: { anno: number; mese: number; scuolaId?: string; scadenza?: number; giro?: GiroDigest },
 ): Promise<{ edizioni: EdizioneEsito[] }> {
   const { anno, mese } = opts
   const scadenza = opts.scadenza ?? Date.now() + TETTO_GIRO_DIGEST_MS
+  const giro = opts.giro ?? {}
+  // `??=`: il tetto si chiede una volta per giro, non a ogni chiamata.
+  const conto = (giro.email ??= { tetto: tettoMassaEmail(), tentate: 0 })
   const sedi = await sediBersaglio(supabase, opts.scuolaId)
   const edizioni: EdizioneEsito[] = []
 
@@ -603,6 +625,7 @@ export async function generaEInviaDigest(
     let inviate = giaFatti
     let rimandata = false
     let fermataPerTempo = false
+    let fermataPerTetto = false
     let presaPersa = false
     let dalSalvataggio = 0
     for (let i = giaFatti; i < destinatari.length; i++) {
@@ -610,6 +633,12 @@ export async function generaEInviaDigest(
         fermataPerTempo = true
         break
       }
+      // Il conto è delle email TENTATE: quelle rifiutate il piano le ha viste lo stesso.
+      if (conto.tetto !== null && conto.tentate >= conto.tetto) {
+        fermataPerTetto = true
+        break
+      }
+      conto.tentate++
       const res = await sendEmailDetailed({
         to: destinatari[i], subject: composto.titolo, text: composto.testo, html: composto.html,
         chiaveIdempotenza: chiaveDigest(edizione.id, destinatari[i]),
@@ -668,11 +697,13 @@ export async function generaEInviaDigest(
       continue
     }
 
-    if (rimandata || fermataPerTempo) {
+    if (rimandata || fermataPerTempo || fermataPerTetto) {
       // Si salva l'avanzamento e NON si marca `inviata_il`: l'edizione resta in coda.
       //  · QUOTA (429): la presa si LASCIA (null). Ritentare fra dieci minuti
       //    collezionerebbe solo altri 429: la ripesca `eseguiDigest` al giro mensile,
       //    o il bottone «genera».
+      //  · TETTO delle email in massa: come la quota. Una presa scaduta la farebbe
+      //    riprendere dal tick, che spedirebbe un altro tetto intero ogni dieci minuti.
       //  · TEMPO: la presa si lascia SCADUTA (adesso). È il segnale per il tick dei
       //    dieci minuti (`riprendiDigestInterrotti`), che la riprende da qui.
       // Se nemmeno l'avanzamento si scrive, il giro dopo ricomincia dall'ultimo
@@ -681,7 +712,7 @@ export async function generaEInviaDigest(
       await scriviSeMia(
         supabase, edizione.id, presa,
         { destinatari_count: inviate, errori_count: errori },
-        rimandata ? lascia : { presa_scade_il: new Date().toISOString(), presa_token: null },
+        fermataPerTempo ? { presa_scade_il: new Date().toISOString(), presa_token: null } : lascia,
         'news/digest:avanzamento',
       )
       // `warn` e non `error`: non è un guasto, è un tetto (del piano o del tempo) che
@@ -690,11 +721,14 @@ export async function generaEInviaDigest(
       // hanno lo stesso aspetto nei log.
       logEvento('news', 'warn', {
         operazione: 'digest',
-        esito: rimandata ? 'rimandata-quota' : 'rimandata-tempo',
+        esito: rimandata ? 'rimandata-quota' : fermataPerTetto ? 'rimandata-tetto' : 'rimandata-tempo',
         ...contatori,
+        ...(fermataPerTetto ? { tetto: conto.tetto } : {}),
         msg: rimandata
           ? `digest ${anno}-${mese}: quota email esaurita dopo ${inviate}/${destinatari.length}, edizione lasciata in coda`
-          : `digest ${anno}-${mese}: tetto di tempo del giro dopo ${inviate}/${destinatari.length}, la riprende il tick`,
+          : fermataPerTetto
+            ? `digest ${anno}-${mese}: tetto di ${conto.tetto} email per giro dopo ${inviate}/${destinatari.length}, edizione lasciata in coda`
+            : `digest ${anno}-${mese}: tetto di tempo del giro dopo ${inviate}/${destinatari.length}, la riprende il tick`,
       })
       esito.destinatari_count = inviate
       esito.errori_count = errori
@@ -777,10 +811,11 @@ export async function riprendiDigestInterrotti(
   }
   let riprese = 0
   let inviate = 0
+  const giro: GiroDigest = {}
   for (const e of (data ?? []) as { scuola_id: string; anno: number; mese: number }[]) {
     if (Date.now() >= opts.scadenza) break
     const { edizioni } = await generaEInviaDigest(supabase, {
-      anno: e.anno, mese: e.mese, scuolaId: e.scuola_id, scadenza: opts.scadenza,
+      anno: e.anno, mese: e.mese, scuolaId: e.scuola_id, scadenza: opts.scadenza, giro,
     })
     riprese++
     inviate += edizioni.filter((x) => x.inviata).length
