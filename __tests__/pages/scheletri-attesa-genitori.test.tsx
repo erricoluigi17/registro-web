@@ -86,7 +86,7 @@ const PAGINE: Array<[string, ComponentType, unknown, 'infanzia'?]> = [
   ['lezioni', LezioniPagina, VUOTA],
   ['armadietto', ArmadiettoPagina, VUOTA],
   ['modulistica', ModulisticaPagina, VUOTA],
-  ['calendario mensa', () => <MensaCalendar studentId="S1" parentId="P1" />, VUOTA],
+  ['calendario mensa', () => <MensaCalendar studentId="S1" userId="P1" />, VUOTA],
 ]
 
 describe.each(PAGINE)('%s', (_nome, Pagina, vuota, gradoPagina) => {
