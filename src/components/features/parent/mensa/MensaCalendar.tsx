@@ -204,7 +204,8 @@ export function MensaCalendar({ userId, studentId }: Props) {
         setMenu(mRes.data);
         setMenuNome(mRes.meta?.menuNome ?? null);
       }
-      setMenuOffline(menuOff);
+      // Lettura fallita (né rete né copia): il segnale resta com'era, non è un ritorno in linea.
+      if (mRes !== null) setMenuOffline(menuOff);
 
       const azione = pRaw ? decidiAzioneMensaAuth(pRaw.status, recuperoTentato.current) : ({ tipo: 'ok' } as const);
 

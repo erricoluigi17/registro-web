@@ -134,15 +134,15 @@ perché una percentuale finta sarebbe una bugia.
 **Interfaccia prodotta:** `OfflineBadge({ offline: boolean; className?: string })`. I tre usi passano da `{offline && <OfflineBadge/>}` a
 `<OfflineBadge offline={offline} />`, così il componente sa quando la rete torna.
 
-- [ ] **Passo 1 — test che falliscono.** `OfflineBadge`: `offline` mostra il testo di oggi; da `true` a `false` mostra «Di nuovo in linea»
+- [x] **Passo 1 — test che falliscono.** `OfflineBadge`: `offline` mostra il testo di oggi; da `true` a `false` mostra «Di nuovo in linea»
   per 2 secondi e poi niente; montato con `false` non mostra niente. `/offline`: la scritta è già nell'HTML del server, le animazioni
   sono solo CSS, nessuno script nuovo; con `prefers-reduced-motion` gli archi sono fermi e visibili.
-- [ ] **Passo 2 —** `npx vitest run __tests__/offline` più il test nuovo. Atteso: falliscono solo i casi nuovi.
-- [ ] **Passo 3 —** scritta grigia con puntino giallo e tre archi che pulsano in CSS. Quando torna la rete la pagina fa quello che fa oggi,
+- [x] **Passo 2 —** `npx vitest run __tests__/offline` più il test nuovo. Atteso: falliscono solo i casi nuovi.
+- [x] **Passo 3 —** scritta grigia con puntino giallo e tre archi che pulsano in CSS. Quando torna la rete la pagina fa quello che fa oggi,
   subito. Alza `VERSIONE` a `v23` e aggiorna la nota sopra. Aggiungi `dinuovoInLinea` in `messages/it` e `messages/en`.
-- [ ] **Passo 4 —** stessa grafica in `mobile/www/offline.html`. Esce solo con la prossima versione sugli store.
-- [ ] **Passo 5 —** `npx vitest run __tests__/offline __tests__/architecture`. Atteso: verdi.
-- [ ] **Passo 6 —** commit `feat(marchio): senza rete e ritorno in linea`.
+- [x] **Passo 4 —** stessa grafica in `mobile/www/offline.html`. Esce solo con la prossima versione sugli store.
+- [x] **Passo 5 —** `npx vitest run __tests__/offline __tests__/architecture`. Atteso: verdi.
+- [x] **Passo 6 —** commit `feat(marchio): senza rete e ritorno in linea`.
 
 ### Compito 6: prove, PRD, anteprima
 
