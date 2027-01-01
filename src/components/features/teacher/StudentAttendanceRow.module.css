@@ -1,0 +1,26 @@
+/* «Presente!»: il puntino giallo cade sul pulsante scelto, 0,3 s, e sparisce. Il pulsante ha già il
+   suo colore: questo è solo il disegno della conferma. A riposo è invisibile, così chi riduce il
+   movimento vede subito la posa finale. Solo `transform` e `opacity`. */
+
+.caduta {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: var(--color-kidville-yellow);
+  opacity: 0;
+  pointer-events: none;
+  animation: caduta 0.3s linear;
+}
+@keyframes caduta {
+  0% { transform: translateY(-26px); opacity: 1; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  65% { transform: none; opacity: 1; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caduta { animation: none; }
+}

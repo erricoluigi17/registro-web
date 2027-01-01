@@ -6,6 +6,8 @@ import { Package, Bell } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio'
+import { Scheletro } from '@/components/marchio/Scheletro'
+import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso'
 
 interface StockItem {
   materiale: string
@@ -89,6 +91,7 @@ export function LockerTodayCard({ studentId, classeSezione }: Props) {
   const [soglie, setSoglie] = useState<Record<string, Soglia>>({})
   const [loaded, setLoaded] = useState(false)
   const [toast, setToast] = useState('')
+  const [toastTipo, setToastTipo] = useState<TipoAvviso>('nota')
   const [sending, setSending] = useState(false)
 
   useEffect(() => {
@@ -131,6 +134,7 @@ export function LockerTodayCard({ studentId, classeSezione }: Props) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ alunno_id: studentId, materiale: nome }),
       }).catch(() => null)
+      setToastTipo(res?.ok ? 'fatto' : 'errore')
       setToast(res?.ok
         ? t('lockerAvvisoInviato', { materiale: nome.toLowerCase() })
         : t('lockerInvioFallito'))
@@ -143,8 +147,8 @@ export function LockerTodayCard({ studentId, classeSezione }: Props) {
   if (!loaded) {
     return (
       <Card className="p-4">
-        <div className="h-5 w-2/3 animate-pulse rounded-full bg-kidville-line" />
-        <div className="mt-3 h-2 w-full animate-pulse rounded-full bg-kidville-line" />
+        <Scheletro className="h-5 w-2/3 rounded-full bg-kidville-line" />
+        <Scheletro className="mt-3 h-2 w-full rounded-full bg-kidville-line" />
       </Card>
     )
   }
@@ -216,11 +220,7 @@ export function LockerTodayCard({ studentId, classeSezione }: Props) {
         })}
       </div>
 
-      {toast && (
-        <div className="fixed bottom-[110px] left-1/2 z-[60] -translate-x-1/2 rounded-2xl bg-kidville-green px-5 py-3 font-maven text-sm font-semibold text-white shadow-xl">
-          {toast}
-        </div>
-      )}
+      <Avviso messaggio={toast || null} tipo={toastTipo} />
     </Card>
   )
 }

@@ -147,3 +147,19 @@ describe('WizardContainer — validazione per pagina', () => {
     )
   })
 })
+
+/** L'indice (da 0) del cerchio corrente nel disegno dei passi. Il disegno non decide mai l'avanzamento. */
+const passoCorrente = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-passi] [data-passo]')].findIndex((e) => e.dataset.passo === 'corrente')
+
+describe('WizardContainer — il disegno dei passi', () => {
+  it('«Avanti» porta il puntino al passo dopo anche se nessuna animazione parte', async () => {
+    renderWizard(schemaDuePagine)
+    expect(passoCorrente()).toBe(0)
+    fireEvent.change(screen.getByPlaceholderText('Es. Marco'), { target: { value: 'Marco' } })
+    fireEvent.change(screen.getByPlaceholderText('Es. RM'), { target: { value: 'NA' } })
+    fireEvent.click(screen.getByRole('button', { name: /avanti/i }))
+    expect(await screen.findByText('Pagina Due')).toBeInTheDocument()
+    expect(passoCorrente()).toBe(1)
+  })
+})

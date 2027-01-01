@@ -3,6 +3,7 @@
 import type { ReactNode, Ref } from 'react'
 import { useTranslations } from 'next-intl'
 import { Sindaco } from '@/components/marchio/Sindaco'
+import { Passi } from '@/components/marchio/Passi'
 import type { FieldValues, UseFormRegister } from 'react-hook-form'
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Check, ListChecks, Loader2,
@@ -67,7 +68,8 @@ import {
  */
 export function BarraAvanzamento({ indice, totale }: { indice: number; totale: number }) {
   const avanzamento = totale > 0 ? ((indice + 1) / totale) * 100 : 0
-  return (
+  // Fino a sei passi li disegna `Passi` coi cerchi; oltre, resta questa barra, col puntino in punta.
+  const barra = (
     /* ⚠️ L'ANELLO SULLA TRACCIA, ed è la stessa misura che i pallini qui sotto
        hanno già pagato — applicata allora ai pallini e non alla barra che sta
        sopra di loro. `bg-kidville-cream-dark` è elencata fra le classi che il
@@ -91,9 +93,12 @@ export function BarraAvanzamento({ indice, totale }: { indice: number; totale: n
         style={{ width: `${avanzamento}%` }}
       >
         <span aria-hidden="true" className="absolute right-0 top-0 h-full w-6 bg-kidville-yellow" />
+        <span aria-hidden="true" data-puntino="" className="absolute -top-0.5 right-0 h-2.5 w-2.5 rounded-pill bg-kidville-yellow ring-1 ring-kidville-green" />
       </div>
     </div>
   )
+
+  return <Passi totale={totale} corrente={indice} barra={barra} />
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -113,42 +118,6 @@ export function ContatorePassi({ id, indice, totale }: { id: string; indice: num
   const t = useTranslations('public')
   return (
     <p id={id} className="mt-2 flex items-center gap-2 text-xs font-medium text-kidville-sub">
-      {/* I pallini dei passi: fatti (verde), corrente (GIALLO, con
-          l'anello verde che lo stacca dal crema), da fare (crema
-          scuro, CON un anello verde da 1 px). Sono `aria-hidden`
-          perché la frase accanto dice già la stessa cosa a parole: il
-          colore non porta da solo nessuna informazione.
-
-          L'anello sui pallini DA FARE non è decorazione: senza, quei
-          pallini si reggevano sul solo riempimento, e il riempimento è
-          la cosa che l'Alto Contrasto ribalta. MISURATO l'11/08/2026
-          con «Alto contrasto» acceso: `bg-kidville-cream-dark` finisce
-          dentro il blocco «1 · La carta» di `globals.css` e diventa
-          `rgb(255,255,255)` su fondo `rgb(255,255,255)` — 1,00:1, cioè
-          quattro pallini su cinque semplicemente non c'erano, e al loro
-          posto restava un vuoto largo quanto loro accanto al pallino
-          giallo. In luce normale non stavano molto meglio: 1,12:1.
-          L'anello è un `box-shadow`, non un `border-color`: la regola
-          `[data-contrast="high"] .kv-public [class*="border-kidville-"]`
-          non lo tocca, e il verde resta verde in entrambe le modalità —
-          6,51:1 sul bianco dell'Alto Contrasto, 5,86:1 sul crema. È lo
-          stesso mezzo con cui il pallino corrente si stacca dal fondo, e
-          quello con cui i punti elenco della colonna di contesto si
-          staccano dal loro. */}
-      <span aria-hidden="true" className="flex items-center gap-1.5">
-        {Array.from({ length: totale }, (_, i) => (
-          <span
-            key={i}
-            className={`h-2 w-2 rounded-pill ${
-              i === indice
-                ? 'bg-kidville-yellow ring-2 ring-kidville-green'
-                : i < indice
-                  ? 'bg-kidville-green'
-                  : 'bg-kidville-cream-dark ring-1 ring-kidville-green'
-            }`}
-          />
-        ))}
-      </span>
       {/* La chiave è quella del modulo d'iscrizione, ed è deliberato:
           «Passo N di M» è una posizione in una sequenza, non un
           conteggio, ed è dichiarata come tale nell'allowlist del lock

@@ -69,13 +69,13 @@ che la usano non si toccano.
 
 **File:** `src/components/ui/Modal.tsx` (66 schermate). Test: `__tests__/components/marchio/modal-apertura.test.tsx`
 
-- [ ] **Passo 1 — test che falliscono:** all'apertura il pannello ha la classe d'entrata e il fuoco è già sul primo controllo; un
+- [x] **Passo 1 — test che falliscono:** all'apertura il pannello ha la classe d'entrata e il fuoco è già sul primo controllo; un
   aggiornamento a finestra aperta non la fa ripartire; `onClose` toglie la finestra nello stesso giro, senza attesa; finita
   l'animazione (`animationend`) la classe non c'è più.
-- [ ] **Passo 2 —** esegui. Atteso: fallisce.
-- [ ] **Passo 3 —** pannello che sale di 24 px e si raddrizza da −2° in 0,35 s, con `animation-fill-mode: backwards`; lo sfondo si scurisce in 0,2 s. Nel catalogo
+- [x] **Passo 2 —** esegui. Atteso: fallisce.
+- [x] **Passo 3 —** pannello che sale di 24 px e si raddrizza da −2° in 0,35 s, con `animation-fill-mode: backwards`; lo sfondo si scurisce in 0,2 s. Nel catalogo
   dura 0,6 s e parte dal fondo: qui è più corta perché si aprono decine di finestre al giorno.
-- [ ] **Passo 4 —** esegui il test e tutti quelli che contengono `Modal`. Nel browser: una finestra con un campo data e una con un
+- [ ] **Passo 4 —** *(test fatti: 65 file, 1209 prove verdi; resta la prova nel browser)* esegui il test e tutti quelli che contengono `Modal`. Nel browser: una finestra con un campo data e una con un
   elenco a tendina, aperti subito dopo l'apertura. **Passo 5 —** commit `feat(marchio): finestre`.
 
 ### Compito 3: scheletri
@@ -84,11 +84,11 @@ che la usano non si toccano.
 `teacher/tasks/page.tsx:78` e `tasks/TaskCard.tsx` (numeri e scadenze), `MensaReport.tsx:238` (allarme allergie),
 `MonthlyAttendanceTable.tsx:478` (pallino «dal vivo»). Questi cinque restano.
 
-- [ ] **Passo 1 — test che fallisce:** `__tests__/architecture/scheletri-di-marchio.test.ts`, che legge `src/` e accetta
+- [x] **Passo 1 — test che fallisce:** `__tests__/architecture/scheletri-di-marchio.test.ts`, che legge `src/` e accetta
   `animate-pulse` solo in quei cinque file, con il motivo accanto. Deve anche fallire se uno dei cinque non lo usa più.
-- [ ] **Passo 2 —** esegui. Atteso: elenca 19 file.
-- [ ] **Passo 3 —** `<Scheletro className="…">` con le stesse misure e gli stessi angoli di oggi; `role="status"` ed etichette restano.
-- [ ] **Passo 4 —** esegui il lock e i test delle schermate toccate. **Passo 5 —** commit `feat(marchio): scheletri`.
+- [x] **Passo 2 —** esegui. Atteso: elenca 19 file.
+- [x] **Passo 3 —** `<Scheletro className="…">` con le stesse misure e gli stessi angoli di oggi; `role="status"` ed etichette restano.
+- [x] **Passo 4 —** esegui il lock e i test delle schermate toccate. **Passo 5 —** commit `feat(marchio): scheletri`.
 
 ### Compito 4: il menu in basso
 
@@ -96,10 +96,10 @@ che la usano non si toccano.
 
 **Interfaccia:** `PuntinoMenu({ indice }: { indice: number | null })`, dentro il `<nav>`; `null` lo nasconde.
 
-- [ ] **Passo 1 — test che falliscono:** al montaggio nessun salto; da 0 a 2 una sola animazione; il collegamento naviga al primo tocco
+- [x] **Passo 1 — test che falliscono:** al montaggio nessun salto; da 0 a 2 una sola animazione; il collegamento naviga al primo tocco
   anche mentre il puntino salta; `aria-current` resta com'è; con `indice` `null` il puntino non c'è.
-- [ ] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** arco di 0,37 s dalla vecchia voce alla nuova, `pointer-events: none`.
-- [ ] **Passo 4 —** esegui il test e quelli delle tre barre (`bottom-nav-badge-chat` compreso). **Passo 5 —** commit `feat(marchio): menu in basso`.
+- [x] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** arco di 0,37 s dalla vecchia voce alla nuova, `pointer-events: none`.
+- [x] **Passo 4 —** esegui il test e quelli delle tre barre (`bottom-nav-badge-chat` compreso). **Passo 5 —** commit `feat(marchio): menu in basso`.
 
 ### Compito 5: qualcosa di nuovo
 
@@ -107,11 +107,11 @@ che la usano non si toccano.
 
 **Interfaccia:** `useCresciuto(n: number | null): number`, un contatore che aumenta **solo** quando `n` cresce rispetto a un valore già letto.
 
-- [ ] **Passo 1 — test che falliscono:** `null → 3` non conta; `3 → 4` conta; `4 → 2` e `4 → 4` no; lettura fallita e poi riuscita con lo
+- [x] **Passo 1 — test che falliscono:** `null → 3` non conta; `3 → 4` conta; `4 → 2` e `4 → 4` no; lettura fallita e poi riuscita con lo
   stesso numero, no.
-- [ ] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** la campanella dondola e il numero cade e rimbalza, 0,9 s, una volta.
+- [x] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** la campanella dondola e il numero cade e rimbalza, 0,9 s, una volta.
   L'etichetta letta ad alta voce non cambia.
-- [ ] **Passo 4 —** esegui. **Passo 5 —** commit `feat(marchio): campanella e numeri`.
+- [x] **Passo 4 —** esegui. **Passo 5 —** commit `feat(marchio): campanella e numeri`.
 
 ### Compito 6: il messaggio a comparsa
 
@@ -125,13 +125,13 @@ export function Avviso(p: { messaggio: string | null; tipo: TipoAvviso }): JSX.E
 ```
 `fatto`: verde con spunta, `role="status"`. `errore`: rosso con «!», `role="alert"`. `nota`: verde col solo puntino, `role="status"`.
 
-- [ ] **Passo 1 — test che falliscono:** i tre tipi con ruolo e icona; `errore` non contiene una spunta; `tipo` è obbligatorio. In ogni
+- [x] **Passo 1 — test che falliscono:** i tre tipi con ruolo e icona; `errore` non contiene una spunta; `tipo` è obbligatorio. In ogni
   schermata: il messaggio di un salvataggio fallito è di tipo `errore`.
-- [ ] **Passo 2 —** esegui. Atteso: falliscono.
-- [ ] **Passo 3 —** un solo posto per tutti: in basso al centro, sopra la barra del menu e la zona di sicurezza del telefono, `z-[130]`, cioè sopra le
+- [x] **Passo 2 —** esegui. Atteso: falliscono.
+- [x] **Passo 3 —** un solo posto per tutti: in basso al centro, sopra la barra del menu e la zona di sicurezza del telefono, `z-[130]`, cioè sopra le
   finestre. I tempi di ogni schermata restano (da 2,5 a 4,5 s). Ogni chiamata dichiara il tipo leggendo **l'esito**, non il testo; un
   successo parziale è `nota`.
-- [ ] **Passo 4 —** esegui, e aggiorna il lock delle superfici fisse (`AvvisoForm-a11y-modale.test.tsx`). **Passo 5 —** commit
+- [x] **Passo 4 —** esegui, e aggiorna il lock delle superfici fisse (`AvvisoForm-a11y-modale.test.tsx`). **Passo 5 —** commit
   `feat(marchio): un solo messaggio a comparsa`.
 
 ### Compito 7: l'elenco che entra
@@ -141,11 +141,11 @@ export function Avviso(p: { messaggio: string | null; tipo: TipoAvviso }): JSX.E
 
 **Interfaccia:** `useEntrata(pronto: boolean): string`, la classe da mettere sul contenitore: piena al primo `pronto`, vuota dopo 1 s.
 
-- [ ] **Passo 1 — test che falliscono:** classe presente al primo caricamento; assente dopo un filtro, un aggiornamento automatico o una
+- [x] **Passo 1 — test che falliscono:** classe presente al primo caricamento; assente dopo un filtro, un aggiornamento automatico o una
   riga nuova; il foglio di stile muove solo `:nth-child(-n + 8)`.
-- [ ] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** righe che salgono di 12 px, 0,35 s, una ogni 0,04 s: tutto finito in 0,65 s. Dove oggi c'è una
+- [x] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** righe che salgono di 12 px, 0,35 s, una ogni 0,04 s: tutto finito in 0,65 s. Dove oggi c'è una
   dissolvenza di `framer-motion` sulle stesse righe, si toglie: mai due insieme.
-- [ ] **Passo 4 —** esegui. **Passo 5 —** commit `feat(marchio): elenchi`.
+- [x] **Passo 4 —** esegui. **Passo 5 —** commit `feat(marchio): elenchi`.
 
 ### Compito 8: un passo alla volta
 
@@ -155,24 +155,24 @@ e anagrafica del personale), `parent/forms/WizardContainer.tsx:222`.
 **Interfaccia:** `Passi({ totale, corrente }: { totale: number; corrente: number })`, `corrente` da 0. Fino a 6 passi: cerchi con spunta e
 puntino che salta al prossimo. Più di 6: la barra di oggi, col puntino in punta.
 
-- [ ] **Passo 1 — test che falliscono:** 4 passi, 4 cerchi, i precedenti con la spunta; 7 passi, la barra; tornando indietro la spunta
+- [x] **Passo 1 — test che falliscono:** 4 passi, 4 cerchi, i precedenti con la spunta; 7 passi, la barra; tornando indietro la spunta
   sparisce; 0 passi non divide per zero. In ogni modulo: «Avanti» cambia passo anche se l'animazione non parte mai.
-- [ ] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** scrivi e sostituisci; `aria-hidden` sul disegno, il testo «Passo 2 di 5» resta dove c'è.
-- [ ] **Passo 4 —** esegui i test dei quattro moduli. **Passo 5 —** commit `feat(marchio): passi`.
+- [x] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** scrivi e sostituisci; `aria-hidden` sul disegno, il testo «Passo 2 di 5» resta dove c'è.
+- [x] **Passo 4 —** esegui i test dei quattro moduli. **Passo 5 —** commit `feat(marchio): passi`.
 
 ### Compito 9: appello e chat
 
 **File:** `teacher/StudentAttendanceRow.tsx:307-340`, `chat/ChatMessageArea.tsx:285-300`.
 
-- [ ] **Passo 1 — test che falliscono:** appello: con risposta 200 i pulsanti tornano già col colore e `aria-pressed` giusti, e il puntino
+- [x] **Passo 1 — test che falliscono:** appello: con risposta 200 i pulsanti tornano già col colore e `aria-pressed` giusti, e il puntino
   cade su quello; con risposta 500 nessun puntino; si può toccare il bambino dopo mentre il puntino cade; l'appello già fatto, aperto
   di nuovo, non anima niente. Chat: la bolla **mia e nuova** entra una
   volta; storico, messaggi ricevuti e ricarichi no; nessun doppione.
-- [ ] **Passo 2 —** esegui. Atteso: falliscono.
-- [ ] **Passo 3 —** appello: oggi, mentre salva, i tre pulsanti lasciano il posto a una rotellina e tornano dopo la risposta. Resta
+- [x] **Passo 2 —** esegui. Atteso: falliscono.
+- [x] **Passo 3 —** appello: oggi, mentre salva, i tre pulsanti lasciano il posto a una rotellina e tornano dopo la risposta. Resta
   così, con `<Puntini />` al posto della rotellina; al ritorno il puntino cade sul pulsante scelto, 0,3 s. Chat: la bolla si apre dall'angolo, 0,35 s, poi la spunta.
   La bolla continua a comparire **quando il server ha confermato**, come oggi: anticiparla riaprirebbe il difetto dei messaggi doppi.
-- [ ] **Passo 4 —** esegui i test di appello e chat. **Passo 5 —** commit `feat(marchio): appello e chat`.
+- [x] **Passo 4 —** esegui i test di appello e chat. **Passo 5 —** commit `feat(marchio): appello e chat`.
 
 ### Compito 10: prove, PRD, anteprima
 

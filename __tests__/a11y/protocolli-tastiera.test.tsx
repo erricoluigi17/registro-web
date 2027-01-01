@@ -319,12 +319,13 @@ describe('Protocolli · gli esiti si sentono, non solo si vedono', () => {
   it('il messaggio a comparsa è una live region (WCAG 4.1.3)', async () => {
     const { container } = await apriRegistro();
     // Il toast dice «Download non riuscito», «Registrazione annullata»,
-    // «Documento sostituito»: senza `role="status"` uno screen reader non lo
-    // annuncia, e l'unico riscontro dell'operazione è visivo.
+    // «Documento sostituito»: senza un ruolo di live region uno screen reader non
+    // lo annuncia, e l'unico riscontro dell'operazione è visivo. Un download non
+    // riuscito è un errore, quindi `alert` (gli altri esiti restano `status`).
     fireEvent.click(within(righe(container)[0]).getByRole('button', { name: new RegExp(itAltro.protBtnTimbrato, 'i') }));
     await waitFor(() => expect(screen.getByText(itAltro.protDownloadFallito)).toBeInTheDocument());
     const toast = screen.getByText(itAltro.protDownloadFallito);
-    expect(toast.closest('[role="status"]'), 'il messaggio a comparsa non è annunciato').not.toBeNull();
+    expect(toast.closest('[role="alert"]'), 'il messaggio a comparsa non è annunciato').not.toBeNull();
   });
 });
 

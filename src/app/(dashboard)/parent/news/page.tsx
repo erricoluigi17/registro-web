@@ -8,6 +8,7 @@ import { PageHeaderCard } from '@/components/ui/PageHeaderCard'
 import { useParentIdentity } from '@/lib/auth/use-parent-identity'
 import { withIdentity } from '@/lib/auth/current-user'
 import { NewsFeedList } from '@/components/features/news/NewsFeedList'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 function ParentNewsContent() {
   const { parentId, studentId, ready } = useParentIdentity()
@@ -43,7 +44,7 @@ function ParentNewsContent() {
       ) : (
         <div className="flex flex-col gap-3">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-[120px] animate-pulse rounded-card bg-kidville-white" />
+            <Scheletro key={i} className="h-[120px] rounded-card bg-kidville-white" />
           ))}
         </div>
       )}

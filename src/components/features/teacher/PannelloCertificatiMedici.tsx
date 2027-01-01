@@ -15,6 +15,7 @@ import { campiCertificatiMedici } from '@/components/features/teacher/filtri-mod
 import { isNativeApp } from '@/lib/push/native-register';
 import { apriDocumento } from '@/lib/native/scarica';
 import { nomeConEstensione } from '@/lib/native/nome-da-percorso';
+import type { TipoAvviso } from '@/components/marchio/Avviso';
 
 /**
  * ─── I CERTIFICATI MEDICI DELLA SEZIONE ─────────────────────────────────────
@@ -57,7 +58,7 @@ interface PannelloCertificatiMediciProps {
   sezioni: readonly string[];
   sezione: string;
   onSezione: (sezione: string) => void;
-  onToast: (messaggio: string) => void;
+  onToast: (messaggio: string, tipo: TipoAvviso) => void;
 }
 
 export function PannelloCertificatiMedici({
@@ -149,12 +150,12 @@ export function PannelloCertificatiMedici({
         body: JSON.stringify({ id: inValidazione.id, esito, nota_validazione: nota || undefined }),
       });
       if (!res.ok) throw new Error(`stato ${res.status}`);
-      onToast(esito === 'validato' ? t('modulisticaCertValidato') : t('modulisticaCertRifiutato'));
+      onToast(esito === 'validato' ? t('modulisticaCertValidato') : t('modulisticaCertRifiutato'), 'fatto');
       setInValidazione(null);
       setNota('');
       void carica();
     } catch (err) {
-      onToast(t('modulisticaErrValidazione'));
+      onToast(t('modulisticaErrValidazione'), 'errore');
       logClient({
         livello: 'error',
         evento: 'fetch',
@@ -186,7 +187,7 @@ export function PannelloCertificatiMedici({
       etichetta: 'certificato-medico',
     })
       .then((r) => {
-        if (r.esito === 'non-riuscito') onToast(t('modulisticaDocumentoNonApribile'));
+        if (r.esito === 'non-riuscito') onToast(t('modulisticaDocumentoNonApribile'), 'errore');
       })
       .finally(() => {
         aperturaInVolo.current = false;

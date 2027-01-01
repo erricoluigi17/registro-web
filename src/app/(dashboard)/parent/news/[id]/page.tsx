@@ -10,6 +10,7 @@ import { withIdentity } from '@/lib/auth/current-user'
 import { condividi } from '@/lib/native/share'
 import { NewsDetailContent } from '@/components/features/news/NewsDetailContent'
 import type { NewsMedia, NewsPost } from '@/lib/news/tipi'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 function ParentNewsDetail() {
   const { parentId, studentId, ready } = useParentIdentity()
@@ -76,9 +77,9 @@ function ParentNewsDetail() {
 
       {loading || !ready ? (
         <div className="flex flex-col gap-3" role="status" aria-label={t('caricamentoNews')}>
-          <div className="h-48 animate-pulse rounded-card bg-kidville-white" />
-          <div className="h-6 w-2/3 animate-pulse rounded-pill bg-kidville-white" />
-          <div className="h-24 animate-pulse rounded-card bg-kidville-white" />
+          <Scheletro className="h-48 rounded-card bg-kidville-white" />
+          <Scheletro className="h-6 w-2/3 rounded-pill bg-kidville-white" />
+          <Scheletro className="h-24 rounded-card bg-kidville-white" />
         </div>
       ) : post && !problema ? (
         <NewsDetailContent post={post} media={media} />

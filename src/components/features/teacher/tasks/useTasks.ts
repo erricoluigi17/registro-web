@@ -9,6 +9,7 @@ import { Task } from '@/components/features/teacher/tasks/TaskCard';
 import { TaskFormData } from '@/components/features/teacher/tasks/TaskForm';
 import { useSessionIdentity } from '@/lib/auth/use-session-identity';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import type { TipoAvviso } from '@/components/marchio/Avviso';
 
 // =============================================================================
 // Data-layer condiviso delle Attività (task staff): stato, fetch, polling,
@@ -110,7 +111,7 @@ export function useTasks() {
   const [isSavingResolution, setIsSavingResolution] = useState(false);
 
   const [showToast, setShowToast] = useState<string | null>(null);
-  const [toastType, setToastType] = useState<'success' | 'error'>('success');
+  const [toastType, setToastType] = useState<TipoAvviso>('fatto');
 
   // Ref to keep track of tasks from previous load for browser notifications
   const prevTasksRef = useRef<Task[]>([]);
@@ -325,9 +326,9 @@ export function useTasks() {
   // «da rivedere» per admin e coordinatori): a schermo spento erano due richieste ogni 15 s.
   usePollingVisibile(() => loadTasks(false), 15_000);
 
-  const triggerToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
+  const triggerToast = useCallback((msg: string, tipo: TipoAvviso) => {
     setShowToast(msg);
-    setToastType(type);
+    setToastType(tipo);
     traPoco(() => setShowToast(null), 3000);
   }, [traPoco]);
 
@@ -349,7 +350,7 @@ export function useTasks() {
           }
           return t;
         }));
-        triggerToast('Task preso in carico! ▶️');
+        triggerToast('Task preso in carico! ▶️', 'fatto');
       }
     } catch { logClient({ livello: 'error', evento: 'fetch', messaggio: 'task-presa-in-carico-fallita', route: '/teacher/tasks' }); }
   }, [teacherId, markTaskReadLocally, triggerToast]);
@@ -391,7 +392,7 @@ export function useTasks() {
       if (res.ok) {
         setResolvingTask(null);
         setResolvingFiles([]);
-        triggerToast('Task completato e archiviato! 🎉');
+        triggerToast('Task completato e archiviato! 🎉', 'fatto');
         await loadTasks(false);
       }
     } catch (err) {
@@ -410,11 +411,11 @@ export function useTasks() {
         body: JSON.stringify({ ...data, author_id: teacherId })
       });
       if (res.ok) {
-        triggerToast('Task creato e inviato! ✅');
+        triggerToast('Task creato e inviato! ✅', 'fatto');
         await loadTasks(false);
       } else {
         const err = await res.json();
-        triggerToast(err.error || 'Errore nella creazione', 'error');
+        triggerToast(err.error || 'Errore nella creazione', 'errore');
       }
     } catch { logClient({ livello: 'error', evento: 'fetch', messaggio: 'task-creazione-fallita', route: '/teacher/tasks' }); }
   }, [teacherId, triggerToast, loadTasks]);
@@ -428,7 +429,7 @@ export function useTasks() {
       body: JSON.stringify(updates)
     });
     if (!res.ok) throw new Error('Errore salvataggio');
-    triggerToast(toastMessage || 'Task aggiornato! ✏️');
+    triggerToast(toastMessage || 'Task aggiornato! ✏️', 'fatto');
     await loadTasks(false);
   }, [teacherId, triggerToast, loadTasks]);
 
@@ -440,7 +441,7 @@ export function useTasks() {
       const res = await fetch(`/api/tasks/${taskId}?userId=${teacherId}`, { method: 'DELETE' });
       if (res.ok) {
         setTasks(prev => prev.filter(t => t.id !== taskId));
-        triggerToast('Task eliminato.');
+        triggerToast('Task eliminato.', 'fatto');
       }
     } catch { logClient({ livello: 'error', evento: 'fetch', messaggio: 'task-eliminazione-fallita', route: '/teacher/tasks' }); }
   }, [teacherId, triggerToast]);
@@ -483,7 +484,7 @@ export function useTasks() {
     });
 
     if (res.ok) {
-      triggerToast(isAllCompleted ? 'Tutti i compiti completati! 🎉' : 'Compito completato! ✅');
+      triggerToast(isAllCompleted ? 'Tutti i compiti completati! 🎉' : 'Compito completato! ✅', 'fatto');
       await loadTasks(false);
     } else {
       const errData = await res.json();
@@ -510,7 +511,7 @@ export function useTasks() {
     });
 
     if (res.ok) {
-      triggerToast(toastMessage || (isAllCompleted ? 'Tutti i compiti approvati! 🎉' : 'Compiti aggiornati! ✅'));
+      triggerToast(toastMessage || (isAllCompleted ? 'Tutti i compiti approvati! 🎉' : 'Compiti aggiornati! ✅'), 'fatto');
       await loadTasks(false);
     } else {
       const errData = await res.json();

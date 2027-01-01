@@ -46,6 +46,8 @@ export interface Student {
 }
 
 interface Props {
+    /** La classe d'entrata dell'elenco (`useEntrata`): la decide la pagina, che non si rimonta a ogni caricamento. */
+    classeEntrata?: string;
     students: Student[];
     selectedIds: Set<string>;
     onToggleSelect: (id: string) => void;
@@ -68,7 +70,7 @@ function getStatoBadge(stato: string) {
     }
 }
 
-export function StudentTable({ students, selectedIds, onToggleSelect, onToggleSelectAll, onStudentClick, currentTypeFilter = 'child' }: Props) {
+export function StudentTable({ students, selectedIds, onToggleSelect, onToggleSelectAll, onStudentClick, currentTypeFilter = 'child', classeEntrata = '' }: Props) {
     const t = useTranslations('adminStudents');
     const locale = useLocale();
     const labelRuolo = useLabelRuolo();
@@ -227,7 +229,7 @@ export function StudentTable({ students, selectedIds, onToggleSelect, onToggleSe
                             )}
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-kidville-cream">
+                    <tbody className={`divide-y divide-kidville-cream ${classeEntrata}`}>
                         {Object.entries(groupedStudents).map(([section, sectionStudents]) => (
                             <React.Fragment key={section}>
                                 {/* Group By Header — colSpan calcolato: child ha checkbox + 6 colonne = 7;
@@ -413,7 +415,7 @@ export function StudentTable({ students, selectedIds, onToggleSelect, onToggleSe
                             <span className="ml-0.5 font-maven text-xs font-bold">{sortDir === 'asc' ? 'A-Z' : 'Z-A'}</span>
                         </button>
                     </div>
-                    <div className="space-y-2">
+                    <div className={`space-y-2 ${classeEntrata}`}>
                         {sorted.map(student => (
                             <StudentRowCard
                                 key={student.id}

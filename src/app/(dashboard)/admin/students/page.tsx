@@ -17,10 +17,12 @@ import { useRuoloCockpit } from '@/lib/context/admin-identity';
 import { useLabelRuolo } from '@/lib/auth/ruoli';
 import { useSediAttive } from '@/lib/context/sede-context';
 import { leggiEsitoLotto } from '@/lib/ui/esito-lotto';
+import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
 import { fileConsegnato, scaricaDocumento } from '@/lib/native/scarica';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 type TipoVista = 'child' | 'adult' | 'sections' | 'staff' | 'codici' | 'archiviati' | 'inarrivo';
 
@@ -149,6 +151,7 @@ function AdminStudentsInner() {
   const tabIniziale = tabDaQuery(search.get('tab'));
   const [students, setStudents] = useState<Student[]>([]);
   const [isLoading, setIsLoading] = useState(() => attendeElenco(tabIniziale));
+  const entrata = useEntrata(!isLoading);
   // «Non ho potuto caricare» ≠ «non c'è nessuno».
   //
   // `null` = nessun errore. `''` = errore senza un messaggio del server (rete
@@ -168,6 +171,7 @@ function AdminStudentsInner() {
   const [isAssigning, setIsAssigning] = useState(false);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [toastTipo, setToastTipo] = useState<TipoAvviso>('nota');
   const [availableSections, setAvailableSections] = useState<{id: string, name: string, school_type: string, scuola_id?: string | null}[]>([]);
   /**
    * Com'è andata la lettura delle sezioni, PER CHIAVE DI SEDI: la fase vale solo
@@ -255,8 +259,9 @@ function AdminStudentsInner() {
 
   // Toast stabile (setter di stato = identità stabile): definito prima delle fetch
   // così `fetchStaff` può usarlo nelle dipendenze senza ricrearsi a ogni render.
-  const showToastMsg = useCallback((msg: string) => {
+  const showToastMsg = useCallback((msg: string, tipo: TipoAvviso) => {
     setToastMessage(msg);
+    setToastTipo(tipo);
     setShowToast(true);
     traPoco(() => setShowToast(false), 3000);
   }, [traPoco]);
@@ -472,7 +477,8 @@ function AdminStudentsInner() {
       const esito = await leggiEsitoLotto(res, selectedIds);
       showToastMsg(esito.parziale
         ? `⚠️ ${t('toastAssegnatiParziale', { n: esito.riusciti, m: esito.totale, classe: targetClass })}`
-        : `✅ ${t('toastAssegnati', { n: esito.riusciti, classe: targetClass })}`);
+        : `✅ ${t('toastAssegnati', { n: esito.riusciti, classe: targetClass })}`,
+        esito.parziale ? (esito.riusciti > 0 ? 'nota' : 'errore') : 'fatto');
       fetchStudents();
       // Restano selezionati quelli non riusciti: basta rilanciare per completare.
       setSelectedIds(esito.parziale ? esito.rimasti : new Set());
@@ -486,7 +492,7 @@ function AdminStudentsInner() {
         messaggio: `assegnazione-classe-massiva-fallita: ${nomeErrore(err)}`,
         route: '/admin/students',
       });
-      showToastMsg(`❌ ${t('toastErrAssegnazione')}`);
+      showToastMsg(`❌ ${t('toastErrAssegnazione')}`, 'errore');
     } finally {
       setIsAssigning(false);
     }
@@ -506,7 +512,8 @@ function AdminStudentsInner() {
       const esito = await leggiEsitoLotto(res, selectedIds);
       showToastMsg(esito.parziale
         ? `⚠️ ${t('toastAssegnatiMensaParziale', { n: esito.riusciti, m: esito.totale, nome: grp?.nome ?? '' })}`
-        : `✅ ${t('toastAssegnatiMensa', { n: esito.riusciti, nome: grp?.nome ?? '' })}`);
+        : `✅ ${t('toastAssegnatiMensa', { n: esito.riusciti, nome: grp?.nome ?? '' })}`,
+        esito.parziale ? (esito.riusciti > 0 ? 'nota' : 'errore') : 'fatto');
       fetchStudents();
       setSelectedIds(esito.parziale ? esito.rimasti : new Set());
       if (!esito.parziale) setTargetMensa('');
@@ -517,7 +524,7 @@ function AdminStudentsInner() {
         messaggio: `assegnazione-mensa-massiva-fallita: ${nomeErrore(err)}`,
         route: '/admin/students',
       });
-      showToastMsg(`❌ ${t('toastErrMensa')}`);
+      showToastMsg(`❌ ${t('toastErrMensa')}`, 'errore');
     } finally {
       setIsAssigning(false);
     }
@@ -528,7 +535,7 @@ function AdminStudentsInner() {
   const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const handleExport = async () => {
     const rows = filteredStudents;
-    if (rows.length === 0) { showToastMsg(t('exportVuoto')); return; }
+    if (rows.length === 0) { showToastMsg(t('exportVuoto'), 'nota'); return; }
     const isChild = viewType === 'child';
     const isStaff = viewType === 'staff';
     const headers = isChild
@@ -562,6 +569,7 @@ function AdminStudentsInner() {
       fileConsegnato(esito)
         ? `✅ ${t('toastExport', { n: rows.length })}`
         : `❌ ${t('toastExportNonRiuscito')}`,
+      fileConsegnato(esito) ? 'fatto' : 'errore',
     );
   };
 
@@ -808,6 +816,7 @@ function AdminStudentsInner() {
 
           {/* Tabella */}
           <StudentTable
+            classeEntrata={entrata}
             students={filteredStudents}
             selectedIds={selectedIds}
             onToggleSelect={handleToggleSelect}
@@ -837,21 +846,12 @@ function AdminStudentsInner() {
         </>
       )}
 
-      {/* Toast */}
-      {showToast && (
-        <div className="fixed bottom-6 right-6 z-[60] bg-kidville-green text-kidville-white font-maven font-semibold px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 animate-[slideInRight_0.3s_ease-out]">
-          {toastMessage}
-        </div>
-      )}
+      <Avviso messaggio={showToast ? toastMessage : null} tipo={toastTipo} />
 
       <style jsx global>{`
         @keyframes slideUp {
           from { transform: translate(-50%, 100%); opacity: 0; }
           to { transform: translate(-50%, 0); opacity: 1; }
-        }
-        @keyframes slideInRight {
-          from { transform: translateX(100%); opacity: 0; }
-          to { transform: translateX(0); opacity: 1; }
         }
       `}</style>
     </CockpitPage>

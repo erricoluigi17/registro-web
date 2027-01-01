@@ -18,6 +18,7 @@ import { useParentIdentity } from '@/lib/auth/use-parent-identity';
 import { useDateFormat } from '@/lib/i18n/date';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
 
 /**
  * La forma che `GET /api/locker/requests?alunno_id=` restituisce davvero.
@@ -263,6 +264,7 @@ function LockerInner() {
     const [savingId, setSavingId]                 = useState<string | null>(null);
     const [showToast, setShowToast]               = useState(false);
     const [toastMessage, setToastMessage]         = useState('');
+    const [toastTipo, setToastTipo]               = useState<TipoAvviso>('nota');
     const [lastUpdated, setLastUpdated]           = useState<Date | null>(null);
     const [realtimePulse, setRealtimePulse]       = useState(false);
     const prevStockRef = useRef<string>('');
@@ -357,20 +359,21 @@ function LockerInner() {
                 body: JSON.stringify({ id: requestId, alunno_id: alunnoId, stato: 'presa_in_carico' }),
             });
             if (!res.ok) throw new Error('Errore');
-            showToastMsg(t('lockerToastLaPorto'));
+            showToastMsg(t('lockerToastLaPorto'), 'fatto');
             fetchData();
         } catch (err) {
             // L'id della richiesta resta fuori dal messaggio: il log dice COSA è fallito,
             // il toast dice all'utente che è fallito. Nessuno dei due nomina il bambino.
             logClient({ livello: 'error', evento: 'fetch', messaggio: `armadietto-presa-in-carico-fallita: ${nomeErrore(err)}`, route: '/parent/locker' });
-            showToastMsg(t('lockerToastErrSalvataggio'));
+            showToastMsg(t('lockerToastErrSalvataggio'), 'errore');
         } finally {
             setSavingId(null);
         }
     };
 
-    const showToastMsg = (msg: string) => {
+    const showToastMsg = (msg: string, tipo: TipoAvviso) => {
         setToastMessage(msg);
+        setToastTipo(tipo);
         setShowToast(true);
         traPoco(() => setShowToast(false), 2500);
     };
@@ -691,11 +694,7 @@ function LockerInner() {
             )}
 
             {/* Toast */}
-            {showToast && (
-                <div className="fixed top-6 left-1/2 -translate-x-1/2 z-[60] bg-kidville-green text-white font-maven font-semibold px-6 py-3 rounded-2xl shadow-xl flex items-center gap-2 animate-bounce">
-                    {toastMessage}
-                </div>
-            )}
+            <Avviso messaggio={showToast ? toastMessage : null} tipo={toastTipo} />
         </div>
     );
 }

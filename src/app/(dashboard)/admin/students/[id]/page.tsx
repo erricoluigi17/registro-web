@@ -10,6 +10,7 @@ import { ParentDetailPanel } from '@/components/features/admin/ParentDetailPanel
 import { StaffDetailPanel, type TabScheda } from '@/components/features/admin/StaffDetailPanel';
 import { LinkStorici } from '@/components/features/admin/storici/LinkStorici';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
+import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
 
 // Scheda anagrafica a TUTTA AREA (sidebar + TopBar del cockpit restano). Sostituisce
 // il pannello laterale (drawer) che si apriva sopra la lista: apertura full-screen,
@@ -47,7 +48,7 @@ function AnagraficaDetailInner() {
     const [student, setStudent] = useState<StudentRecord | null>(null);
     const [isLoading, setIsLoading] = useState(!isParent && !isStaff); // genitore/staff caricano dal proprio pannello
     const [notFound, setNotFound] = useState(false);
-    const [toast, setToast] = useState<string | null>(null);
+    const [toast, setToast] = useState<{ testo: string; tipo: TipoAvviso } | null>(null);
 
     const withUser = useCallback(
         (href: string) => (userId ? `${href}${href.includes('?') ? '&' : '?'}userId=${userId}` : href),
@@ -79,8 +80,8 @@ function AnagraficaDetailInner() {
         load();
     }, [id, isParent, isStaff]);
 
-    const flash = (msg: string, attesaMs = 900) => {
-        setToast(msg);
+    const flash = (msg: string, tipo: TipoAvviso, attesaMs = 900) => {
+        setToast({ testo: msg, tipo });
         setTimeout(goBack, attesaMs);
     };
 
@@ -94,11 +95,11 @@ function AnagraficaDetailInner() {
             // Data d'ingresso futura (4.5.11): è un avviso, non un errore. La scheda è salvata; l'avviso resta in pagina più a lungo.
             const corpo = await res.json().catch(() => null) as { avviso?: string } | null;
             if (corpo?.avviso === 'data-ingresso-futura') {
-                flash(`✅ ${t('detailPageSalvaOk')} ⚠️ ${tAnno('dataIngressoFuturaAvviso')}`, 5000);
+                flash(`✅ ${t('detailPageSalvaOk')} ⚠️ ${tAnno('dataIngressoFuturaAvviso')}`, 'nota', 5000);
                 return;
             }
         }
-        flash(res?.ok ? `✅ ${t('detailPageSalvaOk')}` : `❌ ${t('erroreSalvataggio')}`);
+        flash(res?.ok ? `✅ ${t('detailPageSalvaOk')}` : `❌ ${t('erroreSalvataggio')}`, res?.ok ? 'fatto' : 'errore');
     };
 
     /**
@@ -142,7 +143,7 @@ function AnagraficaDetailInner() {
                 return { ok: false as const, errore: t('rettaRitiroNonAccesa', { motivo: messaggioDaCorpo(esito?.retta_dopo_ritiro, t('rettaRitiroErrore')) }), riprova: true as const };
             }
             const nome = [student?.nome, student?.cognome].filter(Boolean).join(' ');
-            flash(`✅ ${t('detailPageArchiviato', { nome })}${pagate > 0 ? ` ⚠️ ${t('detailArchiviatoQuotePagate', { n: pagate })}` : ''}${allaContabilita > 0 ? ` ⚠️ ${t('detailArchiviatoVociContabilita', { n: allaContabilita })}` : ''}`, pagate > 0 || allaContabilita > 0 ? 6000 : undefined);
+            flash(`✅ ${t('detailPageArchiviato', { nome })}${pagate > 0 ? ` ⚠️ ${t('detailArchiviatoQuotePagate', { n: pagate })}` : ''}${allaContabilita > 0 ? ` ⚠️ ${t('detailArchiviatoVociContabilita', { n: allaContabilita })}` : ''}`, pagate > 0 || allaContabilita > 0 ? 'nota' : 'fatto', pagate > 0 || allaContabilita > 0 ? 6000 : undefined);
             return { ok: true as const };
         }
         // Il corpo si legge una volta sola, e il `codice` che la rotta manda vale
@@ -186,6 +187,8 @@ function AnagraficaDetailInner() {
                     : senzaClasse === 'sparita' || senzaClasse === 'assente'
                         ? `✅ ${t('detailPageRiattivatoSenzaClasse', { nome })}${rifai}`
                         : `✅ ${t('detailPageRiattivato', { nome })}${rifai}`,
+                // «Senza classe» o «conferma da rifare»: è andata, ma resta qualcosa da fare.
+                esito?.torna_in_arrivo !== true && (senzaClasse === 'sparita' || senzaClasse === 'assente' || rifai) ? 'nota' : 'fatto',
             );
             return { ok: true as const };
         }
@@ -220,7 +223,7 @@ function AnagraficaDetailInner() {
             body: JSON.stringify(data),
         }).catch(() => null);
         if (res?.ok) {
-            flash(`✅ ${t('detailPageAnagAgg')}`);
+            flash(`✅ ${t('detailPageAnagAgg')}`, 'fatto');
             return { ok: true as const };
         }
         const corpo = res ? await res.json().catch(() => null) : null;
@@ -287,11 +290,7 @@ function AnagraficaDetailInner() {
                 />
             )}
 
-            {toast && (
-                <div className="fixed bottom-6 right-6 z-[60] flex items-center gap-3 rounded-2xl bg-kidville-green px-6 py-4 font-maven font-semibold text-kidville-white shadow-2xl">
-                    {toast}
-                </div>
-            )}
+            <Avviso messaggio={toast?.testo ?? null} tipo={toast?.tipo ?? 'nota'} />
         </CockpitPage>
     );
 }

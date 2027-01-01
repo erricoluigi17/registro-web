@@ -302,7 +302,7 @@ describe('segreteria: riepilogo server e documento completo recuperabile', () =>
     fireEvent.click(within(dialog).getByRole('button', { name: 'Prepara documento' }))
     await waitFor(() => expect(button).toBeEnabled())
     fireEvent.click(button)
-    expect(await screen.findByText('❌ Il documento archiviato non è un PDF valido', { exact: true })).toBeInTheDocument()
+    expect(await screen.findByText('Il documento archiviato non è un PDF valido', { exact: true })).toBeInTheDocument()
     expect(button).toBeDisabled()
     expect(within(dialog).getByRole('button', { name: 'Prepara documento' })).toBeEnabled()
     expect(within(dialog).getByText('Prova Bimba', { exact: true })).toBeInTheDocument()

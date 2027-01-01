@@ -6,6 +6,9 @@ import { motion } from 'framer-motion';
 import { User, Clock, CheckCircle, Timer, LogOut, X, Undo2 } from 'lucide-react';
 import { OrarioCorreggibile, type CampoOrario } from '@/components/features/presenze/OrarioCorreggibile';
 import { orariAmmessi } from '@/lib/presenze/orario-ammesso';
+import { Puntini } from '@/components/marchio/Puntini';
+import { useNovita } from '@/lib/marchio/use-cresciuto';
+import css from './StudentAttendanceRow.module.css';
 
 export type AttendanceStato = 'presente' | 'assente' | 'ritardo' | 'uscita_anticipata';
 
@@ -46,6 +49,11 @@ export interface AttendanceRecord {
      * premuto da solo non dice chi l'ha scritto.
      */
     comunicazioneGenitore?: boolean;
+    /**
+     * Quante volte il server ha confermato un salvataggio dell'appello da questa schermata. Serve
+     * solo al disegno: quando cresce, il puntino cade sul pulsante scelto. Non va al server.
+     */
+    conferme?: number;
 }
 
 interface Student {
@@ -193,6 +201,9 @@ export function StudentAttendanceRow({ student, record, onSetStato, onCheckoutCl
     // «Annulla» solo su un appello FATTO: la sola comunicazione del genitore non si
     // annulla da qui (è del genitore), e il server la respingerebbe comunque.
     const annullabile = !solaLettura && Boolean(onAnnulla && record?.appelloFatto);
+    // Il puntino cade sul pulsante scelto SOLO dopo la risposta riuscita: non lo dice `isLoading`
+    // (la schermata ricorda un bambino solo in salvataggio), lo dice `record.conferme`.
+    const conferma = useNovita(record?.conferme ?? 0);
 
     // ── Bordo sinistro = UNICO segnale cromatico dello stato della riga ──────────
     // WCAG 2.1 §1.4.11 chiede 3:1 per un segnale di stato non testuale, e i fondi
@@ -228,7 +239,9 @@ export function StudentAttendanceRow({ student, record, onSetStato, onCheckoutCl
 
     return (
         <motion.div
-            layout
+            // Solo la posizione: con `layout` intero la riga, che cambia altezza mentre salva, si stirava
+            // con nomi, pulsanti e puntino.
+            layout="position"
             className={`kv-appello-row bg-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-y-2 border-l-4 ${bordoStato} transition-colors hover:bg-kidville-cream`}
         >
             {/* Avatar + Info studente */}
@@ -304,7 +317,8 @@ export function StudentAttendanceRow({ student, record, onSetStato, onCheckoutCl
                         {stato ? t(stato === 'uscita_anticipata' ? 'uscitaAnt' : stato) : t('daRegistrare')}
                     </span>
                 ) : isLoading ? (
-                    <div className="w-6 h-6 border-2 border-kidville-green border-t-transparent rounded-full animate-spin" />
+                    // 15 px × 1,6 em = i 24 px della rotellina che c'era.
+                    <Puntini className="text-[15px] text-kidville-green" />
                 ) : (
                     <>
                         {/* 3 bottoni di stato SEMPRE visibili: consentono la rettifica.
@@ -319,9 +333,12 @@ export function StudentAttendanceRow({ student, record, onSetStato, onCheckoutCl
                                     onClick={() => {
                                         if (!active) onSetStato(student.id, b.key);
                                     }}
-                                    className={`min-h-11 px-3 font-maven font-medium text-sm rounded-xl border transition-all flex items-center gap-1.5 ${active ? b.activeCls : b.idleCls}`}
+                                    className={`relative min-h-11 px-3 font-maven font-medium text-sm rounded-xl border transition-all flex items-center gap-1.5 ${active ? b.activeCls : b.idleCls}`}
                                 >
                                     {b.icon} {t(b.key)}
+                                    {active && conferma.nuovo && (
+                                        <span key={conferma.volte} aria-hidden="true" className={css.caduta} onAnimationEnd={conferma.visto} />
+                                    )}
                                 </button>
                             );
                         })}

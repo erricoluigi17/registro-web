@@ -39,6 +39,8 @@ import {
   descriviPeriodoIt,
 } from '@/components/features/parent/filtri-modulistica';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 type FormType = 'sondaggio' | 'gradimento' | 'autorizzazione';
 
@@ -214,6 +216,7 @@ function ContenutoModulistica() {
    */
   const [motivoAssenzaFigli, setMotivoAssenzaFigli] = useState<MotivoFiglioNascosto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const entrata = useEntrata(!isLoading);
   /** Il modulo da rifirmare scelto dalla fascia in cima: apre il pannello dei prestampati su quel figlio e quel modulo. */
   const [rifirma, setRifirma] = useState<{ alunnoId: string; slug: string; giro: number } | null>(null);
   /**
@@ -246,6 +249,7 @@ function ContenutoModulistica() {
 
   // Notifications
   const [toast, setToast] = useState('');
+  const [tipoToast, setTipoToast] = useState<TipoAvviso>('nota');
 
   const fetchData = useCallback(async () => {
     if (!parentId) return; // identità non risolta: lo spinner resta
@@ -316,8 +320,9 @@ function ContenutoModulistica() {
     fetchData();
   }, [fetchData]);
 
-  const showToastMsg = (msg: string) => {
+  const showToastMsg = (msg: string, tipo: TipoAvviso) => {
     setToast(msg);
+    setTipoToast(tipo);
     traPoco(() => setToast(''), 3000);
   };
 
@@ -361,7 +366,7 @@ function ContenutoModulistica() {
     for (const field of compilingForm.fields) {
       const v = formAnswers[field.id];
       if (field.required && (v === undefined || v === null || v === '' || v === false)) {
-        showToastMsg(t('modulisticaToastCampoObbligatorio', { campo: field.label || t('modulisticaCampoFallback') }));
+        showToastMsg(t('modulisticaToastCampoObbligatorio', { campo: field.label || t('modulisticaCampoFallback') }), 'errore');
         return false;
       }
     }
@@ -385,14 +390,14 @@ function ContenutoModulistica() {
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
         // Niente prosa del server: è italiana per costruzione (T10-F1).
-        showToastMsg(`❌ ${soloCatalogoDaCorpo(j, t('modulisticaInvioFallito'))}`);
+        showToastMsg(`❌ ${soloCatalogoDaCorpo(j, t('modulisticaInvioFallito'))}`, 'errore');
         return;
       }
-      showToastMsg(t('modulisticaToastRisposteInviate'));
+      showToastMsg(t('modulisticaToastRisposteInviate'), 'fatto');
       setCompilingForm(null);
       fetchData();
     } catch {
-      showToastMsg(t('modulisticaToastErrInvio'));
+      showToastMsg(t('modulisticaToastErrInvio'), 'errore');
     }
   };
 
@@ -408,16 +413,16 @@ function ContenutoModulistica() {
       const json = await res.json();
       if (!res.ok) {
         // Niente prosa del server: è italiana per costruzione (T10-F1).
-        showToastMsg(`❌ ${soloCatalogoDaCorpo(json, t('modulisticaInvioCodiceFallito'))}`);
+        showToastMsg(`❌ ${soloCatalogoDaCorpo(json, t('modulisticaInvioCodiceFallito'))}`, 'errore');
         return;
       }
       setOtpSession({ email: json.email, expiry: json.expiry, ticket: json.ticket, devCode: json.devCode });
       setShowOtpModal(true);
       if (!json.sent) {
-        showToastMsg(t('modulisticaEmailNonConfigurata'));
+        showToastMsg(t('modulisticaEmailNonConfigurata'), 'errore');
       }
     } catch {
-      showToastMsg(t('modulisticaToastErrInvioCodice'));
+      showToastMsg(t('modulisticaToastErrInvioCodice'), 'errore');
     }
   };
 
@@ -471,12 +476,12 @@ function ContenutoModulistica() {
       const result = await downloadSignedForm(submissionId, { alreadyPrepared });
       if (result.ok) {
         setPdfPending((current) => current === submissionId ? null : current);
-        showToastMsg(t('modulisticaDocumentoScaricato'));
+        showToastMsg(t('modulisticaDocumentoScaricato'), 'fatto');
       } else if (result.pdf_unavailable) {
         setPdfPending(submissionId);
       } else {
         const avviso = result.delivery ? avvisoDocumento(result.delivery) : 'riprova';
-        showToastMsg(ts(avviso === 'aggiorna' ? 'documentoAppDaAggiornare' : 'documentoNonSalvato'));
+        showToastMsg(ts(avviso === 'aggiorna' ? 'documentoAppDaAggiornare' : 'documentoNonSalvato'), 'errore');
       }
     } finally {
       setDocumentBusy(null);
@@ -518,7 +523,7 @@ function ContenutoModulistica() {
         // Niente prosa del server: è italiana per costruzione (T10-F1). Una frase sua
         // per «la ricevuta non si è aperta» andrebbe in `parentServizi`, che è catalogo
         // di un'altra mano: dichiarato all'orchestratore.
-        showToastMsg(`❌ ${soloCatalogoDaCorpo(j, t('modulisticaErrRete'))}`);
+        showToastMsg(`❌ ${soloCatalogoDaCorpo(j, t('modulisticaErrRete'))}`, 'errore');
         return;
       }
       // La ricevuta è un documento da SALVARE: passa dall'helper unico (spec 2026-09-24,
@@ -537,7 +542,7 @@ function ContenutoModulistica() {
       // di aggiornare l'app, non «riprova fra qualche minuto».
       const avviso = avvisoDocumento(esito);
       if (avviso) {
-        showToastMsg(`❌ ${ts(avviso === 'aggiorna' ? 'documentoAppDaAggiornare' : 'documentoNonSalvato')}`);
+        showToastMsg(`❌ ${ts(avviso === 'aggiorna' ? 'documentoAppDaAggiornare' : 'documentoNonSalvato')}`, 'errore');
       }
     } catch (e) {
       // Un catch che non logga è un bug: il genitore vede il messaggio, e `app_log` la riga
@@ -548,7 +553,7 @@ function ContenutoModulistica() {
         messaggio: `ricevuta-firma-lettura-non-riuscita:${nomeErrore(e)}`,
         route: '/parent/modulistica',
       });
-      showToastMsg(t('modulisticaErrRete'));
+      showToastMsg(t('modulisticaErrRete'), 'errore');
     }
   };
 
@@ -582,10 +587,10 @@ function ContenutoModulistica() {
   // Submit Medical Certificate
   const handleUploadMedicalCert = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!parentId) { showToastMsg(t('modulisticaIdentitaNonRisolta')); return; }
-    if (!certFile) { showToastMsg(t('modulisticaCaricareFile')); return; }
-    if (!selectedChildId) { showToastMsg(t('modulisticaSelezionaIlFiglio')); return; }
-    if (!certDal || !certAl || certDal > certAl) { showToastMsg(t('modulisticaPeriodoNonValido')); return; }
+    if (!parentId) { showToastMsg(t('modulisticaIdentitaNonRisolta'), 'errore'); return; }
+    if (!certFile) { showToastMsg(t('modulisticaCaricareFile'), 'errore'); return; }
+    if (!selectedChildId) { showToastMsg(t('modulisticaSelezionaIlFiglio'), 'errore'); return; }
+    if (!certDal || !certAl || certDal > certAl) { showToastMsg(t('modulisticaPeriodoNonValido'), 'errore'); return; }
 
     try {
       const fd = new FormData();
@@ -600,11 +605,11 @@ function ContenutoModulistica() {
         body: fd,
       });
       if (!res.ok) throw new Error('Errore upload');
-      showToastMsg(t('modulisticaCertCaricato'));
+      showToastMsg(t('modulisticaCertCaricato'), 'fatto');
       setCertFile(null); setCertFileName(''); setCertDal(''); setCertAl(''); setCertNotes('');
       fetchData();
     } catch {
-      showToastMsg(t('modulisticaToastErrCaricamento'));
+      showToastMsg(t('modulisticaToastErrCaricamento'), 'errore');
     }
   };
 
@@ -737,51 +742,53 @@ function ContenutoModulistica() {
                 onPulisci={filtriCompilare.pulisci}
                 onRiprova={fetchData}
               />
-              {moduliVisibili.map(form => (
-                  <div key={form.form_id + '-' + form.student.id} className="bg-white rounded-card p-5 shadow-sm border border-kidville-line flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div>
-                      <h3 className="font-barlow font-bold text-xl text-kidville-green uppercase tracking-wide">
-                        {form.title}
-                      </h3>
-                      <p className="font-maven text-xs text-kidville-muted line-clamp-2 max-w-xl mt-1">
-                        {form.description}
-                      </p>
+              <div className={`space-y-4 ${entrata}`}>
+                {moduliVisibili.map(form => (
+                    <div key={form.form_id + '-' + form.student.id} className="bg-white rounded-card p-5 shadow-sm border border-kidville-line flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div>
+                        <h3 className="font-barlow font-bold text-xl text-kidville-green uppercase tracking-wide">
+                          {form.title}
+                        </h3>
+                        <p className="font-maven text-xs text-kidville-muted line-clamp-2 max-w-xl mt-1">
+                          {form.description}
+                        </p>
                       
-                      <div className="flex flex-wrap items-center gap-3 mt-3">
-                        {form.form_type === 'autorizzazione' && (
-                          <span className="bg-kidville-green text-kidville-yellow px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1">
-                            <Shield size={11} /> {t('modulisticaBadgeAutorizzazione')}
+                        <div className="flex flex-wrap items-center gap-3 mt-3">
+                          {form.form_type === 'autorizzazione' && (
+                            <span className="bg-kidville-green text-kidville-yellow px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1">
+                              <Shield size={11} /> {t('modulisticaBadgeAutorizzazione')}
+                            </span>
+                          )}
+                          {form.form_type === 'sondaggio' && (
+                            <span className="bg-kidville-yellow-light text-kidville-green px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider">{t('modulisticaBadgeSondaggio')}</span>
+                          )}
+                          {form.form_type === 'gradimento' && (
+                            <span className="bg-kidville-yellow-light text-kidville-green px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider">{t('modulisticaBadgeGradimento')}</span>
+                          )}
+                          <span className="bg-kidville-cream text-kidville-green px-2.5 py-1 rounded-full text-xs font-semibold">
+                            {t('modulisticaFiglio', { nome: `${form.student.nome} ${form.student.cognome}` })}
                           </span>
-                        )}
-                        {form.form_type === 'sondaggio' && (
-                          <span className="bg-kidville-yellow-light text-kidville-green px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider">{t('modulisticaBadgeSondaggio')}</span>
-                        )}
-                        {form.form_type === 'gradimento' && (
-                          <span className="bg-kidville-yellow-light text-kidville-green px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider">{t('modulisticaBadgeGradimento')}</span>
-                        )}
-                        <span className="bg-kidville-cream text-kidville-green px-2.5 py-1 rounded-full text-xs font-semibold">
-                          {t('modulisticaFiglio', { nome: `${form.student.nome} ${form.student.cognome}` })}
-                        </span>
 
-                        {form.expiration_date && (
-                          <span className="bg-kidville-warn-soft text-kidville-warn px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1">
-                            <Clock size={12} />
-                            {t('modulisticaScadeIl', { data: f.dataBreve(form.expiration_date) })}
-                          </span>
-                        )}
+                          {form.expiration_date && (
+                            <span className="bg-kidville-warn-soft text-kidville-warn px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1">
+                              <Clock size={12} />
+                              {t('modulisticaScadeIl', { data: f.dataBreve(form.expiration_date) })}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
 
-                    <Btn
-                      variant="primary"
-                      size="sm"
-                      onClick={() => startCompiling(form)}
-                      className="self-start md:self-auto"
-                    >
-                      {form.form_type === 'autorizzazione' ? t('modulisticaCompilaFirma') : t('modulisticaCompila')} <ArrowRight size={16} />
-                    </Btn>
-                  </div>
-                ))}
+                      <Btn
+                        variant="primary"
+                        size="sm"
+                        onClick={() => startCompiling(form)}
+                        className="self-start md:self-auto"
+                      >
+                        {form.form_type === 'autorizzazione' ? t('modulisticaCompilaFirma') : t('modulisticaCompila')} <ArrowRight size={16} />
+                      </Btn>
+                    </div>
+                  ))}
+              </div>
             </div>
           )}
 
@@ -952,35 +959,37 @@ function ContenutoModulistica() {
                 onPulisci={filtriArchivio.pulisci}
                 onRiprova={fetchData}
               />
-              {archivioVisibile.map(item => (
-                  <div key={item.id} className="bg-white rounded-card p-5 border border-kidville-line flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div>
-                      <h3 className="font-barlow font-bold text-xl text-kidville-green uppercase tracking-wide">
-                        {item.forms_templates?.title}
-                      </h3>
-                      <p className="font-maven text-xs text-kidville-muted mt-1">
-                        {t('modulisticaFiglioFirmato', { nome: `${item.alunni?.nome ?? ''} ${item.alunni?.cognome ?? ''}`.trim(), data: f.dataBreve(item.created_at) })}
-                      </p>
-                      <div className="mt-2.5 flex items-center gap-1 text-[10px] text-kidville-success bg-kidville-success-soft px-2 py-0.5 rounded-full font-bold w-fit uppercase tracking-wider">
-                        <Shield size={10} /> {t('modulisticaRicevutaFesProtetta')}
+              <div className={`space-y-4 ${entrata}`}>
+                {archivioVisibile.map(item => (
+                    <div key={item.id} className="bg-white rounded-card p-5 border border-kidville-line flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div>
+                        <h3 className="font-barlow font-bold text-xl text-kidville-green uppercase tracking-wide">
+                          {item.forms_templates?.title}
+                        </h3>
+                        <p className="font-maven text-xs text-kidville-muted mt-1">
+                          {t('modulisticaFiglioFirmato', { nome: `${item.alunni?.nome ?? ''} ${item.alunni?.cognome ?? ''}`.trim(), data: f.dataBreve(item.created_at) })}
+                        </p>
+                        <div className="mt-2.5 flex items-center gap-1 text-[10px] text-kidville-success bg-kidville-success-soft px-2 py-0.5 rounded-full font-bold w-fit uppercase tracking-wider">
+                          <Shield size={10} /> {t('modulisticaRicevutaFesProtetta')}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 self-start md:self-auto">
+                      <Btn variant="ghost" size="sm" disabled={documentBusy === item.id} onClick={() => void apriDocumentoFirmato(item.id)}>
+                        <Download size={14} /> {t('modulisticaScaricaAutorizzazione')}
+                      </Btn>
+                      <Btn
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void apriRicevutaFirma(item.id)}
+                        className="self-start md:self-auto"
+                      >
+                        <Download size={14} /> {t('modulisticaRicevutaPdf')}
+                      </Btn>
                       </div>
                     </div>
-
-                    <div className="flex flex-wrap gap-2 self-start md:self-auto">
-                    <Btn variant="ghost" size="sm" disabled={documentBusy === item.id} onClick={() => void apriDocumentoFirmato(item.id)}>
-                      <Download size={14} /> {t('modulisticaScaricaAutorizzazione')}
-                    </Btn>
-                    <Btn
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => void apriRicevutaFirma(item.id)}
-                      className="self-start md:self-auto"
-                    >
-                      <Download size={14} /> {t('modulisticaRicevutaPdf')}
-                    </Btn>
-                    </div>
-                  </div>
-                ))}
+                  ))}
+              </div>
             </div>
           )}
 
@@ -1109,27 +1118,29 @@ function ContenutoModulistica() {
                   onPulisci={filtriMedici.pulisci}
                   onRiprova={fetchData}
                 />
-                {mediciVisibili.map(cert => (
-                    <div key={cert.id} className="bg-white rounded-card p-4 border border-kidville-line flex items-center justify-between text-xs font-maven">
-                      <div>
-                        <div className="font-semibold text-kidville-ink">{t('modulisticaCertLabel', { nome: cert.fileName ?? '' })}</div>
-                        <div className="text-kidville-muted mt-0.5">{t('modulisticaFiglioCaricato', { nome: cert.alunno?.nome ?? '', data: f.dataBreve(cert.creato_il) })}</div>
-                        {cert.notes && <div className="text-kidville-muted mt-1 italic">{t('modulisticaNote', { note: cert.notes })}</div>}
-                      </div>
+                <div className={`space-y-3 ${entrata}`}>
+                  {mediciVisibili.map(cert => (
+                      <div key={cert.id} className="bg-white rounded-card p-4 border border-kidville-line flex items-center justify-between text-xs font-maven">
+                        <div>
+                          <div className="font-semibold text-kidville-ink">{t('modulisticaCertLabel', { nome: cert.fileName ?? '' })}</div>
+                          <div className="text-kidville-muted mt-0.5">{t('modulisticaFiglioCaricato', { nome: cert.alunno?.nome ?? '', data: f.dataBreve(cert.creato_il) })}</div>
+                          {cert.notes && <div className="text-kidville-muted mt-1 italic">{t('modulisticaNote', { note: cert.notes })}</div>}
+                        </div>
 
-                      <div className="flex flex-col items-end gap-1.5">
-                        {(cert.giorni_coperti?.length ?? 0) > 0 ? (
-                          <span className="bg-kidville-success-soft text-kidville-success px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
-                            {t('modulisticaGiustificato', { giorni: (cert.giorni_coperti ?? []).map((d: string) => formattaIstante(new Date(d), f.locale, { day: '2-digit', month: '2-digit' })).join(', ') })}
-                          </span>
-                        ) : (
-                          <span className="bg-kidville-warn-soft text-kidville-warn px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
-                            {t('modulisticaInAttesaAbbinamento')}
-                          </span>
-                        )}
+                        <div className="flex flex-col items-end gap-1.5">
+                          {(cert.giorni_coperti?.length ?? 0) > 0 ? (
+                            <span className="bg-kidville-success-soft text-kidville-success px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                              {t('modulisticaGiustificato', { giorni: (cert.giorni_coperti ?? []).map((d: string) => formattaIstante(new Date(d), f.locale, { day: '2-digit', month: '2-digit' })).join(', ') })}
+                            </span>
+                          ) : (
+                            <span className="bg-kidville-warn-soft text-kidville-warn px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                              {t('modulisticaInAttesaAbbinamento')}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                </div>
               </div>
             </div>
           )}
@@ -1145,27 +1156,15 @@ function ContenutoModulistica() {
         onVerify={verifyOtpAndSign}
       />
 
-      {/* Toast */}
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-[60] bg-kidville-green text-white font-maven font-semibold px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 animate-slideIn">
-          {toast}
-        </div>
-      )}
+      <Avviso messaggio={toast || null} tipo={tipoToast} />
 
       <style jsx global>{`
         @keyframes fadeIn {
           from { opacity: 0; }
           to { opacity: 1; }
         }
-        @keyframes slideIn {
-          from { transform: translateX(100%); opacity: 0; }
-          to { transform: translateX(0); opacity: 1; }
-        }
         .animate-fadeIn {
           animation: fadeIn 0.2s ease-out forwards;
-        }
-        .animate-slideIn {
-          animation: slideIn 0.3s ease-out forwards;
         }
       `}</style>
     </div>

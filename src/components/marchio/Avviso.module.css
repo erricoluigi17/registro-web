@@ -1,0 +1,49 @@
+/* Il messaggio a comparsa: la pillola sale dal fondo a molla, poi arriva il puntino.
+   Lo stato scritto fuori dai fotogrammi è quello finale: a fine animazione non resta nessun
+   `transform`, e chi riduce il movimento la vede subito al suo posto. */
+
+/* Sopra la barra del menu (60px più il margine o la zona di sicurezza del telefono). Il valore è
+   scritto qui e non letto da `--kv-bottomnav-h`: l'avviso sta nel `body`, fuori dal guscio. */
+.posto {
+  bottom: calc(60px + max(12px, env(safe-area-inset-bottom)) + 12px);
+}
+/* Da 744px la barra in basso non c'è più. */
+@media (min-width: 46.5rem) {
+  .posto {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 12px);
+  }
+}
+
+.pillola {
+  transform-origin: 50% 100%;
+  animation: sale 0.6s linear;
+}
+.bollo {
+  animation: bollo 0.45s 0.2s linear backwards;
+}
+
+/* `molla` del motore: 1 − e^(−6,2x)·cos(9,5x)·(1−x), presa in otto punti */
+@keyframes sale {
+  0% { transform: translateY(160%) skewX(-12deg); opacity: 0; }
+  12.5% { transform: translateY(24%) skewX(-1.8deg); opacity: 1; }
+  25% { transform: translateY(-17.6%); }
+  37.5% { transform: translateY(-9%); }
+  50% { transform: translateY(0.2%); }
+  62.5% { transform: translateY(1.1%); }
+  75% { transform: translateY(0.3%); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes bollo {
+  0% { transform: scale(0); }
+  12.5% { transform: scale(0.85); }
+  25% { transform: scale(1.11); }
+  37.5% { transform: scale(1.056); }
+  50% { transform: scale(0.999); }
+  62.5% { transform: scale(0.993); }
+  75% { transform: scale(0.998); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pillola, .bollo { animation: none; }
+}

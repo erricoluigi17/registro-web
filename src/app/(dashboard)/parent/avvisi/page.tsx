@@ -12,6 +12,7 @@ import { useParentIdentity } from '@/lib/auth/use-parent-identity';
 import { fetchConCache } from '@/lib/offline/read-cache';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { DUE_COLONNE } from '@/lib/ui/larghezza-pagina';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 // m3: ogni avviso porta l'elenco dei FIGLI cui si riferisce — nome, `student_id`
 // e, dal 2026-09-19, lo STATO DELLA RIGA di ciascuno — così il feed unificato può
@@ -32,6 +33,7 @@ function ParentAvvisiContent() {
 
     const [avvisi, setAvvisi] = useState<AvvisoConFigli[]>([]);
     const [loading, setLoading] = useState(true);
+    const entrata = useEntrata(!loading);
     // true solo dopo una risposta riuscita: senza, «vuoto» e «non letto» sono indistinguibili.
     const [letti, setLetti] = useState(false);
     // true quando gli avvisi mostrati arrivano dalla cache offline (rete assente).
@@ -197,8 +199,8 @@ function ParentAvvisiContent() {
 
             {/* Avvisi */}
             {!loading && avvisi.length > 0 && (
-                <div data-kv-colonne className={DUE_COLONNE}>
-                    {avvisi.map((avviso, idx) => {
+                <div data-kv-colonne className={`${DUE_COLONNE} ${entrata}`}>
+                    {avvisi.map((avviso) => {
                         // m3: il/i figlio/i cui si riferisce l'avviso (entrambi se globale).
                         const figli = avviso.figli ?? [];
                         return (
@@ -216,7 +218,7 @@ function ParentAvvisiContent() {
                                         ))}
                                     </div>
                                 )}
-                                <AvvisoCard avviso={avviso} index={idx}
+                                <AvvisoCard avviso={avviso}
                                     onReadReceipt={handleReadReceipt}
                                     onAdesione={handleAdesione}
                                     onModificaNumero={(a) => setModale({ avviso: a as AvvisoConFigli, modo: 'modifica' })} />

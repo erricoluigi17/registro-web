@@ -1,0 +1,26 @@
+/* Le prime 8 righe salgono di 12 px, una ogni 0,04 s: tutto finito in 0,63 s.
+   `backwards` e non altro: a fine corsa nessun transform resta addosso alle righe. */
+.entra > *:nth-child(-n + 8) { animation: riga 0.35s linear backwards; }
+.entra > *:nth-child(2) { animation-delay: 0.04s; }
+.entra > *:nth-child(3) { animation-delay: 0.08s; }
+.entra > *:nth-child(4) { animation-delay: 0.12s; }
+.entra > *:nth-child(5) { animation-delay: 0.16s; }
+.entra > *:nth-child(6) { animation-delay: 0.2s; }
+.entra > *:nth-child(7) { animation-delay: 0.24s; }
+.entra > *:nth-child(8) { animation-delay: 0.28s; }
+
+/* La molla di `movimento.ts` campionata in otto pose. L'opacità parte da 0 e arriva a quella che la riga ha di suo. */
+@keyframes riga {
+  0% { transform: translateY(12px); opacity: 0; }
+  12.5% { transform: translateY(1.8px); }
+  25% { transform: translateY(-1.3px); }
+  37.5% { transform: translateY(-0.7px); }
+  50% { transform: translateY(0.01px); }
+  62.5% { transform: translateY(0.1px); }
+  75% { transform: translateY(0.02px); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entra > *:nth-child(-n + 8) { animation: none; }
+}

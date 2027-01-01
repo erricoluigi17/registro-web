@@ -81,7 +81,8 @@ export interface Task {
 
 interface TaskCardProps {
     task: Task;
-    index: number;
+    /** Non più usato: l'entrata è del contenitore. Resta per chi lo passa ancora. */
+    index?: number;
     currentUserId: string;
     currentUserName?: string;
     currentUserRole: string;
@@ -113,7 +114,6 @@ const statusConfig = {
 
 export function TaskCard({
     task,
-    index,
     currentUserId,
     currentUserName = 'Tu',
     currentUserRole,
@@ -320,14 +320,10 @@ export function TaskCard({
     const progressPct = totalSubtasks > 0 ? Math.round((approvedSubtasks / totalSubtasks) * 100) : 0;
 
     return (
-        // L'opacità è di framer-motion, anche l'80% del compito approvato: con `opacity-80`
-        // fra le classi, lo stile in linea `opacity: 1` dell'animazione la cancellava. E
-        // niente `transition-all`, che contende a framer opacità e spostamento.
-        <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: task.status === 'approved' ? 0.8 : 1, y: 0 }}
-            transition={{ delay: index * 0.05, duration: 0.3 }}
-            className={`w-full backdrop-blur-xl rounded-3xl border shadow-sm transition-[color,background-color,border-color,box-shadow] duration-200 overflow-hidden relative
+        // L'entrata è del contenitore (`useEntrata`). L'80% del compito approvato è una classe: senza
+        // più stili in linea di un'animazione, niente la cancella. E niente `transition-all`.
+        <div
+            className={`${task.status === 'approved' ? 'opacity-80 ' : ''}w-full backdrop-blur-xl rounded-3xl border shadow-sm transition-[color,background-color,border-color,box-shadow] duration-200 overflow-hidden relative
                 ${isUpdated 
                     ? 'bg-kidville-warn-soft/70 border-kidville-warn ring-4 ring-kidville-warn/30 shadow-lg shadow-kidville-warn/20' 
                     : task.status === 'approved' 
@@ -1164,6 +1160,6 @@ export function TaskCard({
                     <img src={lightboxUrl} alt={t('altAllegato')} className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl animate-fade-in" />
                 </div>
             )}
-        </motion.div>
+        </div>
     );
 }

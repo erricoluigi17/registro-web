@@ -9,6 +9,8 @@ import type { NewsCategoria, NewsPost } from '@/lib/news/tipi'
 import { NewsCard } from './NewsCard'
 import { NewsArchivioDrawer, formattaMeseArchivio } from './NewsArchivioDrawer'
 import { DUE_COLONNE } from '@/lib/ui/larghezza-pagina'
+import { Scheletro } from '@/components/marchio/Scheletro'
+import { useEntrata } from '@/lib/marchio/use-entrata'
 
 // =============================================================================
 // Contratto API tollerante (Step 3 sviluppa in parallelo): il feed può tornare
@@ -85,6 +87,7 @@ export function NewsFeedList({ parentId, studentId, onCount }: Props) {
   const [meseFiltro, setMeseFiltro] = useState<string | null>(null)
 
   const [loading, setLoading] = useState(true)
+  const entrata = useEntrata(!loading)
   const [errore, setErrore] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
 
@@ -243,7 +246,7 @@ export function NewsFeedList({ parentId, studentId, onCount }: Props) {
       {loading && (
         <div className="flex flex-col gap-3" role="status" aria-label={t('caricamentoNewsFeed')}>
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-[120px] animate-pulse rounded-card bg-kidville-white" />
+            <Scheletro key={i} className="h-[120px] rounded-card bg-kidville-white" />
           ))}
         </div>
       )}
@@ -281,7 +284,7 @@ export function NewsFeedList({ parentId, studentId, onCount }: Props) {
 
       {/* Feed */}
       {!loading && !errore && posts.length > 0 && (
-        <div data-kv-colonne className={DUE_COLONNE}>
+        <div data-kv-colonne className={`${DUE_COLONNE} ${entrata}`}>
           {posts.map((p) => (
             <NewsCard
               key={p.id}

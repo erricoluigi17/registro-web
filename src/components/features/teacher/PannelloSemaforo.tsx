@@ -12,6 +12,7 @@ import type { ValoreFiltro } from '@/lib/ui/filtri/tipi';
 import { logClient } from '@/lib/logging/client';
 import { cx } from '@/lib/ui/cx';
 import { campiSemaforo, type ModuloSelezionabile, type RigaSemaforo } from '@/components/features/teacher/filtri-modulistica';
+import type { TipoAvviso } from '@/components/marchio/Avviso';
 
 /**
  * ─── IL SEMAFORO DEI CONSENSI, CON LA SUA BARRA ─────────────────────────────
@@ -44,7 +45,7 @@ interface PannelloSemaforoProps {
   /** I moduli di autorizzazione assegnati a questa sezione. */
   moduli: readonly ModuloSelezionabile[];
   onSezione: (sezione: string) => void;
-  onToast: (messaggio: string) => void;
+  onToast: (messaggio: string, tipo: TipoAvviso) => void;
 }
 
 export function PannelloSemaforo({
@@ -138,12 +139,12 @@ export function PannelloSemaforo({
         body: fd,
       });
       if (!res.ok) throw new Error(`stato ${res.status}`);
-      onToast(t('modulisticaAutorizzazioneRegistrata', { nome: proxyPer.nome }));
+      onToast(t('modulisticaAutorizzazioneRegistrata', { nome: proxyPer.nome }), 'fatto');
       setProxyPer(null);
       setProxyFile(null);
       void carica();
     } catch (err) {
-      onToast(t('modulisticaErrInserimento'));
+      onToast(t('modulisticaErrInserimento'), 'errore');
       logClient({
         livello: 'error',
         evento: 'fetch',
@@ -252,7 +253,7 @@ export function PannelloSemaforo({
                   <>
                     <button
                       type="button"
-                      onClick={() => onToast(t('modulisticaSollecitoInviato', { nome: alunno.nome }))}
+                      onClick={() => onToast(t('modulisticaSollecitoInviato', { nome: alunno.nome }), 'nota')}
                       className="rounded-lg p-2 text-kidville-sub transition-colors hover:bg-kidville-cream-dark hover:text-kidville-info"
                       title={t('modulisticaInviaSollecito')}
                       aria-label={t('modulisticaInviaSollecito')}

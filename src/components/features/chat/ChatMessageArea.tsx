@@ -12,6 +12,7 @@ import { NotaRettificaChat } from '@/components/features/admin/storici/Rettifica
 import { DocumentoAllegatoChat } from '@/components/features/chat/DocumentoAllegatoChat';
 import { FotoAllegatoChat } from '@/components/features/chat/FotoAllegatoChat';
 import { VisoreFotoChat } from '@/components/features/chat/VisoreFotoChat';
+import css from './ChatMessageArea.module.css';
 
 /**
  * Il tipo del messaggio e la regola dell'allegato vivono nel modulo puro
@@ -172,7 +173,7 @@ export function offriTraduzione(
 }
 
 /** Bolla messaggio + traduzione automatica (DL-042) per i messaggi in ingresso. */
-function MessageBubble({ msg, isMine, currentUserId, onApriFoto }: { msg: ChatMessage; isMine: boolean; currentUserId: string; onApriFoto: (messaggioId: string) => void }) {
+function MessageBubble({ msg, isMine, currentUserId, onApriFoto, nuova, onEntrata }: { msg: ChatMessage; isMine: boolean; currentUserId: string; onApriFoto: (messaggioId: string) => void; nuova: boolean; onEntrata: (messaggioId: string) => void }) {
     const locale = useLocale();
     const t = useTranslations('parentChat');
     const [translated, setTranslated] = useState<string | null>(null);
@@ -207,7 +208,7 @@ function MessageBubble({ msg, isMine, currentUserId, onApriFoto }: { msg: ChatMe
 
     return (
         <div
-            className={`max-w-[min(270px,80%)] px-3 py-2 ${
+            className={`max-w-[min(270px,80%)] px-3 py-2 ${nuova ? `${css.bolla} ` : ''}${
                 isMine
                     ? 'rounded-[18px] rounded-br-[6px] bg-kidville-green text-white'
                     : 'rounded-[18px] rounded-bl-[6px] border border-kidville-line bg-kidville-white text-kidville-ink'
@@ -286,7 +287,9 @@ function MessageBubble({ msg, isMine, currentUserId, onApriFoto }: { msg: ChatMe
                     <span
                         role="img"
                         aria-label={msg.read_at ? t('statusRead') : msg.delivered_at ? t('statusDelivered') : t('statusSent')}
-                        className="transition-all duration-300"
+                        className={`transition-all duration-300${nuova ? ` ${css.spunta}` : ''}`}
+                        // La spunta finisce per ultima: solo allora la bolla smette di essere «nuova».
+                        onAnimationEnd={nuova ? () => onEntrata(msg.id) : undefined}
                     >
                         {msg.read_at
                             ? <CheckCheck size={12} className="text-kidville-yellow" strokeWidth={1.5} />
@@ -307,6 +310,46 @@ function MessageBubble({ msg, isMine, currentUserId, onApriFoto }: { msg: ChatMe
 function messaggioNelContenitore(contenitore: HTMLElement, id: string): HTMLElement | null {
     if (!/^[\w-]+$/.test(id)) return null;
     return contenitore.querySelector<HTMLElement>(`[data-msg-id="${id}"]`);
+}
+
+/**
+ * I MIEI MESSAGGI APPENA ARRIVATI: quelli che si aprono dall'angolo, una volta.
+ *
+ * «Appena arrivato» si decide confrontando la lista con quella di prima, non sulla risposta 201: la
+ * GET silenziosa e la 201 arrivano in qualunque ordine. Non sono nuovi lo storico di una
+ * conversazione che compare (montaggio, fine dello spinner) né le pagine più vecchie, che arrivano
+ * PRIMA del primo che si aveva. Da una conversazione vuota conta solo il messaggio che arriva da
+ * solo: tanti insieme sono uno storico.
+ */
+function useBolleNuove(messages: ChatMessage[], currentUserId: string, loading: boolean) {
+    const [stato, setStato] = useState<{ prima: ChatMessage[] | null; nuove: ReadonlySet<string> }>(
+        () => ({ prima: loading ? null : messages, nuove: new Set() }),
+    );
+
+    // Stato aggiornato durante il render: la classe c'è già nel primo fotogramma della bolla.
+    const ora = loading ? null : messages;
+    if (ora !== stato.prima) {
+        const prima = stato.prima;
+        let nuove: ReadonlySet<string> = new Set();
+        if (ora && prima && (prima.length === 0 || prima[0].thread_id === ora[0]?.thread_id)) {
+            const note = new Set(prima.map((m) => m.id));
+            const inizio = prima.length === 0 ? -1 : ora.findIndex((m) => m.id === prima[0].id);
+            const arrivate = ora.filter((m, i) =>
+                i > inizio && !note.has(m.id) && m.sender_id === currentUserId && (prima.length > 0 || ora.length === 1));
+            nuove = new Set([...stato.nuove, ...arrivate.map((m) => m.id)]);
+        }
+        setStato({ prima: ora, nuove });
+    }
+
+    const entrata = useCallback((id: string) => {
+        setStato((s) => {
+            const nuove = new Set(s.nuove);
+            nuove.delete(id);
+            return { ...s, nuove };
+        });
+    }, []);
+
+    return { nuove: stato.nuove, entrata };
 }
 
 /**
@@ -375,6 +418,7 @@ function CorpoChat({
     const pendingMarkRead = useRef<Set<string>>(new Set());
     const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const onMarkReadRef = useRef(onMarkRead);
+    const bolle = useBolleNuove(messages, currentUserId, !!loading);
 
     useEffect(() => {
         onMarkReadRef.current = onMarkRead;
@@ -621,7 +665,7 @@ function CorpoChat({
 
                     {/* Messages */}
                     <div className="space-y-1.5">
-                        {group.messages.map((msg, idx) => {
+                        {group.messages.map((msg) => {
                             const isMine = msg.sender_id === currentUserId;
                             const isUnread = !isMine && msg.read_at === null;
 
@@ -636,10 +680,7 @@ function CorpoChat({
                                             <UnreadSeparator />
                                         </div>
                                     )}
-                                    <motion.div
-                                        initial={{ opacity: 0, y: 8, scale: 0.97 }}
-                                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                                        transition={{ delay: idx * 0.02, duration: 0.2 }}
+                                    <div
                                         className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
                                         // L'àncora dello scorrimento: TUTTI i messaggi. Distinto da
                                         // `data-message-id`, che segna solo i non letti da osservare.
@@ -648,8 +689,8 @@ function CorpoChat({
                                         data-message-id={isUnread ? msg.id : undefined}
                                         data-unread={isUnread ? 'true' : undefined}
                                     >
-                                        <MessageBubble msg={msg} isMine={isMine} currentUserId={currentUserId} onApriFoto={onApriFoto} />
-                                    </motion.div>
+                                        <MessageBubble msg={msg} isMine={isMine} currentUserId={currentUserId} onApriFoto={onApriFoto} nuova={bolle.nuove.has(msg.id)} onEntrata={bolle.entrata} />
+                                    </div>
                                 </div>
                             );
                         })}

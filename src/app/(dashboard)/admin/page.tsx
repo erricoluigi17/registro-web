@@ -40,6 +40,7 @@ import {
 } from '@/components/features/admin/personale/ScadenzeDocumenti';
 import type { PresenzeAggregate } from '@/lib/presenze/aggregate';
 import { dataCivile, formattaIstante } from '@/i18n/config';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 /**
  * ⚠️ NESSUN IMPORTO IN EURO ARRIVA A QUESTA PAGINA, a nessun ruolo.
@@ -211,7 +212,7 @@ function AdminDashboardInner() {
       {loading && !(ready && !userId) ? (
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-32 rounded-2xl bg-kidville-white/60 animate-pulse border border-kidville-line" />
+            <Scheletro key={i} className="h-32 rounded-2xl bg-kidville-white/60 border border-kidville-line" />
           ))}
         </div>
       ) : (

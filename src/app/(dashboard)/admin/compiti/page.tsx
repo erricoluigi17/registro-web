@@ -2,7 +2,7 @@
 
 import { Suspense } from 'react';
 import { useTranslations } from 'next-intl';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import { Plus, ListTodo, CheckSquare, History, CheckCircle, Eye, ClipboardList } from 'lucide-react';
 import { CockpitPage, HEADER_BTN, PageHeader, StatCard, Tabs, type TabOption } from '@/components/ui/cockpit';
 import { TaskCard } from '@/components/features/teacher/tasks/TaskCard';
@@ -10,6 +10,8 @@ import { TaskForm } from '@/components/features/teacher/tasks/TaskForm';
 import { TaskEditModal } from '@/components/features/teacher/tasks/TaskEditModal';
 import { TaskResolutionModal } from '@/components/features/teacher/tasks/TaskResolutionModal';
 import { useTasks, type TasksTab } from '@/components/features/teacher/tasks/useTasks';
+import { Avviso } from '@/components/marchio/Avviso';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 // Attività/task interni dello staff nel cockpit (segreteria/direzione): stesso
 // data-layer del docente (hook useTasks, endpoint /api/tasks*) con UI desktop.
@@ -28,6 +30,7 @@ function AdminCompitiInner() {
     markTaskReadLocally, handleTakeCharge, handleConfirmResolution, handleCreateTask,
     handleSaveEdit, handleDeleteTask, handleResolveSubtask, handleUpdateSubtasks,
   } = t;
+  const entrata = useEntrata(!loading);
 
   const tabOptions: TabOption[] = [
     { id: 'assigned', label: tr('compitiTabAssegnati'), icon: ListTodo },
@@ -92,12 +95,11 @@ function AdminCompitiInner() {
         </div>
       ) : (
         teacherId && (
-          <div className="mx-auto max-w-[720px] space-y-4">
-            {tasks.map((task, idx) => (
+          <div className={`mx-auto max-w-[720px] space-y-4 ${entrata}`}>
+            {tasks.map((task) => (
               <TaskCard
                 key={task.id}
                 task={task}
-                index={idx}
                 currentUserId={teacherId}
                 currentUserName={currentUserName}
                 currentUserRole={userRole}
@@ -163,18 +165,7 @@ function AdminCompitiInner() {
       </AnimatePresence>
 
       {/* Toast */}
-      <AnimatePresence>
-        {showToast && (
-          <motion.div
-            initial={{ opacity: 0, y: -20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.95 }}
-            className={`fixed top-6 left-1/2 -translate-x-1/2 z-[60] font-maven font-semibold px-6 py-3 rounded-2xl shadow-xl flex items-center gap-2 ${toastType === 'error' ? 'bg-kidville-error text-white' : 'bg-kidville-green text-white'}`}
-          >
-            {showToast}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Avviso messaggio={showToast} tipo={toastType} />
     </CockpitPage>
   );
 }
