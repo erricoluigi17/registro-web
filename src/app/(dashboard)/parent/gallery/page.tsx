@@ -11,6 +11,8 @@ import { useParentIdentity } from '@/lib/auth/use-parent-identity';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { colonneGalleria } from '@/lib/ui/larghezza-pagina';
 import { useFormatoGuscio } from '@/lib/ui/use-formato-guscio';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Identità dalla sessione (URL → localStorage → /api/me), senza fallback demo (M4).
 function ParentGalleryContent() {
@@ -112,10 +114,12 @@ function ParentGalleryContent() {
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        className="flex flex-col items-center justify-center py-20 gap-3"
+                        className="grid grid-cols-3 gap-2"
                     >
-                        <div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
-                        <p className="font-maven text-sm text-kidville-muted">{t('galleryCaricamentoFoto')}</p>
+                        <Scheletro className="h-28 rounded-2xl" />
+                        <Scheletro className="h-28 rounded-2xl" />
+                        <Scheletro className="h-28 rounded-2xl" />
+                        <p className="col-span-3 text-center font-maven text-sm text-kidville-muted">{t('galleryCaricamentoFoto')}</p>
                     </motion.div>
                 )}
             </AnimatePresence>
@@ -164,7 +168,7 @@ function ParentGalleryContent() {
                             disabled={loadingMore}
                         >
                             {loadingMore ? (
-                                <><div className="w-4 h-4 border-2 border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" /> {t('galleryCaricamento')}</>
+                                <><Puntini className="text-[10px]" /> {t('galleryCaricamento')}</>
                             ) : (
                                 <><ChevronDown className="w-4 h-4" /> {t('galleryCaricaAltre')}</>
                             )}
@@ -192,10 +196,14 @@ function ParentGalleryContent() {
 }
 
 export default function ParentGalleryPage() {
+    const tCommon = useTranslations('common');
     return (
         <Suspense fallback={
-            <div className="px-4 pt-5 pb-24 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-                <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
+            <div className="px-4 pt-5 pb-24 flex flex-col gap-3">
+                <Scheletro className="h-40 rounded-2xl" />
+                <Scheletro className="h-40 rounded-2xl" />
+                <Scheletro className="h-40 rounded-2xl" />
+                <span className="sr-only">{tCommon('caricamento')}</span>
             </div>
         }>
             <ParentGalleryContent />

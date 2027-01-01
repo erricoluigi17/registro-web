@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
 import { SchedeVotazione } from '@/components/features/votazioni/genitore/SchedeVotazione';
 import { useSessionIdentity } from '@/lib/auth/use-session-identity';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 /**
  * LE VOTAZIONI DEI RAPPRESENTANTI, lato genitore: le schede aperte per le classi dei suoi figli e,
@@ -35,10 +36,14 @@ function ParentVotazioniContent() {
 }
 
 export default function ParentVotazioniPage() {
+    const tCommon = useTranslations('common');
   return (
     <Suspense fallback={
-      <div className="px-4 pt-5 pb-24 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
+      <div className="px-4 pt-5 pb-24 flex flex-col gap-3">
+        <Scheletro className="h-32 rounded-3xl" />
+        <Scheletro className="h-32 rounded-3xl" />
+        <Scheletro className="h-32 rounded-3xl" />
+        <span className="sr-only">{tCommon('caricamento')}</span>
       </div>
     }>
       <ParentVotazioniContent />

@@ -3,7 +3,7 @@
 import { Suspense, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ShieldCheck, KeyRound, Loader2 } from 'lucide-react';
+import { ShieldCheck, KeyRound } from 'lucide-react';
 import { useSessionIdentity } from '@/lib/auth/use-session-identity';
 import { Btn } from '@/components/ui/Btn';
 // `LinkInterno` e non `<a target="_blank">`: nel guscio Capacitor un `_blank`
@@ -19,6 +19,7 @@ import { soloCatalogoDaCorpo, type CodiceErrore } from '@/lib/ui/esito-fetch';
 // per poter essere chiamato anche da qui: lo verifica
 // `__tests__/lib/regole-password.test.ts`.
 import { valutaPasswordNuova } from '@/lib/auth/regole-password';
+import { Puntini } from '@/components/marchio/Puntini';
 
 // Onboarding genitore (DL-045): primo accesso → password + consensi GDPR.
 // L'identità viene dalla sessione (URL → localStorage → /api/me), senza demo.
@@ -158,7 +159,7 @@ function Inner() {
         {error && <p className="font-maven text-xs text-kidville-error">{error}</p>}
 
         <Btn type="submit" variant="primary" size="md" disabled={saving} className="w-full">
-          {saving && <Loader2 size={16} className="animate-spin" />}
+          {saving && <Puntini />}
           {t('completaAccesso')}
         </Btn>
       </form>

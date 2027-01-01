@@ -9,6 +9,7 @@ import { useParentIdentity } from '@/lib/auth/use-parent-identity'
 import { withIdentity } from '@/lib/auth/current-user'
 import { useDateFormat } from '@/lib/i18n/date'
 import { type NewsDigestEdizione } from '@/lib/news/tipi'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 function estraiEdizioni(data: unknown): NewsDigestEdizione[] {
   if (Array.isArray(data)) return data as NewsDigestEdizione[]
@@ -93,11 +94,15 @@ function ParentDigestList() {
 }
 
 export default function ParentDigestListPage() {
+  const tCommon = useTranslations('common')
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[60vh] items-center justify-center">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-kidville-green/30 border-t-kidville-green" />
+        <div className="flex flex-col gap-3 px-4 pb-24 pt-5">
+          <Scheletro className="h-20 rounded-2xl" />
+          <Scheletro className="h-20 rounded-2xl" />
+          <Scheletro className="h-20 rounded-2xl" />
+          <span className="sr-only">{tCommon('caricamento')}</span>
         </div>
       }
     >

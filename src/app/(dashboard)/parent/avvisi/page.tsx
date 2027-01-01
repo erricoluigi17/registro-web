@@ -12,6 +12,7 @@ import { useParentIdentity } from '@/lib/auth/use-parent-identity';
 import { fetchConCache } from '@/lib/offline/read-cache';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { DUE_COLONNE } from '@/lib/ui/larghezza-pagina';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // m3: ogni avviso porta l'elenco dei FIGLI cui si riferisce — nome, `student_id`
 // e, dal 2026-09-19, lo STATO DELLA RIGA di ciascuno — così il feed unificato può
@@ -184,9 +185,11 @@ function ParentAvvisiContent() {
 
             {/* Loading */}
             {loading && (
-                <div className="flex flex-col items-center justify-center py-20 gap-3">
-                    <div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
-                    <p className="font-maven text-sm text-kidville-muted">{t('caricamento')}</p>
+                <div className="flex flex-col gap-3">
+                    <Scheletro className="h-28 rounded-3xl" />
+                    <Scheletro className="h-28 rounded-3xl" />
+                    <Scheletro className="h-28 rounded-3xl" />
+                    <p className="text-center font-maven text-sm text-kidville-muted">{t('caricamento')}</p>
                 </div>
             )}
 
@@ -257,10 +260,14 @@ function ParentAvvisiContent() {
 }
 
 export default function ParentAvvisiPage() {
+    const tCommon = useTranslations('common');
     return (
         <Suspense fallback={
-            <div className="px-4 pt-5 pb-24 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-                <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
+            <div className="px-4 pt-5 pb-24 flex flex-col gap-3">
+                <Scheletro className="h-28 rounded-3xl" />
+                <Scheletro className="h-28 rounded-3xl" />
+                <Scheletro className="h-28 rounded-3xl" />
+                <span className="sr-only">{tCommon('caricamento')}</span>
             </div>
         }>
             <ParentAvvisiContent />
