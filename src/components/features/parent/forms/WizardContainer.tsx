@@ -6,8 +6,9 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import {
-  ArrowLeft, ArrowRight, Check, Loader2, PartyPopper, FileText,
+  ArrowLeft, ArrowRight, Check, Loader2, FileText,
 } from 'lucide-react'
+import { Scritta } from '@/components/marchio/Scritta'
 import { StepRenderer } from './StepRenderer'
 import { OtpSignatureModal } from './OtpSignatureModal'
 import { campoVisibile, pulisciNascosti, type FormValues } from '@/lib/forms/conditional'
@@ -244,9 +245,7 @@ export function WizardContainer({
             animate={{ opacity: 1, y: 0 }}
             className="flex-1 flex flex-col items-center justify-center text-center"
           >
-            <div className="w-16 h-16 rounded-2xl bg-kidville-success-soft flex items-center justify-center mb-4">
-              <PartyPopper className="w-8 h-8 text-kidville-success" />
-            </div>
+            <Scritta scena="fatto" className="mb-4 w-40" />
             <h2 className="font-barlow text-xl font-black uppercase text-kidville-green">{t('moduloInviato')}</h2>
             <p className="font-maven text-sm text-kidville-muted mt-1.5 max-w-xs">
               {t('compilazioneRegistrata')}

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, Users, Plus, Heart, ShieldCheck, Trash2, Save, Loader2, CheckCircle2, XCircle, ArrowRight, RefreshCw } from 'lucide-react';
+import { Scritta } from '@/components/marchio/Scritta';
 import { ScrollableStudentForm, type StudentFormHandle } from './ScrollableStudentForm';
 import { ScrollableAdultForm, type AdultFormHandle } from './ScrollableAdultForm';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
@@ -159,9 +160,14 @@ export function FamilyRegistryManager() {
                     animate={{ opacity: 1, scale: 1 }}
                     className="flex flex-col items-center justify-center gap-6 py-16 text-center bg-kidville-white border border-kidville-green/15 rounded-card shadow-xl"
                 >
-                    <div className="w-20 h-20 rounded-full bg-kidville-green/20 flex items-center justify-center">
-                        <CheckCircle2 size={44} className="text-kidville-green" />
-                    </div>
+                    {/* «Fatto» è di tutta la famiglia: se un genitore è rimasto fuori, non lo si dice. */}
+                    {savedSummary.failed.length === 0 ? (
+                        <Scritta scena="fatto" className="w-40" />
+                    ) : (
+                        <div className="w-20 h-20 rounded-full bg-kidville-green/20 flex items-center justify-center">
+                            <CheckCircle2 size={44} className="text-kidville-green" />
+                        </div>
+                    )}
                     <div>
                         <h3 className="text-2xl font-black font-barlow text-kidville-green uppercase tracking-wide">{tr('familyAnagraficaSalvata')}</h3>
                         <p className="text-kidville-green/80 font-maven mt-1 text-lg">{savedSummary.studentName}</p>

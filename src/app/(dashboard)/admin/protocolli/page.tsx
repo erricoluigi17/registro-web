@@ -28,6 +28,7 @@ import {
   AlertTriangle, Search, Trash2, Ban, Link2, Paperclip, Settings2, X, FileDown,
   FileSpreadsheet, Loader2, CheckCircle2, UploadCloud, Siren, Pencil,
 } from 'lucide-react';
+import { Scritta } from '@/components/marchio/Scritta';
 import {
   CockpitPage, HEADER_BTN, PageHeader, StatCard, Drawer, Toolbar, CockpitSelect,
   TABLE, TABLE_WRAP, TD, TH, TROW, Toggle,
@@ -888,7 +889,7 @@ function GeneraDocumentoDrawer({ userId, onClose, onFatto, mostraToast }: {
     <Drawer open onClose={onClose} title={t('protBtnGenera')} subtitle={t('protGeneraSubtitle')} width={560}>
       {esito ? (
         <div className="flex flex-col items-center gap-4 py-8 text-center">
-          <CheckCircle2 size={44} className="text-kidville-success" />
+          <Scritta scena="fatto" className="w-40" />
           <div>
             <p className="font-maven text-sm text-kidville-sub">{t('protDocGenerato')}</p>
             <p className="font-barlow text-[40px] font-black leading-tight text-kidville-green">{esito.numeroFormattato}</p>
