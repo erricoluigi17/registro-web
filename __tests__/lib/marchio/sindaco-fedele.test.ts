@@ -47,8 +47,8 @@ describe('il Sindaco è quello ufficiale', () => {
     expect(await scarto(20)).toBeGreaterThan(1.5)
   })
 
-  it('i quattro pezzi insieme pesano meno di 110 KB', () => {
-    expect(statSync(FILE).size).toBeLessThanOrEqual(110_000)
+  it('i quattro pezzi insieme pesano meno di 70 KB, come la foto ferma di prima', () => {
+    expect(statSync(FILE).size).toBeLessThanOrEqual(70_000)
   })
 
   it('le misure del foglio sono quelle vere', async () => {

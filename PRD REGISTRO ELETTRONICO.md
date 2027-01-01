@@ -14,7 +14,7 @@
 
 **Corretto insieme.** Le stesse quattro schermate dicevano «nessun avviso», «nessuna nota», «nessuna notifica» anche quando la lettura falliva. Ora in quel caso dicono che non è stato possibile leggere l'elenco e, tranne nel pannello delle notifiche, offrono «Riprova».
 
-**Come è fatto.** Un'immagine WebP da 91 KB con i quattro pezzi (`public/marchio/sindaco.webp`), un componente (`src/components/marchio/Sindaco.tsx`), un motore di movimento (`src/lib/marchio/movimento.ts`). Nessuna libreria nuova. Si ferma fuori schermo e con l'app in secondo piano; con «riduci movimento» è fermo. Se un'immagine non arriva torna la foto ferma e il guasto va nei log (evento `marchio`). In anteprima e in locale `?apertura=completa` e `?apertura=veloce` mostrano l'apertura dal browser; su `app.kidville.it` il parametro non fa niente.
+**Come è fatto.** Un'immagine WebP da 68 KB con i quattro pezzi (`public/marchio/sindaco.webp`), un componente (`src/components/marchio/Sindaco.tsx`), un motore di movimento (`src/lib/marchio/movimento.ts`). Nessuna libreria nuova. Si ferma fuori schermo e con l'app in secondo piano; con «riduci movimento» è fermo. Se un'immagine non arriva torna la foto ferma e il guasto va nei log (evento `marchio`). In anteprima e in locale `?apertura=completa` e `?apertura=veloce` mostrano l'apertura dal browser; su `app.kidville.it` il parametro non fa niente.
 
 **Test.** `__tests__/lib/marchio/` e `__tests__/components/marchio/`. `sindaco-fedele.test.ts` confronta il Sindaco rimontato con l'originale, pixel per pixel.
 
