@@ -51,13 +51,14 @@ describe('Apertura', () => {
     expect(scena()).toHaveAttribute('data-apertura', 'completa')
     expect(document.documentElement.dataset.apertura).toBe('completa')
     expect(document.querySelectorAll('[data-sindaco="apertura"]')).toHaveLength(1)
+    expect(stato.barra).toHaveBeenCalledTimes(1) // icone scure sul crema
     via()
     passa(2599)
     expect(scena()).not.toBeNull()
     passa(1)
     expect(scena()).toBeNull()
     expect(document.documentElement.dataset.apertura).toBeUndefined()
-    expect(stato.barra).toHaveBeenCalledTimes(1)
+    expect(stato.barra).toHaveBeenCalledTimes(2)
   })
 
   it('veloce: via a 1,2 s', async () => {
@@ -89,6 +90,15 @@ describe('Apertura', () => {
     fireEvent.click(scena()!)
     expect(sotto).not.toHaveBeenCalled()
     expect(scena()).not.toBeNull() // si dissolve, e intanto assorbe il secondo tocco
+    passa(200)
+    expect(scena()).toBeNull()
+  })
+
+  it('toccata prima ancora di partire: se ne va e non lascia un velo invisibile sulla pagina', async () => {
+    const { Apertura } = await carica()
+    render(<Apertura />)
+    fireEvent.click(scena()!)
+    via()
     passa(200)
     expect(scena()).toBeNull()
   })

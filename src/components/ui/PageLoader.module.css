@@ -20,6 +20,8 @@
 }
 .overlay[data-visible="true"]  { opacity: 1; visibility: visible; pointer-events: auto; }
 .overlay[data-visible="false"] { opacity: 0; visibility: hidden; pointer-events: none; }
+/* Mentre va in scena l'apertura animata (solo app installata) l'attesa non le si sovrappone. */
+:global(html[data-apertura]) .overlay { display: none; }
 
 /* Failsafe CSS-only, indipendente dal JS: se per un errore di hydration/JS
    l'overlay resta visibile, dopo 10s si auto-nasconde e smette di bloccare la

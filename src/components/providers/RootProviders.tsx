@@ -3,6 +3,7 @@
 import { AccessibilityProvider } from '@/lib/accessibility/AccessibilityProvider'
 import { NativeInit } from '@/components/providers/NativeInit'
 import { GlobalLoader } from '@/components/providers/GlobalLoader'
+import { Apertura } from '@/components/marchio/Apertura'
 import { ServiceWorkerRegister } from '@/components/providers/ServiceWorkerRegister'
 import { PuliziaCacheOffline } from '@/components/providers/PuliziaCacheOffline'
 import { ChunkErrorBoundary } from '@/components/providers/ChunkErrorBoundary'
@@ -31,6 +32,9 @@ export function RootProviders({
       {/* Loader globale: overlay client fratello del contenuto (NON un boundary
           Suspense), così non interferisce con l'hydration delle pagine. */}
       <GlobalLoader />
+      {/* L'apertura col Sindaco: solo nell'app installata, una volta per avvio. Sta a 9997, sotto il
+          pannello dei pezzi mancanti (9998) e lo sblocco biometrico (9999). */}
+      <Apertura />
       {/* Il pannello che parla quando un pezzo del programma non arriva. Sta QUI,
           accanto al loader, perché è esattamente il loader che senza di lui resta
           su «Caricamento…» per sempre: il codice che avrebbe dovuto toglierlo è

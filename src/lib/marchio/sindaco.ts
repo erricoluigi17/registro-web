@@ -52,6 +52,9 @@ const FERMO: Posa = { saluto: 0, testa: 0, respiro: 0, sale: 1, x: 0, salto: 0, 
 const mano = (a: number, b: number, t: number, v = 1.75) =>
   Math.sin((t - a) * Math.PI * 2 * v) * liscio(a, a + 0.2, t) * (1 - liscio(b - 0.25, b, t))
 
+/** Nelle aperture la scritta lo copre già dalla vita: basta metà corsa per nasconderlo. */
+const daDietroLaScritta = (su: number) => 1 - 0.546 * (1 - su)
+
 const PASSO = (Math.PI * 2) / 0.62
 
 export type Gesto = 'saluto' | 'accesso' | 'festa' | 'marcia' | 'affaccio' | 'apertura' | 'apertura-veloce'
@@ -127,17 +130,18 @@ export const GESTI: Record<Gesto, Scena> = {
       respiro: Math.sin(t * 3) * (1 - liscio(2.9, 3.7, t)),
     }),
   },
+  /** Le due aperture: sale da dietro la scritta e saluta. */
   apertura: {
     durata: 2.6,
     ciclo: false,
     ferma: 2.6,
-    posa: (t) => ({ ...FERMO, sale: molla(0.5, 0.75, t), saluto: mano(0.95, 2.2, t) }),
+    posa: (t) => ({ ...FERMO, sale: daDietroLaScritta(molla(0.5, 0.75, t)), saluto: mano(0.95, 2.2, t) }),
   },
   'apertura-veloce': {
     durata: 1.2,
     ciclo: false,
     ferma: 1.2,
-    posa: (t) => ({ ...FERMO, sale: molla(0.05, 0.5, t), saluto: mano(0.4, 1.05, t, 2) }),
+    posa: (t) => ({ ...FERMO, sale: daDietroLaScritta(molla(0.05, 0.5, t)), saluto: mano(0.4, 1.05, t, 2) }),
   },
 }
 

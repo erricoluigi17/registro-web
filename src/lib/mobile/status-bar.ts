@@ -34,6 +34,8 @@ import { logClient, nomeErrore } from '@/lib/logging/client'
 
 /** C'è una barra di brand incollata in cima, cioè dietro la fascia di sistema? */
 export function barraDiBrandInCima(doc: Document): boolean {
+    // Durante l'apertura animata davanti alla pagina c'è il crema: le icone di sistema vanno scure.
+    if (doc.documentElement.dataset.apertura) return false
     return Array.from(doc.querySelectorAll('.kv-appbar, .kv-appbar-admin')).some((b) => {
         const r = b.getBoundingClientRect()
         // `top <= 0` perché la barra è `sticky top-0` e in shell nativa ingloba

@@ -26,12 +26,15 @@ export function Sindaco({
   className = '',
   style,
   priority = false,
+  inAttesa = false,
 }: {
   gesto: Gesto
   className?: string
   style?: React.CSSProperties
   /** Per la figura che si vede all'apertura della pagina (home, accesso). */
   priority?: boolean
+  /** true → resta alla prima posa finché non torna false: è il regista a dare il via. */
+  inAttesa?: boolean
 }) {
   const [rotto, setRotto] = useState(false)
   const radice = useRef<HTMLDivElement>(null)
@@ -70,6 +73,8 @@ export function Sindaco({
       film.vaiA(scena.ferma)
       return
     }
+
+    if (inAttesa) return
 
     let vivo = true
     let pronto = false
@@ -110,7 +115,7 @@ export function Sindaco({
       document.removeEventListener('visibilitychange', aggiorna)
       film.distruggi()
     }
-  }, [gesto, rotto])
+  }, [gesto, rotto, inAttesa])
 
   const immagine = (nome: Pezzo) => {
     const [x, y, w, h] = PEZZI[nome]
