@@ -36,7 +36,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2, Search, UserPlus, UserRoundPlus } from 'lucide-react';
+import { Search, UserPlus, UserRoundPlus } from 'lucide-react';
 import { logClient } from '@/lib/logging/client';
 import { Modal } from '@/components/ui/Modal';
 import { btnClass } from '@/components/ui/Btn';
@@ -55,6 +55,7 @@ import {
     type RuoloLegame,
     type VersoLegame,
 } from './legami-api';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * Millisecondi da lasciar passare PRIMA di interrogare il server. Gli stessi 300 ms della
@@ -382,7 +383,7 @@ export function DialogoAggiungiLegame({ verso, alunnoId, parentId, nomeFisso, on
                         )}
                         {stato === 'caricamento' && (
                             <p role="status" className="flex items-center gap-2 font-maven text-[13px] text-kidville-sub">
-                                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                                <Puntini />
                                 {t('legamiCercaInCorso')}
                             </p>
                         )}
@@ -587,7 +588,7 @@ export function DialogoAggiungiLegame({ verso, alunnoId, parentId, nomeFisso, on
                     aria-disabled={!prontoAScrivere}
                     className={btnClass('primary', 'sm')}
                 >
-                    {inCorso ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <UserPlus size={14} aria-hidden="true" />}
+                    {inCorso ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <UserPlus size={14} aria-hidden="true" />}
                     {t('legamiCollega')}
                 </button>
             </div>

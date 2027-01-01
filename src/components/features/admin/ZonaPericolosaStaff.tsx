@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, Loader2, Trash2, UserMinus, UserPlus } from 'lucide-react';
+import { AlertTriangle, Trash2, UserMinus, UserPlus } from 'lucide-react';
 import { puoEliminareStaff } from '@/lib/personale/permessi-eliminazione';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * ZONA PERICOLOSA — eliminare un membro del personale, riportarlo a genitore, o
@@ -269,7 +270,7 @@ export function ZonaPericolosaStaff({ staffId, cognome, onFatto }: Props) {
 
       {caricando && (
         <p className="flex items-center gap-2 font-maven text-xs text-kidville-sub">
-          <Loader2 size={14} className="animate-spin" /> {t('zpMisuro')}
+          <Puntini /> {t('zpMisuro')}
         </p>
       )}
 
@@ -416,7 +417,7 @@ export function ZonaPericolosaStaff({ staffId, cognome, onFatto }: Props) {
                 }
                 className={CMD_ROSSO}
               >
-                {inCorso ? <Loader2 size={15} className="animate-spin" /> : null} {t('zpConferma')}
+                {inCorso ? <Puntini className="mx-[calc(7.5px-0.8em)]" /> : null} {t('zpConferma')}
               </button>
               <button type="button" onClick={() => setConferma(null)} className={CMD_NEUTRO}>
                 {t('zpAnnulla')}
@@ -488,7 +489,7 @@ export function ZonaPericolosaStaff({ staffId, cognome, onFatto }: Props) {
                 }
                 className={CMD_NEUTRO}
               >
-                {inCorso ? <Loader2 size={15} className="animate-spin" /> : null}{' '}
+                {inCorso ? <Puntini className="mx-[calc(7.5px-0.8em)]" /> : null}{' '}
                 {alunnoScelto ? t('zpConferma') : t('zpSaltaFiglio')}
               </button>
               <button type="button" onClick={() => setAncheGenitore(false)} className={CMD_NEUTRO}>

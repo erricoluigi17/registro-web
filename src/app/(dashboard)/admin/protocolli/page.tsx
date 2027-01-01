@@ -26,7 +26,7 @@ import { formatData } from '@/lib/i18n/date';
 import {
   Stamp, Inbox, Send, RefreshCw, Hash, Plus, FileText, Download, ShieldCheck,
   AlertTriangle, Search, Trash2, Ban, Link2, Paperclip, Settings2, X, FileDown,
-  FileSpreadsheet, Loader2, CheckCircle2, UploadCloud, Siren, Pencil,
+  FileSpreadsheet, CheckCircle2, UploadCloud, Siren, Pencil,
 } from 'lucide-react';
 import {
   CockpitPage, HEADER_BTN, PageHeader, StatCard, Drawer, Toolbar, CockpitSelect,
@@ -41,6 +41,8 @@ import { cx } from '@/lib/ui/cx';
 import { apriDocumento } from '@/lib/native/scarica';
 import { avvisoDocumento, baseNomeProtocollo, esportaDocumento, nomeFileProtocollo, type AvvisoDocumento } from '@/lib/ui/documento-segreteria';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Traduttore next-intl passato agli helper fuori dai componenti (stesso pattern
 // del resto del repo): il tipo del valore di ritorno di useTranslations.
@@ -161,9 +163,19 @@ const BTN_PRIMARY = 'inline-flex items-center justify-center gap-2 rounded-pill 
 const BTN_GHOST = 'inline-flex items-center gap-1.5 rounded-pill border border-kidville-line px-3 py-1.5 font-maven text-xs font-semibold text-kidville-ink/80 hover:border-kidville-green disabled:opacity-50';
 const BTN_DANGER = 'inline-flex items-center gap-1.5 rounded-pill border border-kidville-error px-3 py-1.5 font-maven text-xs font-semibold text-kidville-error hover:bg-kidville-error-soft disabled:opacity-50';
 
-function Spinner({ label }: { label?: string }) {
+function Attesa({ label }: { label?: string }) {
   const t = useTranslations('adminAltro');
-  return <div className="flex items-center gap-3 py-6"><div className="h-5 w-5 animate-spin rounded-full border-[3px] border-kidville-green/20 border-t-kidville-green" /><p className="font-maven text-sm text-kidville-sub">{label ?? t('caricamento')}</p></div>;
+  return <div className="flex items-center gap-3 py-6"><Puntini className="text-kidville-green" /><p className="font-maven text-sm text-kidville-sub">{label ?? t('caricamento')}</p></div>;
+}
+
+function ScheletroElenco() {
+  const t = useTranslations('adminAltro');
+  return (
+    <div className="w-full space-y-2 py-2">
+      <p className="sr-only">{t('caricamento')}</p>
+      {[0, 1, 2].map((i) => <Scheletro key={i} className="h-14 rounded-xl" />)}
+    </div>
+  );
 }
 
 /** Indicatore di passo del wizard "Protocolla documento". */
@@ -348,7 +360,7 @@ function ProtocolliInner() {
 
       <div className={CARD}>
         {loading ? (
-          <Spinner />
+          <ScheletroElenco />
         ) : records.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-12 text-center">
             <Stamp size={34} className="text-kidville-neutral" />
@@ -614,7 +626,7 @@ function NuovoProtocolloDrawer({ userId, categorie, recenti, onClose, onFatto }:
       </div>
 
       {errore && <div className="mb-4 flex items-start gap-2 rounded-card bg-kidville-error-soft px-3 py-2.5 font-maven text-sm text-kidville-error"><AlertTriangle size={16} className="mt-0.5 shrink-0" />{errore}</div>}
-      {busy && <div className="mb-4 flex items-center gap-2 rounded-card bg-kidville-green-soft px-3 py-2.5 font-maven text-sm text-kidville-green"><Loader2 size={16} className="animate-spin" />{busy}</div>}
+      {busy && <div className="mb-4 flex items-center gap-2 rounded-card bg-kidville-green-soft px-3 py-2.5 font-maven text-sm text-kidville-green"><Puntini />{busy}</div>}
 
       {passo === 1 && (
         // L'area tratteggiata resta cliccabile per il mouse, ma il COMANDO è il
@@ -931,7 +943,7 @@ function GeneraDocumentoDrawer({ userId, onClose, onFatto, mostraToast }: {
                 <button type="button" aria-label={t('protCambiaAlunno')} onClick={() => setAlunnoId('')}><X size={15} /></button>
               </div>
             ) : caricoAlunni ? (
-              <Spinner label={t('protCaricoAlunni')} />
+              <Attesa label={t('protCaricoAlunni')} />
             ) : (
               <>
                 <div className="relative">
@@ -971,7 +983,7 @@ function GeneraDocumentoDrawer({ userId, onClose, onFatto, mostraToast }: {
           )}
 
           <button type="button" className={BTN_PRIMARY} disabled={busy} onClick={() => void genera()}>
-            {busy ? <Loader2 size={16} className="animate-spin" /> : <Stamp size={16} />} {t('protGeneraProtocolla')}
+            {busy ? <Puntini className="mx-[calc(8px-0.8em)]" /> : <Stamp size={16} />} {t('protGeneraProtocolla')}
           </button>
           <p className="font-maven text-xs text-kidville-sub">{t('protGeneraNota')}</p>
         </div>
@@ -1199,7 +1211,7 @@ function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onCh
     <Drawer open onClose={onClose} width={560}
       title={rec ? t('protDettaglioTitolo', { numero: numeroFmt(rec.numero, rec.anno) }) : t('protRegistrazione')}
       subtitle={rec ? t('protDettaglioSubtitle', { tipo: tipoLabel(t, rec.tipo), data: dataIt(rec.data_registrazione, locale), ora: oraIt(rec.data_registrazione, locale) }) : undefined}>
-      {loading ? <Spinner /> : !rec ? (
+      {loading ? <Attesa /> : !rec ? (
         <p className="font-maven text-sm text-kidville-sub">{t('protRegistrazioneNonTrovata')}</p>
       ) : (
         <div className="flex flex-col gap-4">
@@ -1291,7 +1303,7 @@ function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onCh
               <>
                 <button type="button" className={BTN_GHOST} disabled={sostituendo} title={t('protSostituisciTitle')}
                   onClick={() => refSostituisci.current?.click()}>
-                  {sostituendo ? <Loader2 size={13} className="animate-spin" /> : <UploadCloud size={13} />} {t('protSostituisciFile')}
+                  {sostituendo ? <Puntini className="mx-[calc(6.5px-0.8em)]" /> : <UploadCloud size={13} />} {t('protSostituisciFile')}
                 </button>
                 <input ref={refSostituisci} type="file" accept=".pdf,.jpg,.jpeg,.png" className="sr-only" tabIndex={-1} aria-hidden="true"
                   onChange={(e) => { void sostituisciFile(e.target.files?.[0] ?? null); e.target.value = ''; }} />
@@ -1391,7 +1403,7 @@ function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onCh
 // ============================ Export default ============================
 export default function ProtocolliPage() {
   return (
-    <Suspense fallback={<CockpitPage><Spinner /></CockpitPage>}>
+    <Suspense fallback={<CockpitPage><ScheletroElenco /></CockpitPage>}>
       <ProtocolliInner />
     </Suspense>
   );

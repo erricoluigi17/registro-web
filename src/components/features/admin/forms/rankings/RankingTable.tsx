@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useTranslations, useLocale } from 'next-intl'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Trophy, Medal, ChevronDown, Search, Loader2, Inbox, Info,
+  Trophy, Medal, ChevronDown, Search, Inbox, Info,
   SlidersHorizontal, Gavel, FileDown,
 } from 'lucide-react'
 import { MEDAL } from '@/lib/ui/chart-colors'
@@ -20,6 +20,8 @@ import { formattaIstante } from '@/i18n/config'
 import { fileConsegnato, scaricaDocumento } from '@/lib/native/scarica'
 import { isNativeApp } from '@/lib/push/native-register'
 import { logClient, nomeErrore } from '@/lib/logging/client'
+import { Puntini } from '@/components/marchio/Puntini'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 /* ── helpers ───────────────────────────────────────────────── */
 
@@ -130,6 +132,7 @@ interface SubmissionWithModel extends RankingRow {
 
 export function RankingTable() {
   const t = useTranslations('adminModulistica')
+  const tCommon = useTranslations('common')
   const locale = useLocale()
   const [submissions, setSubmissions] = useState<SubmissionWithModel[]>([])
   const [formModels, setFormModels] = useState<{ id: string; title: string }[]>([])
@@ -344,7 +347,7 @@ export function RankingTable() {
             className="flex items-center gap-2 px-4 py-2 rounded-xl text-kidville-green text-sm font-semibold transition-all disabled:opacity-50"
             style={{ background: 'rgba(0,106,95,0.85)', border: '1px solid rgba(0,106,95,0.3)' }}
           >
-            {deliberando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Gavel className="w-4 h-4" />}
+            {deliberando ? <Puntini className="mx-[calc(8px-0.8em)]" /> : <Gavel className="w-4 h-4" />}
             {t('rnkApplicaDelibera')}
           </button>
           <a
@@ -365,8 +368,9 @@ export function RankingTable() {
 
       {/* Table */}
       {loading ? (
-        <div className="flex items-center justify-center py-28">
-          <Loader2 className="w-5 h-5 text-kidville-green animate-spin" />
+        <div className="w-full space-y-3">
+          <span className="sr-only">{tCommon('caricamento')}</span>
+          {[0, 1, 2].map((i) => <Scheletro key={i} className="h-14 rounded-xl" />)}
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-28 gap-3">

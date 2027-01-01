@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { Printer, Download, Eye, Loader2, AlertTriangle } from 'lucide-react'
+import { Printer, Download, Eye, AlertTriangle } from 'lucide-react'
 import { CockpitPage, PageHeader } from '@/components/ui/cockpit'
 import { Btn } from '@/components/ui/Btn'
 import { useCalendario } from '@/lib/context/calendario-context'
@@ -15,6 +15,7 @@ import { periodoStorico, type PeriodoStorico } from '@/lib/storici/periodi'
 import type { StatoGenerazione } from '@/lib/storici/tipi'
 import { GestioneAppartenenze } from './GestioneAppartenenze'
 import { CollegamentiStorici } from './CollegamentiStorici'
+import { Puntini } from '@/components/marchio/Puntini'
 
 interface Scuola { scuolaId: string; scuolaNome: string; sezioni: Array<{ id: string; name: string }> }
 interface Alunno { id: string; nome: string; cognome: string; archiviato_il: string | null }
@@ -116,7 +117,7 @@ export function StoriciPanel() {
   return <CockpitPage max={1200}>
     <PageHeader icon={Printer} title={t('titolo')} subtitle={t('sottotitolo')} />
     {errore && <div role="alert" className="mb-4 rounded-xl bg-kidville-error-soft p-4 font-maven text-sm text-kidville-error">{errore}</div>}
-    {caricamento ? <p role="status"><Loader2 className="animate-spin" aria-label={t('caricamento')} /></p> : <>
+    {caricamento ? <p role="status"><Puntini /><span className="sr-only">{t('caricamento')}</span></p> : <>
       <div className="grid gap-4 rounded-card bg-white p-5 shadow-sm md:grid-cols-3">
         <div className="font-maven text-sm"><label htmlFor="storici-sede">{t('sede')}</label><select id="storici-sede" className={INPUT} value={scuolaId} onChange={e => { setScuolaId(e.target.value); setDestinatario(''); setAlunni([]); setClassiStoriche([]); setDisponibili([]); setAnteprima(null) }}><option value="">{t('scegli')}</option>{scuole.map(s => <option key={s.scuolaId} value={s.scuolaId}>{s.scuolaNome}</option>)}</select></div>
         <div className="font-maven text-sm"><label htmlFor="storici-tipo">{t('destinatario')}</label><select id="storici-tipo" className={INPUT} value={tipo} onChange={e => { setTipo(e.target.value as typeof tipo); setDestinatario(''); setAnteprima(null) }}><option value="classe">{t('classe')}</option><option value="alunno">{t('alunno')}</option></select></div>
@@ -129,7 +130,7 @@ export function StoriciPanel() {
       </div>
       <div className="my-5 flex flex-wrap gap-3"><Btn type="button" onClick={() => setCategorie(CATALOGO_STORICI.filter(c => disponibili.includes(c.id)).map(c => c.id))}>{t('selezionaTutto')}</Btn><Btn type="button" onClick={() => setCategorie([])}>{t('deseleziona')}</Btn></div>
       <div className="grid gap-4 md:grid-cols-2">{gruppi.map(gruppo => <fieldset key={gruppo} className="rounded-card bg-white p-5 shadow-sm"><legend className="px-2 font-barlow text-lg font-bold text-kidville-green">{t(`gruppi.${gruppo}`)}</legend>{CATALOGO_STORICI.filter(c => c.gruppo === gruppo).map(c => <label key={c.id} className="flex min-h-11 cursor-pointer items-center gap-3 font-maven text-sm"><input type="checkbox" className="h-5 w-5 accent-kidville-green" checked={categorie.includes(c.id)} disabled={!disponibili.includes(c.id)} onChange={e => setCategorie(v => e.target.checked ? [...v, c.id] : v.filter(id => id !== c.id))} />{t(`categorie.${c.id}`)}{!disponibili.includes(c.id) && <span className="text-kidville-sub">{t('riservato')}</span>}</label>)}</fieldset>)}</div>
-      <div className="my-5 flex flex-wrap gap-3"><Btn type="button" disabled={!pronta} onClick={() => void invia(false)}>{t('verificaSelezione')}</Btn><Btn type="button" disabled={!pronta} onClick={() => void invia(true)}>{impegnato ? <Loader2 className="animate-spin" size={16} /> : <Printer size={16} />}{t('genera')}</Btn></div>
+      <div className="my-5 flex flex-wrap gap-3"><Btn type="button" disabled={!pronta} onClick={() => void invia(false)}>{t('verificaSelezione')}</Btn><Btn type="button" disabled={!pronta} onClick={() => void invia(true)}>{impegnato ? <Puntini className="mx-[calc(8px-0.8em)]" /> : <Printer size={16} />}{t('genera')}</Btn></div>
       {anteprima && <section className="mb-5 rounded-card bg-white p-5"><h2 className="font-barlow text-lg font-bold">{anteprima.titolo}</h2><p>{t('riepilogoSelezione', { alunni: anteprima.alunni, sezioni: anteprima.sezioni.length })}</p>{anteprima.avvisi.map((a, i) => <p key={i} className="mt-2 text-kidville-warn">{a}</p>)}</section>}
       <section className="mt-6"><h2 className="font-barlow text-xl font-bold text-kidville-green">{t('generazioni')}</h2><p className="mb-3 font-maven text-sm text-kidville-sub">{t('scadenza')}</p>{lavori.length === 0 && <p>{t('nessunLavoro')}</p>}<div className="grid gap-3">{lavori.map(j => <article key={j.id} className="rounded-card bg-white p-5 shadow-sm"><h3 className="font-maven font-semibold">{j.titolo} · {j.richiesta.dal} / {j.richiesta.al} · {j.richiesta.formato.toUpperCase()}</h3><p role="status">{t(`stati.${j.stato}`)} · {j.cursore}/{espandiCategorie(j.richiesta.categorie).length}</p>{j.errore && <p role="alert" className="text-kidville-error">{j.errore}</p>}{j.avvisi.length > 0 && <details className="my-2"><summary className="flex min-h-11 cursor-pointer items-center gap-2"><AlertTriangle size={16} />{t('avvertenze')}</summary>{j.avvisi.map((a, i) => <p key={i} className="mb-2 text-sm">{a}</p>)}</details>}{['completato', 'parziale'].includes(j.stato) && <div className="mt-3 flex gap-3">{j.richiesta.formato === 'pdf' && <Btn type="button" onClick={() => void file(j, true)}><Eye size={16} />{t('apri')}</Btn>}<Btn type="button" onClick={() => void file(j, false)}><Download size={16} />{t('scarica')}</Btn></div>}</article>)}</div></section>
       {scuolaId && <><GestioneAppartenenze key={`appartenenze-${scuolaId}`} scuolaId={scuolaId} alunni={alunni} sezioni={sede?.sezioni ?? []} identita={identita} /><CollegamentiStorici key={`collegamenti-${scuolaId}`} scuolaId={scuolaId} alunni={alunni} identita={identita} /></>}

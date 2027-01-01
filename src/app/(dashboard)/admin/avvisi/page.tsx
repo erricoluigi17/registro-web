@@ -14,6 +14,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
 import { scadenzaLeggibile } from '@/components/features/avvisi/dettaglio/scadenza-leggibile';
 import { formattaIstante } from '@/i18n/config';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Bacheca avvisi nel cockpit: lista full-width; il dettaglio/monitoraggio apre
 // a tutta area su /admin/avvisi/[id] (niente più drawer laterale mobile).
@@ -330,9 +331,9 @@ function AdminAvvisiInner() {
             </div>
 
             {loading ? (
-                <div className="flex items-center gap-3 rounded-card bg-kidville-white p-6 shadow-sm">
-                    <div className="h-6 w-6 animate-spin rounded-full border-[3px] border-kidville-green/20 border-t-kidville-green" />
-                    <p className="font-maven text-sm text-kidville-sub">{t('avvisiCaricamento')}</p>
+                <div className="w-full space-y-3">
+                  <p className="sr-only">{t('avvisiCaricamento')}</p>
+                  {[0, 1, 2].map((i) => <Scheletro key={i} className="h-24 rounded-card" />)}
                 </div>
             ) : avvisi.length === 0 ? (
                 <div className="rounded-card bg-kidville-white p-10 text-center shadow-sm">

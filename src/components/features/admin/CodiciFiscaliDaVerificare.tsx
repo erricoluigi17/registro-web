@@ -81,6 +81,8 @@ import { useSediAttive } from '@/lib/context/sede-context';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
 import { cx } from '@/lib/ui/cx';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 /* ─────────────────────────────────────────────────────────────────────────────
  * Il contratto della route, ricopiato QUI e non importato: `route.ts` è codice di
@@ -723,9 +725,9 @@ export function CodiciFiscaliDaVerificare({ esito, userId }: CodiciFiscaliDaVeri
     /* ── Caricamento ────────────────────────────────────────────────────────── */
     if (esito.fase === 'caricamento') {
         return (
-            <div role="status" className="flex min-h-[40vh] flex-1 flex-col items-center justify-center gap-4">
-                <div className="h-10 w-10 animate-spin rounded-full border-4 border-kidville-green/30 border-t-kidville-green" />
-                <p className="font-maven text-kidville-sub">{t('cfCaricamento')}</p>
+            <div role="status" className="w-full space-y-3">
+              <p className="sr-only">{t('cfCaricamento')}</p>
+              {[0, 1, 2].map((i) => <Scheletro key={i} className="h-20 rounded-card" />)}
             </div>
         );
     }
@@ -803,7 +805,7 @@ export function CodiciFiscaliDaVerificare({ esito, userId }: CodiciFiscaliDaVeri
                         aria-live="polite"
                         className="mb-3 flex items-center gap-2 font-maven text-[13px] text-kidville-sub"
                     >
-                        <RotateCcw size={14} className="animate-spin" aria-hidden="true" />
+                        <Puntini />
                         {t('cfRicaricando')}
                     </p>
                 )}

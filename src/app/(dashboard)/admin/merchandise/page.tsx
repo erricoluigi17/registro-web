@@ -23,6 +23,8 @@ import { apriDocumento } from '@/lib/native/scarica';
 import { avvisoDocumento, esportaDocumento, type AvvisoDocumento } from '@/lib/ui/documento-segreteria';
 import { formatEuro } from '@/lib/format/valuta';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // ============================ Tipi ============================
 type StatoRiga = 'da_ordinare' | 'ordinato' | 'arrivato' | 'consegnato' | 'annullato';
@@ -156,9 +158,14 @@ const LABEL = 'font-maven text-xs font-semibold text-kidville-ink/70';
 const BTN_PRIMARY = 'inline-flex items-center justify-center gap-2 rounded-pill bg-kidville-green px-4 py-2.5 font-barlow text-sm font-bold uppercase text-kidville-yellow transition-all active:scale-[0.98] disabled:opacity-50';
 const BTN_GHOST = 'inline-flex items-center gap-1.5 rounded-pill border border-kidville-line px-3 py-1.5 font-maven text-xs font-semibold text-kidville-ink/80 hover:border-kidville-green disabled:opacity-50';
 
-function Spinner() {
+function ScheletroElenco() {
   const t = useTranslations('adminContabilita');
-  return <div className="flex items-center gap-3 py-6"><div className="h-5 w-5 animate-spin rounded-full border-[3px] border-kidville-green/20 border-t-kidville-green" /><p className="font-maven text-sm text-kidville-muted">{t('merchCaricamento')}</p></div>;
+  return (
+    <div className="w-full space-y-2 py-2">
+      <p className="sr-only">{t('merchCaricamento')}</p>
+      {[0, 1, 2].map((i) => <Scheletro key={i} className="h-14 rounded-xl" />)}
+    </div>
+  );
 }
 function StatoBadge({ s }: { s: StatoRiga }) {
   const t = useTranslations('adminContabilita');
@@ -218,7 +225,7 @@ function OrdiniPanel({ userId, ordini, loading, reload }: { userId: string | nul
         <button type="button" className={BTN_GHOST} onClick={() => esportaMerch(userId, t('merchTitolo'), { riprova: t('merchDownloadNonRiuscito'), aggiorna: t('docNativoAggiornaApp') })}><Download size={14} /> {t('merchEsportaXLSX')}</button>
       </Toolbar>
 
-      {loading ? <Spinner /> : filtrati.length === 0 ? (
+      {loading ? <ScheletroElenco /> : filtrati.length === 0 ? (
         <EmptyState emoji="🛍️">{t('merchNessunOrdine')}</EmptyState>
       ) : (
         <div className="space-y-2">
@@ -397,7 +404,7 @@ function NuovoOrdinePanel({ userId, articoli, onCreated }: { userId: string | nu
 
       <div className="mt-4 flex items-center justify-between">
         <span className="font-maven text-sm text-kidville-muted">{t('merchTotale')} <strong className="text-kidville-ink">{euro(totale)}</strong></span>
-        <button type="button" onClick={submit} disabled={saving || !alunno || righe.length === 0} className={BTN_PRIMARY}>{saving ? <RefreshCw size={16} className="animate-spin" /> : <ShoppingBag size={16} />} {t('merchCreaOrdine')}</button>
+        <button type="button" onClick={submit} disabled={saving || !alunno || righe.length === 0} className={BTN_PRIMARY}>{saving ? <Puntini className="mx-[calc(8px-0.8em)]" /> : <ShoppingBag size={16} />} {t('merchCreaOrdine')}</button>
       </div>
       {error && <p className="mt-2 font-maven text-xs text-kidville-error">{error}</p>}
     </div>
@@ -442,7 +449,7 @@ function DaOrdinarePanel({ userId, onChanged }: { userId: string | null; onChang
     setBusy(false); load(); onChanged();
   };
 
-  if (loading) return <div className={CARD}><Spinner /></div>;
+  if (loading) return <div className={CARD}><ScheletroElenco /></div>;
   if (gruppi.length === 0) return <div className={CARD}><EmptyState emoji="🎉">{t('merchNessunaRigaOrdinare')}</EmptyState></div>;
 
   return (
@@ -515,7 +522,7 @@ function ArriviPanel({ userId, onChanged }: { userId: string | null; onChanged: 
     if (res.ok) { setSel(new Set()); load(); onChanged(); } else alert(res.error ?? t('merchOperazioneNonRiuscita'));
   };
 
-  if (loading) return <div className={CARD}><Spinner /></div>;
+  if (loading) return <div className={CARD}><ScheletroElenco /></div>;
   if (aperti.length === 0) return <div className={CARD}><EmptyState emoji="🚚">{t('merchNessunOrdineFornitore')}</EmptyState></div>;
 
   return (
@@ -719,7 +726,7 @@ function GiacenzePanel({ userId, articoli }: { userId: string | null; articoli: 
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className={CARD}>
         <p className="font-barlow mb-3 text-xs font-bold uppercase tracking-wide text-kidville-green">{t('merchGiacenzeAuto')}</p>
-        {loading ? <Spinner /> : matrice.length === 0 ? <EmptyState emoji="📦">{t('merchNessunaGiacenza')}</EmptyState> : (
+        {loading ? <ScheletroElenco /> : matrice.length === 0 ? <EmptyState emoji="📦">{t('merchNessunaGiacenza')}</EmptyState> : (
           <div className={TABLE_WRAP}>
             <table className={TABLE}>
               <thead><tr><th className={TH}>{t('merchColArticolo')}</th><th className={TH}>{t('merchColTaglia')}</th><th className={TH}>{t('merchColDisponibile')}</th><th className={TH}>{t('merchColInArrivo')}</th><th className={TH}>{t('merchColDaConsegnare')}</th></tr></thead>

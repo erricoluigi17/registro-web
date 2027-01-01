@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
-import { Loader2, Flag, ShieldAlert, CheckCircle2, Inbox } from 'lucide-react';
+import { Flag, ShieldAlert, CheckCircle2, Inbox } from 'lucide-react';
 import { CockpitSelect } from '@/components/ui/cockpit';
 import { cx } from '@/lib/ui/cx';
 import { formattaIstante } from '@/i18n/config';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // =============================================================================
 // Coda di moderazione (C5 §2 — pannello Direzione).
@@ -135,8 +137,9 @@ export function SegnalazioniPanel({ userId }: { userId: string }) {
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 p-6 font-maven text-sm text-kidville-muted">
-          <Loader2 className="animate-spin" size={16} /> {t('modCaricamento')}
+        <div className="w-full space-y-3">
+          <span className="sr-only">{t('modCaricamento')}</span>
+          {[0, 1, 2].map((i) => <Scheletro key={i} className="h-16 rounded-2xl" />)}
         </div>
       ) : list.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-kidville-line bg-kidville-white/60 p-10 text-center">
@@ -218,7 +221,7 @@ export function SegnalazioniPanel({ userId }: { userId: string }) {
                       onClick={() => aggiorna('in_lavorazione')}
                       className="rounded-pill border border-kidville-info px-4 py-2 font-barlow text-sm font-bold uppercase tracking-wide text-kidville-info hover:bg-kidville-info-soft disabled:opacity-50"
                     >
-                      {busy ? <Loader2 size={14} className="animate-spin" /> : t('modPrendiInCarico')}
+                      {busy ? <span className="inline-grid place-items-center"><span className="col-start-1 row-start-1 opacity-0">{t('modPrendiInCarico')}</span><Puntini className="col-start-1 row-start-1" /></span> : t('modPrendiInCarico')}
                     </button>
                   )}
                   {sel.stato !== 'chiusa' && (
@@ -227,7 +230,7 @@ export function SegnalazioniPanel({ userId }: { userId: string }) {
                       onClick={() => aggiorna('chiusa')}
                       className="rounded-pill bg-kidville-green px-5 py-2 font-barlow text-sm font-black uppercase tracking-wider text-kidville-white hover:bg-kidville-green-dark disabled:opacity-50"
                     >
-                      {busy ? <Loader2 size={14} className="animate-spin" /> : t('modChiudi')}
+                      {busy ? <span className="inline-grid place-items-center"><span className="col-start-1 row-start-1 opacity-0">{t('modChiudi')}</span><Puntini className="col-start-1 row-start-1" /></span> : t('modChiudi')}
                     </button>
                   )}
                 </div>

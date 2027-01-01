@@ -4,10 +4,11 @@ import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'framer-motion';
-import { User, Users, Plus, Heart, ShieldCheck, Trash2, Save, Loader2, CheckCircle2, XCircle, ArrowRight, RefreshCw } from 'lucide-react';
+import { User, Users, Plus, Heart, ShieldCheck, Trash2, Save, CheckCircle2, XCircle, ArrowRight, RefreshCw } from 'lucide-react';
 import { ScrollableStudentForm, type StudentFormHandle } from './ScrollableStudentForm';
 import { ScrollableAdultForm, type AdultFormHandle } from './ScrollableAdultForm';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { Puntini } from '@/components/marchio/Puntini';
 
 interface TabDef {
     id: string;
@@ -247,7 +248,7 @@ export function FamilyRegistryManager() {
                     disabled={saving}
                     className="flex items-center gap-2 px-6 py-3 rounded-pill bg-kidville-green text-kidville-yellow font-barlow font-black uppercase text-sm transition-transform hover:bg-kidville-green-dark active:scale-95 shadow-lg disabled:opacity-50 disabled:pointer-events-none"
                 >
-                    {saving ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
+                    {saving ? <Puntini className="mx-[calc(9px-0.8em)]" /> : <Save size={18} />}
                     {saving ? tr('familySalvataggio') : tr('familySalvaAnagrafica')}
                 </button>
             </div>

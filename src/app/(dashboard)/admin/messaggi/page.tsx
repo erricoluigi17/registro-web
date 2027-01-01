@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
-import { MessageCircle, Users, Send, Loader2, Eye, Search, ScrollText, BellOff } from 'lucide-react';
+import { MessageCircle, Users, Send, Eye, Search, ScrollText, BellOff } from 'lucide-react';
 import { CockpitPage, CockpitSelect, PageHeader, Tabs } from '@/components/ui/cockpit';
 import { useSessionIdentity } from '@/lib/auth/use-session-identity';
 import { useSediAttive } from '@/lib/context/sede-context';
@@ -19,6 +19,7 @@ import { formattaIstante } from '@/i18n/config';
 import { logClient, nomeErrore, type CampoValore } from '@/lib/logging/client';
 import { RettificaMessaggio, type RettificaChat } from '@/components/features/admin/storici/RettificaMessaggio';
 import { LinkStorici } from '@/components/features/admin/storici/LinkStorici';
+import { Puntini } from '@/components/marchio/Puntini';
 
 interface OversightThread {
   id: string;
@@ -432,7 +433,7 @@ function MessaggiInner() {
           {/* Elenco genitori */}
           <div className="rounded-card bg-kidville-white p-3 shadow-sm max-h-[70vh] overflow-y-auto">
             {loadingContatti ? (
-              <p className="font-maven text-sm text-kidville-muted flex items-center gap-2 p-2"><Loader2 size={14} className="animate-spin" /> {t('caricamento')}</p>
+              <p className="font-maven text-sm text-kidville-muted flex items-center gap-2 p-2"><Puntini /> {t('caricamento')}</p>
             ) : contatti.length === 0 ? (
               <p className="font-maven text-sm text-kidville-muted p-2">{t('messaggiNessunGenitore')}</p>
             ) : contatti.map(c => (
@@ -494,7 +495,7 @@ function MessaggiInner() {
                     className="flex-1 border-2 border-kidville-line rounded-pill px-4 py-2 font-maven text-sm focus:outline-none focus:border-kidville-green"
                   />
                   <button onClick={invia} disabled={sending || !composer.trim() || !chatThreadId} aria-label={t('messaggiInviaAria')} aria-busy={sending} className="flex h-10 w-10 items-center justify-center rounded-full bg-kidville-green text-white disabled:opacity-50">
-                    {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                    {sending ? <Puntini /> : <Send size={16} />}
                   </button>
                 </div>
                 {/* «Con i genitori»: la segreteria scrive e legge come una maestra, e dalla foto a
@@ -568,7 +569,7 @@ function MessaggiInner() {
             <div className="rounded-card bg-kidville-white p-3 shadow-sm max-h-[70vh] overflow-y-auto">
               {qCercata.length >= 3 ? (
                 cercando ? (
-                  <p className="flex items-center gap-2 p-2 font-maven text-sm text-kidville-sub"><Loader2 size={14} className="animate-spin" /> {t('messaggiCercaInCorso')}</p>
+                  <p className="flex items-center gap-2 p-2 font-maven text-sm text-kidville-sub"><Puntini /> {t('messaggiCercaInCorso')}</p>
                 ) : erroreRicerca ? (
                   <p role="alert" className="rounded-2xl bg-kidville-error-soft px-3 py-2 font-maven text-sm text-kidville-error-strong">{erroreRicerca}</p>
                 ) : (
@@ -594,7 +595,7 @@ function MessaggiInner() {
               ) : q.trim().length > 0 ? (
                 <p className="p-2 font-maven text-sm text-kidville-sub">{t('messaggiCercaMinimo')}</p>
               ) : loadingThreads ? (
-                <p className="font-maven text-sm text-kidville-muted flex items-center gap-2 p-2"><Loader2 size={14} className="animate-spin" /> {t('caricamento')}</p>
+                <p className="font-maven text-sm text-kidville-muted flex items-center gap-2 p-2"><Puntini /> {t('caricamento')}</p>
               ) : threads.length === 0 ? (
                 <p className="font-maven text-sm text-kidville-muted p-2">{t('messaggiNessunaConversazione')}</p>
               ) : threads.map(t => (

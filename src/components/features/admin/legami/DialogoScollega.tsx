@@ -44,9 +44,10 @@
  */
 
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, Loader2, ShieldCheck, Unlink, Unplug } from 'lucide-react';
+import { AlertTriangle, ShieldCheck, Unlink, Unplug } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { btnClass } from '@/components/ui/Btn';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /** Il codice con cui la rotta dichiara la protezione dell'ultimo adulto. */
 export const CODICE_ULTIMO_GENITORE = 'LEGAME_ULTIMO_GENITORE';
@@ -155,7 +156,7 @@ export function DialogoScollega({ nomeAdulto, nomeBambino, inCorso, errore, onCo
                         aria-disabled={inCorso}
                         className={btnClass('danger', 'sm')}
                     >
-                        {inCorso ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Unlink size={14} aria-hidden="true" />}
+                        {inCorso ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <Unlink size={14} aria-hidden="true" />}
                         {t('legamiScollegaConferma')}
                     </button>
                 )}

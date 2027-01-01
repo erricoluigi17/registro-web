@@ -14,6 +14,7 @@ import { etichettaDestinatario, type ClasseNota } from '@/lib/avvisi/destinatari
 import { scadenzaLeggibile } from '@/components/features/avvisi/dettaglio/scadenza-leggibile';
 import { formattaIstante } from '@/i18n/config';
 import { apriLinkNellApp } from '@/lib/ui/apri-documento-firmato';
+import { Puntini } from '@/components/marchio/Puntini';
 
 // Dettaglio avviso a tutta area contenuto (sidebar e header del cockpit
 // restano): testo dell'avviso + monitoraggio letture/adesioni condiviso
@@ -125,7 +126,7 @@ function AdminAvvisoDetailInner() {
 
             {loading ? (
                 <div className="flex items-center gap-3 rounded-card bg-kidville-white p-6 shadow-sm">
-                    <div className="h-6 w-6 animate-spin rounded-full border-[3px] border-kidville-green/20 border-t-kidville-green" />
+                    <Puntini className="text-kidville-green" />
                     <p className="font-maven text-sm text-kidville-muted">{t('avvisiDettaglioCaricamento')}</p>
                 </div>
             ) : errore || !avviso ? (

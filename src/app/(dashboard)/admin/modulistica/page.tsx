@@ -30,6 +30,7 @@ import { downloadSignedForm, prepareSignedForm } from '@/lib/forms/signed-downlo
 import type { AuthorizationState } from '@/lib/forms/authorization-status';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { fileConsegnato, scaricaDocumento } from '@/lib/native/scarica';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 type FormType = 'sondaggio' | 'gradimento' | 'autorizzazione';
 
@@ -596,16 +597,16 @@ function ModulisticaInner() {
       ) : activeTab === 'prestampati' ? (
         <PrestampatiSegreteria />
       ) : sediLoading ? (
-        <div className="flex-1 flex flex-col items-center justify-center min-h-[40vh] gap-3">
-          <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
-          <p className="font-maven text-kidville-muted">{t('modCaricamento')}</p>
+        <div className="w-full space-y-3">
+          <p className="sr-only">{t('modCaricamento')}</p>
+          {[0, 1, 2].map((i) => <Scheletro key={i} className="h-20 rounded-card" />)}
         </div>
       ) : !sedeCorrente ? (
         <SedeNotice cosa={t('modSedeNoticeCosa')} />
       ) : isLoading ? (
-        <div className="flex-1 flex flex-col items-center justify-center min-h-[40vh] gap-3">
-          <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
-          <p className="font-maven text-kidville-muted">{t('modCaricamento')}</p>
+        <div className="w-full space-y-3">
+          <p className="sr-only">{t('modCaricamento')}</p>
+          {[0, 1, 2].map((i) => <Scheletro key={i} className="h-20 rounded-card" />)}
         </div>
       ) : (
         <>

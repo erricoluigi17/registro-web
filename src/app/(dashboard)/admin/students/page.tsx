@@ -20,6 +20,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
 import { fileConsegnato, scaricaDocumento } from '@/lib/native/scarica';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 type TipoVista = 'child' | 'adult' | 'sections' | 'staff' | 'codici' | 'archiviati' | 'inarrivo';
 
@@ -565,12 +566,7 @@ function AdminStudentsInner() {
   };
 
   if (isLoading) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
-        <p className="font-maven text-kidville-muted">{t('caricamentoAnagrafica')}</p>
-      </div>
-    );
+    return <AttesaAnagrafica />;
   }
 
   return (
@@ -859,15 +855,19 @@ function AdminStudentsInner() {
   );
 }
 
-export default function AdminStudentsPage() {
+function AttesaAnagrafica() {
   const t = useTranslations('adminStudents');
   return (
-    <Suspense fallback={
-      <div className="flex-1 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
-        <p className="font-maven text-kidville-muted">{t('caricamentoAnagrafica')}</p>
-      </div>
-    }>
+    <div className="w-full flex-1 space-y-3 p-4 md:p-8">
+      <p className="sr-only">{t('caricamentoAnagrafica')}</p>
+      {[0, 1, 2].map((i) => <Scheletro key={i} className="h-16 rounded-card" />)}
+    </div>
+  );
+}
+
+export default function AdminStudentsPage() {
+  return (
+    <Suspense fallback={<AttesaAnagrafica />}>
       <AdminStudentsInner />
     </Suspense>
   );

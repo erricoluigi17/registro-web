@@ -10,6 +10,7 @@ import { TaskForm } from '@/components/features/teacher/tasks/TaskForm';
 import { TaskEditModal } from '@/components/features/teacher/tasks/TaskEditModal';
 import { TaskResolutionModal } from '@/components/features/teacher/tasks/TaskResolutionModal';
 import { useTasks, type TasksTab } from '@/components/features/teacher/tasks/useTasks';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Attività/task interni dello staff nel cockpit (segreteria/direzione): stesso
 // data-layer del docente (hook useTasks, endpoint /api/tasks*) con UI desktop.
@@ -70,9 +71,9 @@ function AdminCompitiInner() {
       <Tabs value={activeTab} options={tabOptions} onChange={(id) => setActiveTab(id as TasksTab)} />
 
       {loading ? (
-        <div className="flex items-center gap-3 rounded-card bg-kidville-white p-6 shadow-sm">
-          <div className="h-6 w-6 animate-spin rounded-full border-[3px] border-kidville-green/20 border-t-kidville-green" />
-          <p className="font-maven text-sm text-kidville-muted">{tr('compitiCaricamento')}</p>
+        <div className="w-full space-y-3">
+          <p className="sr-only">{tr('compitiCaricamento')}</p>
+          {[0, 1, 2].map((i) => <Scheletro key={i} className="h-20 rounded-card" />)}
         </div>
       ) : tasks.length === 0 ? (
         <div className="rounded-card bg-kidville-white p-10 text-center shadow-sm">

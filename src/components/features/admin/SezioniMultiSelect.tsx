@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { Puntini } from '@/components/marchio/Puntini';
 
 // Selettore multiplo di sezioni reale, alimentato da /api/admin/sections/scoped
 // (scope-safe per ruolo). Il valore sono i NOMI delle sezioni, coerente con lo
@@ -47,7 +47,7 @@ export function SezioniMultiSelect({
   if (loading) {
     return (
       <span className="inline-flex items-center gap-2 font-maven text-sm text-kidville-sub">
-        <Loader2 size={14} className="animate-spin" /> {t('multiCaricamento')}
+        <Puntini /> {t('multiCaricamento')}
       </span>
     );
   }

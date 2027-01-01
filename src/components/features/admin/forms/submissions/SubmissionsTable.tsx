@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useTranslations, useLocale } from 'next-intl'
 import { motion } from 'framer-motion'
 import {
-  FileText, Table2, Search, ChevronDown, Download, Loader2, Inbox,
+  FileText, Table2, Search, ChevronDown, Download, Inbox,
 } from 'lucide-react'
 import type { FormSubmissionStatus } from '@/types/database.types'
 import {
@@ -15,6 +15,7 @@ import {
 import { formattaIstante } from '@/i18n/config'
 import { scaricaCompilazionePdf, scaricaCompilazioniXlsx } from './scarica-compilazioni'
 import { logClient, nomeErrore } from '@/lib/logging/client'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 const STATUS_LABEL_KEYS: Record<FormSubmissionStatus, string> = {
   draft: 'statusBozza',
@@ -30,6 +31,7 @@ const STATUS_COLORS: Record<FormSubmissionStatus, string> = {
 
 export function SubmissionsTable() {
   const t = useTranslations('adminModulistica')
+  const tCommon = useTranslations('common')
   const locale = useLocale()
   const userId = useSearchParams().get('userId') ?? ''
   const [submissions, setSubmissions] = useState<SubmissionRow[]>([])
@@ -260,8 +262,9 @@ export function SubmissionsTable() {
 
       {/* Table */}
       {loading ? (
-        <div className="flex items-center justify-center py-28">
-          <Loader2 className="w-5 h-5 text-kidville-green animate-spin" />
+        <div className="w-full space-y-3">
+          <span className="sr-only">{tCommon('caricamento')}</span>
+          {[0, 1, 2].map((i) => <Scheletro key={i} className="h-14 rounded-xl" />)}
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-28 gap-3">

@@ -99,7 +99,11 @@ const dopoLeSezioni = (vuoto: unknown) => (url: string, esito: Esito) =>
 
 const CASI: Caso[] = [
   { nome: 'avvisi', monta: () => <AvvisiPage />, risposta: semplice([]) },
-  { nome: 'compiti', monta: () => <CompitiPage />, risposta: semplice([]) },
+  {
+    nome: 'compiti',
+    monta: () => <CompitiPage />,
+    risposta: (url, esito) => (url.includes('/api/tasks/meta') ? Promise.resolve(ok({ staff: [] })) : esitoDi(esito, [])),
+  },
   { nome: 'armadietto, giornata', monta: () => <ArmadiettoPage />, risposta: dopoLeSezioni([]) },
   { nome: 'merchandise', monta: () => <MerchandisePage />, risposta: semplice([]) },
   { nome: 'protocolli', monta: () => <ProtocolliPage />, risposta: semplice([]) },
@@ -172,7 +176,7 @@ describe('armadietto, scheda mensile', () => {
     prepara(caso, esito)
     const { container } = render(caso.monta())
     await waitFor(() => expect(attese(container)).toHaveLength(0))
-    fireEvent.click(screen.getByRole('tab', { name: /mensil/i }))
+    fireEvent.click(screen.getByText('Mensile'))
     await waitFor(() => expect(attese(container)).toHaveLength(esito === 'attesa' ? 3 : 0))
   })
 })

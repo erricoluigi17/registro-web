@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { BellOff, Loader2 } from 'lucide-react';
+import { BellOff } from 'lucide-react';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * «MAESTRE CHE NON RICEVONO LE NOTIFICHE» — la scheda della Direzione (C2).
@@ -174,7 +175,7 @@ export function DocentiSenzaNotifiche() {
       <div className="rounded-card bg-kidville-white p-3 shadow-sm">
         {caricamento ? (
           <p role="status" className="flex items-center gap-2 p-2 font-maven text-sm text-kidville-sub">
-            <Loader2 size={14} className="animate-spin" aria-hidden="true" /> {t('caricamento')}
+            <Puntini /> {t('caricamento')}
           </p>
         ) : errore ? (
           <p role="alert" className="rounded-2xl bg-kidville-error-soft px-3 py-2 font-maven text-sm text-kidville-error-strong">

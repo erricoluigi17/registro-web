@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
-import { Loader2, Eye, Search, ListChecks, Download } from 'lucide-react';
+import { Eye, Search, ListChecks, Download } from 'lucide-react';
 import { CockpitSelect } from '@/components/ui/cockpit';
 import { formattaIstante } from '@/i18n/config';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * Il registro delle letture di vigilanza — visibile SOLO alla Direzione.
@@ -167,7 +168,7 @@ export function RegistroVigilanza() {
       <div className="rounded-card bg-kidville-white p-3 shadow-sm">
         {caricamento ? (
           <p className="flex items-center gap-2 p-2 font-maven text-sm text-kidville-sub">
-            <Loader2 size={14} className="animate-spin" /> {t('caricamento')}
+            <Puntini /> {t('caricamento')}
           </p>
         ) : errore ? (
           <p role="alert" className="rounded-2xl bg-kidville-error-soft px-3 py-2 font-maven text-sm text-kidville-error-strong">{errore}</p>

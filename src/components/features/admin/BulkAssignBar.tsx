@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Users, ChevronDown, UtensilsCrossed } from 'lucide-react';
+import { Puntini } from '@/components/marchio/Puntini';
 
 interface Props {
     selectedCount: number;
@@ -101,7 +102,10 @@ export function BulkAssignBar({
                     className="h-10 px-5 rounded-pill bg-kidville-yellow text-kidville-green font-barlow font-black uppercase tracking-wide text-sm hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center gap-2"
                 >
                     {isAssigning ? (
-                        <div className="w-4 h-4 border-2 border-kidville-green/40 border-t-kidville-green rounded-full animate-spin" />
+                      <span className="inline-grid place-items-center">
+                        <span className="col-start-1 row-start-1 opacity-0">{t('bulkAssegna')}</span>
+                        <Puntini className="col-start-1 row-start-1" />
+                      </span>
                     ) : (
                         t('bulkAssegna')
                     )}

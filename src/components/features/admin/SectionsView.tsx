@@ -4,9 +4,11 @@ import { LIMITE_ELENCO_ALUNNI } from '@/lib/api/paginazione';
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { LayoutGrid, User, GraduationCap, Baby, BookOpen, Plus, ChevronRight, Loader2 } from 'lucide-react';
+import { LayoutGrid, User, GraduationCap, Baby, BookOpen, Plus, ChevronRight } from 'lucide-react';
 import { SedeIcon } from '@/components/ui/SedeIcon';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Griglia sezioni dell'anagrafica: le sedi/sezioni arrivano dai plessi
 // consentiti (/api/admin/sections/scoped, niente scuola hardcoded) e il
@@ -59,6 +61,7 @@ const livelloLabelKey = (tipo: string) =>
 
 export function SectionsView() {
     const t = useTranslations('adminStudents');
+    const tCommon = useTranslations('common');
     const [scuole, setScuole] = useState<ScuolaScoped[]>([]);
     const [students, setStudents] = useState<Student[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -148,8 +151,9 @@ export function SectionsView() {
 
     if (isLoading) {
         return (
-            <div className="flex items-center justify-center py-20">
-                <Loader2 className="animate-spin text-kidville-green" size={32} />
+            <div className="w-full space-y-3">
+              <span className="sr-only">{tCommon('caricamento')}</span>
+              {[0, 1, 2].map((i) => <Scheletro key={i} className="h-20 rounded-card" />)}
             </div>
         );
     }
@@ -219,7 +223,7 @@ export function SectionsView() {
                             disabled={isCreating || !newSectionName.trim() || !newSectionScuola}
                             className="px-6 py-3 bg-kidville-green text-kidville-yellow rounded-pill font-barlow font-extrabold uppercase tracking-[0.03em] transition-transform hover:bg-kidville-green-dark active:scale-95 disabled:opacity-50 disabled:pointer-events-none flex items-center gap-2"
                         >
-                            {isCreating ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
+                            {isCreating ? <Puntini className="mx-[calc(8px-0.8em)]" /> : <Plus size={16} />}
                             {t('secCrea')}
                         </button>
                     </div>

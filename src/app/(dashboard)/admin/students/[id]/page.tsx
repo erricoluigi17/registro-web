@@ -3,13 +3,14 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { CockpitPage } from '@/components/ui/cockpit';
 import { StudentDetailPanel } from '@/components/features/admin/StudentDetailPanel';
 import { ParentDetailPanel } from '@/components/features/admin/ParentDetailPanel';
 import { StaffDetailPanel, type TabScheda } from '@/components/features/admin/StaffDetailPanel';
 import { LinkStorici } from '@/components/features/admin/storici/LinkStorici';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
+import { Puntini } from '@/components/marchio/Puntini';
 
 // Scheda anagrafica a TUTTA AREA (sidebar + TopBar del cockpit restano). Sostituisce
 // il pannello laterale (drawer) che si apriva sopra la lista: apertura full-screen,
@@ -32,6 +33,7 @@ interface StudentRecord { id: string; nome?: string; cognome?: string; [k: strin
 
 function AnagraficaDetailInner() {
     const t = useTranslations('adminStudents');
+    const tCommon = useTranslations('common');
     const tAnno = useTranslations('annoFamiglia');
     const params = useParams<{ id: string }>();
     const search = useSearchParams();
@@ -244,7 +246,7 @@ function AnagraficaDetailInner() {
             <CockpitPage max={960}>
                 {Back}
                 <div className="flex items-center justify-center py-24">
-                    <Loader2 className="animate-spin text-kidville-green" size={32} />
+                    <Puntini className="text-2xl text-kidville-green" /><span className="sr-only">{tCommon('caricamento')}</span>
                 </div>
             </CockpitPage>
         );
@@ -297,12 +299,13 @@ function AnagraficaDetailInner() {
 }
 
 export default function AnagraficaDetailPage() {
+    const tCommon = useTranslations('common');
     return (
         <Suspense
             fallback={
                 <CockpitPage max={960}>
                     <div className="flex items-center justify-center py-24">
-                        <Loader2 className="animate-spin text-kidville-green" size={32} />
+                        <Puntini className="text-2xl text-kidville-green" /><span className="sr-only">{tCommon('caricamento')}</span>
                     </div>
                 </CockpitPage>
             }
