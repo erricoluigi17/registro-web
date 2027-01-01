@@ -1,3 +1,23 @@
+## 🟡 Changelog — 2027-01-01 · Animazioni di marchio, terza consegna: il puntino (ramo `animazioni-puntino`)
+
+**Stato.** 🟡 In attesa del sì del titolare. Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-3-puntino.md`. Segue l'ultima consegna, le rotelline.
+
+**Perché.** Il puntino giallo della «i» diventa il segno dei piccoli gesti: dove sei, cosa è stato salvato, cosa è arrivato.
+
+**Cosa cambia.**
+- **Menu in basso:** il puntino salta sulla voce aperta. Il collegamento parte al primo tocco.
+- **Moduli a passi:** il puntino cammina da un passo all'altro; il «Passo N di M» a parole resta.
+- **Avvisi a comparsa:** un solo aspetto per tutti (`Avviso`), con spunta, punto esclamativo o nota secondo l'esito. Tolti i simboli ✅ ❌ ⚠ dai testi.
+- **Appello:** il puntino cade sul bambino appena il server conferma.
+- **Finestre, elenchi, chat e campanella:** entrata breve della finestra, righe che arrivano in fila al primo caricamento, bolla del messaggio appena inviato, campanella che dondola quando arriva un avviso nuovo.
+- **Attese:** scheletri con la fascia gialla.
+
+**Corretto insieme.** Nell'appello 0-6, cambiando giorno con un salvataggio in viaggio, la risposta cambiava a schermo la riga del giorno sbagliato. Ora vale solo per il suo giorno (`AppelloGiornaliero.tsx`, test `appello-06-cambio-giorno.test.tsx`).
+
+**Test.** `__tests__/components/marchio/`, `__tests__/architecture/scheletri-di-marchio.test.ts`.
+
+**Prove.** Browser a 360, 390 e 1280 px, contrasto alto, «riduci movimento»; con il processore rallentato quattro volte nessun fotogramma oltre 33 millisecondi. **Non provato su un telefono vero**, né con un utente entrato davvero.
+
 ## ✍️ Changelog — 2027-01-01 · Animazioni di marchio, seconda consegna: la scritta (ramo `animazioni-scritta`)
 
 **Stato.** 🟡 In attesa del sì del titolare. Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-2-scritta.md`. Seguono il puntino e le rotelline.
