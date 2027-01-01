@@ -20,7 +20,7 @@
 
 ## ✍️ Changelog — 2027-01-01 · Animazioni di marchio, seconda consegna: la scritta (ramo `animazioni-scritta`)
 
-**Stato.** 🟡 In attesa del sì del titolare. Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-2-scritta.md`. Seguono il puntino e le rotelline.
+**Stato.** ✅ In produzione dal 01/01/2027 (PR #357, `b28a721e`). Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-2-scritta.md`. Seguono il puntino e le rotelline.
 
 **Perché.** Conferme, errori, pagine non trovate e caricamenti usavano icone generiche. Ora li racconta la scritta Kidville.
 
