@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
-import { FileText, Loader2, X, Pencil } from 'lucide-react';
+import { FileText, X, Pencil } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Badge } from '@/components/ui/Badge';
 import { cx } from '@/lib/ui/cx';
@@ -41,6 +41,7 @@ import type { ScartoFattura } from '@/lib/pagamenti/scarico-fattura';
 import { FatturaDocumenti } from '@/components/features/pagamenti/FatturaDocumenti';
 import { CODA_FATTURE_HREF } from '@/components/features/admin/admin-nav-config';
 import { azioneConCoda } from '@/lib/pagamenti/fatturazione-riga';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * PERCHÉ LO SDI HA RESPINTO IL DOCUMENTO — la sola resa, per i QUATTRO punti che la usano.
@@ -528,7 +529,7 @@ export function FatturaButton({ pagamentoId, userId, fatturaStato, codaStato, on
         : stato === 'in_attesa'
             ? (
                 <Badge tone="warn" title={t('fatBtn_attesa_title')}>
-                    <Loader2 size={12} className="animate-spin" /> {t('fatBtn_attesa_sdi')}
+                    <Puntini className="mx-[calc(6px-0.8em)]" /> {t('fatBtn_attesa_sdi')}
                 </Badge>
             )
             : (
@@ -781,7 +782,7 @@ export function FatturaButton({ pagamentoId, userId, fatturaStato, codaStato, on
                                 un'emissione riuscita: sarebbe una SECONDA fattura vera per la
                                 stessa retta. */}
                             <button onClick={emetti} disabled={emettiBloccato} className={cx(BTN_PRIMARY, 'flex-1')}>
-                                {busy ? <Loader2 size={14} className="animate-spin" /> : null} {t('fatBtn_emetti')}
+                                {busy ? <Puntini className="mx-[calc(7px-0.8em)]" /> : null} {t('fatBtn_emetti')}
                             </button>
                         </div>
                     </motion.div>

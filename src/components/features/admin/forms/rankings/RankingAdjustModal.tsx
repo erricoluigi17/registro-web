@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { AnimatePresence, motion } from 'framer-motion'
-import { X, Plus, Minus, Loader2, ScrollText } from 'lucide-react'
+import { X, Plus, Minus, ScrollText } from 'lucide-react'
+import { Puntini } from '@/components/marchio/Puntini'
 
 export interface ManualAdjustment {
   delta: number
@@ -310,7 +311,7 @@ export function RankingAdjustModal({ submission, label, onClose, onApplied }: Pr
                   className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-kidville-green text-sm font-medium transition-all disabled:opacity-50"
                   style={{ background: 'rgba(0,106,95,0.8)', border: '1px solid rgba(0,106,95,0.25)' }}
                 >
-                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {saving && <Puntini className="mx-[calc(8px-0.8em)]" />}
                   {t('radjApplica')}
                 </button>
               </div>

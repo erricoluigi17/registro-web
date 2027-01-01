@@ -26,7 +26,7 @@
 import { useEffect, useState } from 'react';
 import Link, { useLinkStatus } from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
-import { ArrowRight, CalendarCheck, Loader2 } from 'lucide-react';
+import { ArrowRight, CalendarCheck } from 'lucide-react';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { useSediAttive } from '@/lib/context/sede-context';
 import { useCalendario } from '@/lib/context/calendario-context';
@@ -44,6 +44,7 @@ import {
   type StatoTappa,
   type Tappa,
 } from './anno-prossimo';
+import { Puntini } from '@/components/marchio/Puntini';
 
 const RUOLI = new Set(['admin', 'coordinator', 'segreteria']);
 
@@ -113,7 +114,7 @@ function SegnoCaricamento() {
         {pending ? t('preparaCaricamento') : ''}
       </span>
       {pending ? (
-        <Loader2 size={16} aria-hidden="true" className="animate-spin text-kidville-green motion-reduce:animate-none" />
+        <Puntini className="mx-[calc(8px-0.8em)] text-kidville-green" />
       ) : (
         <ArrowRight size={16} aria-hidden="true" className="text-kidville-neutral/60 transition-all group-hover:translate-x-1 group-hover:text-kidville-green" />
       )}

@@ -4,7 +4,7 @@ import { LIMITE_ELENCO_ALUNNI } from '@/lib/api/paginazione';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { useDateFormat } from '@/lib/i18n/date';
-import { Layers, RefreshCw } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import { SaveCheck } from '@/components/ui/SaveConfirmation';
 import { cx } from '@/lib/ui/cx';
 import { formatEuro } from '@/lib/format/valuta';
@@ -19,6 +19,7 @@ import { ScegliMetodiAmmessi } from './ScegliMetodiAmmessi';
 import { useAnnoDi } from '@/lib/context/calendario-context';
 import { oggiFiscaleISO } from '@/lib/format/fiscal-date';
 import { etichettaAnno } from '@/lib/anno-scolastico';
+import { Puntini } from '@/components/marchio/Puntini';
 
 const GC_INPUT = 'w-full rounded-input border-[1.5px] border-kidville-line bg-kidville-white px-3 py-2 font-maven text-sm text-kidville-ink outline-none transition-colors focus:border-kidville-green focus:ring-2 focus:ring-kidville-green/15';
 const GC_SELECT = `${GC_INPUT} cursor-pointer hover:border-kidville-green/50`;
@@ -314,7 +315,7 @@ export function GeneratoreCategoria({ userId, scuolaId }: Props) {
             {!anteprima ? (
 
                 <button onClick={caricaAnteprima} disabled={loading} className={GC_BTN_PRIMARY}>
-                    {loading ? <RefreshCw size={15} className="animate-spin" /> : <Layers size={15} />}
+                    {loading ? <Puntini className="mx-[calc(7.5px-0.8em)]" /> : <Layers size={15} />}
                     {t('gencAnteprima')} ({target.length} {t('gencAlunni')})
                 </button>
             ) : (
@@ -324,7 +325,7 @@ export function GeneratoreCategoria({ userId, scuolaId }: Props) {
                         {t('gencModifica')}
                     </button>
                     <button onClick={genera} disabled={loading || anteprima.candidati.length === 0} className={GC_BTN_PRIMARY}>
-                        {loading ? <RefreshCw size={15} className="animate-spin" /> : <Layers size={15} />}
+                        {loading ? <Puntini className="mx-[calc(7.5px-0.8em)]" /> : <Layers size={15} />}
                         {t('gencConfermaGenerazione')} ({anteprima.candidati.length})
                     </button>
                 </div>

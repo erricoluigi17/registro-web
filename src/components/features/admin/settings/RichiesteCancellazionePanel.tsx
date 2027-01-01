@@ -2,10 +2,12 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2, UserX, Trash2, AlertTriangle, MailWarning } from 'lucide-react';
+import { UserX, Trash2, AlertTriangle, MailWarning } from 'lucide-react';
 import { cx } from '@/lib/ui/cx';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
 import { AvvisoOblio, type ContiOblio, type StatoMisuraOblio } from './AvvisoOblio';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Pannello «Richieste di cancellazione account» (App Store 5.1.1(v) + GDPR art. 17).
 // Il genitore avvia la richiesta dall'app; qui la Direzione la evade: anonimizza il
@@ -158,8 +160,9 @@ export function RichiesteCancellazionePanel({ userId }: { userId: string }) {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 p-6 font-maven text-sm text-kidville-muted">
-        <Loader2 className="animate-spin" size={16} /> {t('richiesteLoading')}
+      <div className="space-y-3">
+        <span className="sr-only">{t('richiesteLoading')}</span>
+        {[0, 1, 2].map((i) => <Scheletro key={i} className="h-16 rounded-2xl" />)}
       </div>
     );
   }
@@ -251,7 +254,7 @@ export function RichiesteCancellazionePanel({ userId }: { userId: string }) {
                 </p>
 
                 {misura === 'in-corso' ? (
-                  <div className="flex items-center gap-2 py-3 font-maven text-sm text-kidville-muted"><Loader2 className="animate-spin" size={14} /> {t('richiesteDryRun')}</div>
+                  <div className="flex items-center gap-2 py-3 font-maven text-sm text-kidville-muted"><Puntini /> {t('richiesteDryRun')}</div>
                 ) : dry ? (
                   <div className="mb-4 space-y-1 rounded-xl bg-kidville-cream p-3.5 font-maven text-xs text-kidville-ink/80">
                     <div>{t('richiesteGenitoreAnon')} <strong>{dry.parent}</strong></div>

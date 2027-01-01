@@ -2,11 +2,12 @@
 
 import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Upload, Download, Loader2, CheckCircle, FileSpreadsheet, FileDown, AlertTriangle } from 'lucide-react';
+import { Upload, Download, CheckCircle, FileSpreadsheet, FileDown, AlertTriangle } from 'lucide-react';
 import { buildTemplateCsv } from '@/lib/import/template';
 import { SedeRequired } from '@/lib/context/sede-context';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { fileConsegnato, scaricaDocumento } from '@/lib/native/scarica';
+import { Puntini } from '@/components/marchio/Puntini';
 
 const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -149,7 +150,7 @@ export function ImportExportClient() {
                         disabled={isExporting}
                         className="mt-4 px-6 py-2 bg-white border border-kidville-green/20 hover:bg-kidville-green-light rounded-full font-medium transition-all flex items-center gap-2"
                     >
-                        {isExporting ? <Loader2 size={18} className="animate-spin" /> : t('ieGeneraEsportazione')}
+                        {isExporting ? <span className="inline-grid place-items-center"><span className="col-start-1 row-start-1 opacity-0">{t('ieGeneraEsportazione')}</span><Puntini className="col-start-1 row-start-1" /></span> : t('ieGeneraEsportazione')}
                     </button>
                 </div>
 
@@ -178,7 +179,7 @@ export function ImportExportClient() {
                         <SedeRequired>
                             {(scuolaId) => (
                                 <label className={`px-6 py-2 bg-kidville-green hover:opacity-90 text-white rounded-full font-medium transition-all cursor-pointer flex items-center gap-2 ${isImporting ? 'opacity-50 pointer-events-none' : ''}`}>
-                                    {isImporting ? <Loader2 size={18} className="animate-spin" /> : t('ieCaricaFile')}
+                                    {isImporting ? <span className="inline-grid place-items-center"><span className="col-start-1 row-start-1 opacity-0">{t('ieCaricaFile')}</span><Puntini className="col-start-1 row-start-1" /></span> : t('ieCaricaFile')}
                                     <input type="file" accept=".xlsx, .xls, .csv" onChange={(ev) => handleImport(ev, scuolaId)} className="hidden" />
                                 </label>
                             )}

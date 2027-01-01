@@ -32,7 +32,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2, UserPlus } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { logClient } from '@/lib/logging/client';
 import { btnClass } from '@/components/ui/Btn';
 import { DialogoAggiungiLegame } from './DialogoAggiungiLegame';
@@ -47,6 +47,7 @@ import {
     type RuoloLegame,
     type VersoLegame,
 } from './legami-api';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /** Una riga già collegata, nella forma minima che serve per comandarla. */
 export interface VoceLegame {
@@ -356,7 +357,7 @@ export function GestoreLegami({ verso, alunnoId, parentId, nomeFisso, collegati,
                                     aria-disabled={staLavorando}
                                     className={btnClass('danger', 'sm')}
                                 >
-                                    {staLavorando ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : null}
+                                    {staLavorando ? <Puntini className="mx-[calc(6.5px-0.8em)]" /> : null}
                                     {t('legamiScollega')}
                                 </button>
                             </li>

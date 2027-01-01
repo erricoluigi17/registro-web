@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl'
 import { useSearchParams } from 'next/navigation'
 import {
   AlertTriangle, CalendarClock, CheckCircle2, Clock, ExternalLink, FileText,
-  IdCard, KeyRound, Loader2, Mail, MapPin, MoveRight, ShieldCheck, UserCheck,
+  IdCard, KeyRound, Mail, MapPin, MoveRight, ShieldCheck, UserCheck,
   Users, XCircle,
 } from 'lucide-react'
 import { Scritta } from '@/components/marchio/Scritta'
@@ -29,6 +29,8 @@ import { useFiltri } from '@/lib/ui/filtri/use-filtri'
 import { decidiStatoElenco } from '@/lib/ui/filtri/motore'
 import { campiPratiche } from './filtri-pratiche'
 import { opzioniSedeAttive } from '@/components/features/admin/opzioni-sede'
+import { Puntini } from '@/components/marchio/Puntini'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 /**
  * IL COCKPIT DELLE PRATICHE DEL PERSONALE — lato Segreteria di `/anagrafica-personale`.
@@ -1235,9 +1237,9 @@ export function PratichePersonale() {
       )}
 
       {caricamento ? (
-        <div role="status" className="flex min-h-[40vh] items-center justify-center gap-3">
-          <Loader2 className="h-6 w-6 animate-spin text-kidville-green" />
-          <span className="font-maven text-kidville-sub">{t('caricamento')}</span>
+        <div role="status" className="space-y-3">
+          <span className="sr-only">{t('caricamento')}</span>
+          {[0, 1, 2].map((i) => <Scheletro key={i} className="h-20 rounded-card" />)}
         </div>
       ) : righe.length === 0 ? (
         // QUATTRO stati, non due: «vuoto» è un'affermazione, e si fa solo quando
@@ -1376,7 +1378,7 @@ export function PratichePersonale() {
               // sia partito.
               className={`mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-kidville-line px-4 py-2.5 font-barlow text-sm font-bold uppercase tracking-[0.03em] text-kidville-green hover:bg-kidville-green-soft ${SPENTO}`}
             >
-              {caricandoAltre && <Loader2 size={14} className="animate-spin" />}
+              {caricandoAltre && <Puntini className="mx-[calc(7px-0.8em)]" />}
               {t('pratMostraAltre')}
             </button>
           )}
@@ -1407,7 +1409,7 @@ export function PratichePersonale() {
         {errore && !selezionata && <AvvisoErrore testo={errore} />}
         {aprendo !== null && !selezionata ? (
           <div role="status" className="flex items-center justify-center gap-3 p-10">
-            <Loader2 className="h-5 w-5 animate-spin text-kidville-green" />
+            <Puntini className="text-kidville-green" />
             <span className="font-maven text-kidville-sub">{t('caricamento')}</span>
           </div>
         ) : selezionata ? (
@@ -1911,7 +1913,7 @@ function RuoloAggiuntivoGenitore({
           title={motivoSpento}
           className={`inline-flex min-h-[44px] items-center gap-2 rounded-pill border border-kidville-green px-4 py-2 font-barlow text-xs font-bold uppercase tracking-[0.02em] text-kidville-green hover:bg-kidville-green-soft ${SPENTO}`}
         >
-          {invio ? <Loader2 size={14} className="animate-spin" /> : <UserCheck size={14} />}
+          {invio ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <UserCheck size={14} />}
           {t('pratRuoloAggiuntivoComando')}
         </button>
         {/* Il motivo dello spento si SCRIVE: un pulsante grigio senza spiegazione si
@@ -2609,7 +2611,7 @@ function PannelloPratica({
                   title={approvazionePersa ? t('pratConfermaSpentaMotivo') : undefined}
                   className={`inline-flex min-h-[44px] items-center gap-2 rounded-pill bg-kidville-green px-4 py-2 font-barlow text-sm font-bold uppercase tracking-[0.02em] text-kidville-yellow-ink disabled:border ${SPENTO}`}
                 >
-                  {lavorando ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                  {lavorando ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <CheckCircle2 size={14} />}
                   {t('pratConferma')}
                 </button>
                 <button
@@ -2678,7 +2680,7 @@ function PannelloPratica({
                   disabled={lavorando}
                   className={`inline-flex min-h-[44px] items-center gap-2 rounded-pill border border-kidville-error bg-kidville-white px-4 py-2 font-barlow text-sm font-bold uppercase tracking-[0.02em] text-kidville-error-strong ${SPENTO}`}
                 >
-                  {lavorando ? <Loader2 size={14} className="animate-spin" /> : <XCircle size={14} />}
+                  {lavorando ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <XCircle size={14} />}
                   {t('pratConferma')}
                 </button>
                 <button
@@ -2747,7 +2749,7 @@ function PannelloPratica({
                   disabled={lavorando || destinazione === ''}
                   className={`inline-flex min-h-[44px] items-center gap-2 rounded-pill bg-kidville-green px-4 py-2 font-barlow text-sm font-bold uppercase tracking-[0.02em] text-kidville-yellow-ink disabled:border ${SPENTO}`}
                 >
-                  {lavorando ? <Loader2 size={14} className="animate-spin" /> : <MoveRight size={14} />}
+                  {lavorando ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <MoveRight size={14} />}
                   {t('pratConferma')}
                 </button>
                 <button

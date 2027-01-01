@@ -1,7 +1,8 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Loader2, PauseCircle, RotateCcw } from 'lucide-react';
+import { PauseCircle, RotateCcw } from 'lucide-react';
+import { Puntini } from '@/components/marchio/Puntini';
 
 // =============================================================================
 // Banner di sospensione nella supervisione chat (C5 §2).
@@ -53,7 +54,7 @@ export function ThreadSospensioneBanner({
           disabled={busy}
           className="inline-flex items-center gap-1.5 rounded-pill bg-kidville-green px-4 py-2 font-barlow text-xs font-bold uppercase tracking-wide text-kidville-white hover:bg-kidville-green-dark disabled:opacity-50"
         >
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
+          {busy ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <RotateCcw size={14} />}
           {busy ? t('messaggiRiapriInCorso') : t('messaggiRiapri')}
         </button>
       )}

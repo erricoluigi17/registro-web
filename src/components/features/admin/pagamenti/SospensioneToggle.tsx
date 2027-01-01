@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Ban, RotateCcw, Loader2, X } from 'lucide-react';
+import { Ban, RotateCcw, X } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
+import { Puntini } from '@/components/marchio/Puntini';
 
 // Toggle sospensione account moroso (DL-021 · Contabilità v2) — riservato alla
 // Direzione (gate server-side). Granularità FAMIGLIA: prima di sospendere mostra i
@@ -103,7 +104,7 @@ export function SospensioneToggle({
                 title={sospeso ? t('sosp_title_riattiva') : t('sosp_title_sospendi')}
                 className={`${sospeso ? 'text-kidville-error hover:text-kidville-success' : 'text-kidville-muted hover:text-kidville-error'} disabled:opacity-50`}
             >
-                {busy && !open ? <Loader2 size={15} className="animate-spin" /> : sospeso ? <RotateCcw size={15} /> : <Ban size={15} />}
+                {busy && !open ? <Puntini className="mx-[calc(7.5px-0.8em)]" /> : sospeso ? <RotateCcw size={15} /> : <Ban size={15} />}
             </button>
 
             <Modal
@@ -126,7 +127,7 @@ export function SospensioneToggle({
                 <div className="mb-4 rounded-[14px] bg-kidville-cream px-3 py-2">
                     {caricando ? (
                         <div className="flex items-center gap-2 py-1 font-maven text-[12px] text-kidville-sub">
-                            <Loader2 size={13} className="animate-spin" /> {t('sosp_caricamento_figli')}
+                            <Puntini /> {t('sosp_caricamento_figli')}
                         </div>
                     ) : figli.length > 0 ? (
                         <ul className="space-y-1">
@@ -172,7 +173,7 @@ export function SospensioneToggle({
                         {t('sosp_annulla')}
                     </button>
                     <button onClick={() => void confermaSospensione()} disabled={busy || caricando} className="flex items-center gap-2 rounded-[12px] bg-kidville-error px-4 py-2 font-maven text-[13px] font-semibold text-kidville-white disabled:opacity-50">
-                        {busy && <Loader2 size={13} className="animate-spin" />} {t('sosp_sospendi_famiglia')}
+                        {busy && <Puntini className="mx-[calc(6.5px-0.8em)]" />} {t('sosp_sospendi_famiglia')}
                     </button>
                 </div>
             </Modal>

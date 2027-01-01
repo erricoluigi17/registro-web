@@ -23,9 +23,10 @@
  */
 
 import { useState } from 'react'
-import { KeyRound, Loader2, Send, Users } from 'lucide-react'
+import { KeyRound, Send, Users } from 'lucide-react'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import { erroreDaRisposta } from '@/lib/ui/esito-fetch'
+import { Puntini } from '@/components/marchio/Puntini'
 
 interface Esito {
     candidati: number
@@ -136,7 +137,7 @@ export function RinviaCredenziali() {
                             disabled={inviando}
                             className="inline-flex items-center gap-2 rounded-xl bg-kidville-green px-4 py-2 text-white font-maven font-bold disabled:opacity-60"
                         >
-                            {inviando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
+                            {inviando ? <Puntini className="mx-[calc(8px-0.8em)]" /> : <Send className="h-4 w-4" aria-hidden />}
                             {inviando ? 'Invio in corso…' : `Rimanda a ${quanti}`}
                         </button>
                     )}
@@ -187,7 +188,7 @@ export function RinviaCredenziali() {
                     disabled={contando}
                     className="inline-flex items-center gap-2 rounded-xl border border-kidville-line px-4 py-2 font-maven font-bold text-kidville-ink disabled:opacity-60"
                 >
-                    {contando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Users className="h-4 w-4" aria-hidden />}
+                    {contando ? <Puntini className="mx-[calc(8px-0.8em)]" /> : <Users className="h-4 w-4" aria-hidden />}
                     {contando ? 'Sto contando…' : 'Vedi a quanti servirebbe'}
                 </button>
             )}

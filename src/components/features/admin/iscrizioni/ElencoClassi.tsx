@@ -20,7 +20,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import {
-  AlertTriangle, CheckCircle2, Download, Eye, FileSpreadsheet, Loader2, Upload,
+  AlertTriangle, CheckCircle2, Download, Eye, FileSpreadsheet, Upload,
 } from 'lucide-react'
 import { StatCard } from '@/components/ui/cockpit'
 import { BarraFiltri, testiBarraFiltri } from '@/components/ui/BarraFiltri'
@@ -41,6 +41,8 @@ import {
   opzioniSedeDifformita,
   type RigaDifformita,
 } from '@/components/features/admin/iscrizioni/filtri-elenco-classi'
+import { Puntini } from '@/components/marchio/Puntini'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 interface Anomalia {
   genere: string
@@ -260,9 +262,9 @@ export function ElencoClassi() {
 
   if (caricando) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center min-h-[40vh] gap-3">
-        <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
-        <p className="font-maven text-kidville-sub">Caricamento…</p>
+      <div className="space-y-3">
+        <p className="sr-only">Caricamento…</p>
+        {[0, 1, 2].map((i) => <Scheletro key={i} className="h-20 rounded-card" />)}
       </div>
     )
   }
@@ -364,7 +366,7 @@ export function ElencoClassi() {
                   disabled={inCorso !== null}
                   className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-kidville-green text-white text-sm font-medium hover:opacity-90 transition-all disabled:opacity-50"
                 >
-                  {inCorso === s.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                  {inCorso === s.id ? <Puntini className="mx-[calc(8px-0.8em)]" /> : <Upload className="w-4 h-4" />}
                   {e ? 'Sostituisci elenco' : 'Carica elenco'}
                 </button>
                 {e && (

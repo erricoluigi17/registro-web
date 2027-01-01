@@ -24,6 +24,8 @@ import { useSediAttive } from '@/lib/context/sede-context';
 import { useDateFormat } from '@/lib/i18n/date';
 import { cx } from '@/lib/ui/cx';
 import { useElencoAlunni, type AlunnoArchiviato, type EsitoAlunniArchiviati } from '@/components/features/admin/AlunniArchiviatiView';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 /** L'elenco «In arrivo», una volta sola per pagina (lo invoca `page.tsx`, come per «Non iscritti»). */
 export function useAlunniInArrivo(): EsitoAlunniArchiviati {
@@ -81,9 +83,9 @@ export function AlunniInArrivoView({ esito, userId }: AlunniInArrivoViewProps) {
 
     if (esito.fase === 'caricamento') {
         return (
-            <div role="status" className="flex min-h-[40vh] flex-1 flex-col items-center justify-center gap-4">
-                <div className="h-10 w-10 animate-spin rounded-full border-4 border-kidville-green/30 border-t-kidville-green" />
-                <p className="font-maven text-kidville-sub">{t('inArrivoCaricamento')}</p>
+            <div role="status" className="w-full space-y-3">
+              <p className="sr-only">{t('inArrivoCaricamento')}</p>
+              {[0, 1, 2].map((i) => <Scheletro key={i} className="h-20 rounded-card" />)}
             </div>
         );
     }
@@ -123,7 +125,7 @@ export function AlunniInArrivoView({ esito, userId }: AlunniInArrivoViewProps) {
 
                 {esito.ricaricando && (
                     <p aria-live="polite" className="mb-3 flex items-center gap-2 font-maven text-[13px] text-kidville-sub">
-                        <RotateCcw size={14} className="animate-spin" aria-hidden="true" />
+                        <Puntini />
                         {t('arcRicaricando')}
                     </p>
                 )}

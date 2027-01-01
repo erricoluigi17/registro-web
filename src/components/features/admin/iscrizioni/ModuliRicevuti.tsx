@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { useDateFormat } from '@/lib/i18n/date'
 import {
-  Baby, Users, FileText, CheckCircle2, XCircle, Loader2,
-  ChevronLeft, Clock, KeyRound, AlertTriangle, ExternalLink, Star, MapPin,
+  Baby, Users, FileText, CheckCircle2, XCircle, ChevronLeft, Clock, KeyRound, AlertTriangle, ExternalLink, Star, MapPin,
 } from 'lucide-react'
 import { ADULT_ROLE_LABELS } from '@/lib/forms/enrollment-template'
 import { LIMITE_ISCRIZIONI_DEFAULT } from '@/lib/api/paginazione'
@@ -24,6 +23,7 @@ import { useFiltri } from '@/lib/ui/filtri/use-filtri'
 import { decidiStatoElenco } from '@/lib/ui/filtri/motore'
 import { campiRicevuti } from './filtri-ricevuti'
 import { opzioniSedeAttive } from '@/components/features/admin/opzioni-sede'
+import { Puntini } from '@/components/marchio/Puntini'
 
 /**
  * Un errore bloccante dell'import. I campi oltre a `dove`/`messaggio` esistono solo
@@ -819,7 +819,7 @@ export function ModuliRicevuti() {
                 disabled={caricandoAltre || filtri.inAttesa}
                 className="w-full flex items-center justify-center gap-2 rounded-xl border border-kidville-line px-4 py-2.5 font-barlow text-sm font-bold uppercase tracking-[0.03em] text-kidville-green hover:bg-kidville-green-soft disabled:opacity-50"
               >
-                {caricandoAltre && <Loader2 size={14} className="animate-spin" />}
+                {caricandoAltre && <Puntini className="mx-[calc(7px-0.8em)]" />}
                 {t('ricevutiMostraAltre')}
               </button>
             )}
@@ -841,7 +841,7 @@ export function ModuliRicevuti() {
           >
             {aprendo ? (
               <div className="bg-kidville-white rounded-card p-10 flex items-center justify-center gap-3 border border-kidville-line">
-                <Loader2 className="w-5 h-5 animate-spin text-kidville-green" />
+                <Puntini className="text-kidville-green" />
                 <span className="font-maven text-kidville-sub">{t('caricamento')}</span>
               </div>
             ) : selected ? (
@@ -1010,7 +1010,7 @@ function DetailPanel({
                 disabled={spostando}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-kidville-line px-3 py-2 font-barlow text-sm font-bold uppercase tracking-[0.03em] text-kidville-green hover:bg-kidville-green-soft disabled:opacity-50"
               >
-                {spostando && <Loader2 size={14} className="animate-spin" />}
+                {spostando && <Puntini className="mx-[calc(7px-0.8em)]" />}
                 {spostando
                   ? t('ricevutiSpostaAnnoLavora')
                   : altriAnni.length > 1
@@ -1350,7 +1350,7 @@ function DetailPanel({
               aria-describedby="ricevuti-importa-desc"
               className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-kidville-green text-kidville-yellow font-semibold text-sm hover:opacity-90 disabled:opacity-50 transition-all"
             >
-              {working ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+              {working ? <Puntini className="mx-[calc(8px-0.8em)]" /> : <CheckCircle2 size={16} />}
               {t('ricevutiImporta')}
             </button>
             <p id="ricevuti-importa-desc" className="mt-1 text-center text-xs text-kidville-sub">{t('ricevutiImportaDesc')}</p>

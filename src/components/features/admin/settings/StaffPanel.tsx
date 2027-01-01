@@ -2,12 +2,14 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import { Users, Loader2, Pencil, Check, X, ShieldCheck, KeyRound } from 'lucide-react';
+import { Users, Pencil, Check, X, ShieldCheck, KeyRound } from 'lucide-react';
 import { RUOLI_ASSEGNABILI, useLabelRuolo } from '@/lib/auth/ruoli';
 import { useSessionIdentity } from '@/lib/auth/use-session-identity';
 import { puoRigenerareCredenzialiStaff } from '@/lib/auth/credenziali-staff';
 import type { AppRole } from '@/lib/auth/predicati-ruolo';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface StaffUser { id: string; nome?: string; cognome?: string; email?: string; ruolo: string; scuola_id?: string; gradi?: string[] }
 interface School { id: string; nome: string }
@@ -109,7 +111,7 @@ export function StaffPanel({ userId }: { userId: string }) {
     setDraft((d) => ({ ...d, section_ids: d.section_ids.includes(sid) ? d.section_ids.filter((x) => x !== sid) : [...d.section_ids, sid] }));
   };
 
-  if (loading) return <div className="flex items-center gap-2 text-kidville-muted p-6"><Loader2 className="animate-spin" size={16} /> {t('stCaricamentoStaff')}</div>;
+  if (loading) return <div className="space-y-3"><span className="sr-only">{t('stCaricamentoStaff')}</span>{[0, 1, 2].map((i) => <Scheletro key={i} className="h-14 rounded-xl" />)}</div>;
 
   if (errore) return <div className="rounded-xl border border-kidville-error/30 bg-kidville-error-soft p-4 font-maven text-sm text-kidville-error">{errore}</div>;
 
@@ -141,7 +143,7 @@ export function StaffPanel({ userId }: { userId: string }) {
                         da chi guarda. */}
                     {puoRigenerareCredenzialiStaff(role as AppRole, u.ruolo) && (
                       <button onClick={() => rigenera(u)} disabled={regenId === u.id} className="text-kidville-muted hover:text-kidville-green disabled:opacity-40" title={t('stRigeneraCredenziali')}>
-                        {regenId === u.id ? <Loader2 size={15} className="animate-spin" /> : <KeyRound size={15} />}
+                        {regenId === u.id ? <Puntini className="mx-[calc(7.5px-0.8em)]" /> : <KeyRound size={15} />}
                       </button>
                     )}
                     {canEdit && (
@@ -151,7 +153,7 @@ export function StaffPanel({ userId }: { userId: string }) {
                 ) : (
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button onClick={() => salva(u.id)} disabled={saving} className="text-kidville-success hover:text-kidville-success" title={t('salva')}>
-                      {saving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+                      {saving ? <Puntini className="mx-[calc(8px-0.8em)]" /> : <Check size={16} />}
                     </button>
                     <button onClick={() => setEditId(null)} className="text-kidville-muted hover:text-kidville-error" title={t('annulla')}><X size={16} /></button>
                   </div>
