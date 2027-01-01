@@ -1,6 +1,6 @@
 # Animazioni di marchio — progetto
 
-Data: 2027-01-01 · Stato: **da approvare dal titolare** · Piano: da scrivere dopo l'approvazione
+Data: 2027-01-01 · Stato: approvato dal titolare il 2027-01-01 · Piano della prima consegna: `docs/superpowers/plans/2027-01-01-animazioni-1-sindaco.md`
 
 ## Perché
 
