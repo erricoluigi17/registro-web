@@ -11,6 +11,7 @@ import { TuttoAPosto } from '@/components/marchio/TuttoAPosto';
 import { Btn } from '@/components/ui/Btn';
 import { soloCatalogoDaCorpo } from '@/lib/ui/esito-fetch';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 interface Nota {
   id: string; categoria: string; testo: string;
@@ -30,6 +31,7 @@ function NoteGenitore() {
   const f = useDateFormat();
   const [note, setNote] = useState<Nota[]>([]);
   const [loading, setLoading] = useState(true);
+  const entrata = useEntrata(!loading);
   // true solo dopo una risposta riuscita: «nessuna nota» non si dice se la lettura è fallita.
   const [lette, setLette] = useState(false);
   const [firmando, setFirmando] = useState<string | null>(null);
@@ -101,7 +103,7 @@ function NoteGenitore() {
           ? <TuttoAPosto titolo={t('noteVuoto')} />
           : <StatoElenco stato="errore" testi={testiStatoElenco(tShared)} onRiprova={() => { void carica(); }} />
       ) : (
-        <div className="space-y-3">
+        <div className={`space-y-3 ${entrata}`}>
           {msg && <p className={`font-maven text-sm rounded-2xl px-4 py-2 ${msg.includes('✓') ? 'bg-kidville-success-soft text-kidville-success' : 'bg-kidville-error-soft text-kidville-error'}`}>{msg}</p>}
           {inAttesa.length > 0 && (
             <div className="rounded-2xl bg-kidville-warn-soft border border-kidville-warn/30 px-4 py-3">

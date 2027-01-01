@@ -13,6 +13,7 @@ import type { FiltroAttivo, OpzioneFiltro } from '@/lib/ui/filtri/tipi';
 import { cx } from '@/lib/ui/cx';
 import { avvisoDocumento, nomeDocumentoDa, suNativo, type AvvisoDocumento } from '@/lib/native/documento-genitore';
 import { StatoElenco, testiStatoElenco, type TestiStatoElenco } from '@/components/ui/StatoElenco';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 // `file_url` è NULLABILE, e il tipo lo dice.
 //
@@ -353,6 +354,7 @@ export function CompitiList({
   // Il filtro per materia è LATO CLIENT: i dati sono già in memoria, e mandarlo
   // al server vorrebbe dire una chiamata in più per togliere righe che ci sono.
   const [materia, setMateria] = useState('');
+  const entrata = useEntrata(!caricamento);
 
   // La semantica della bacheca non cambia: una lezione con il solo `argomento`
   // non è un compito.
@@ -766,7 +768,7 @@ export function CompitiList({
         // normale.
         <div
           aria-busy={caricamento || errore}
-          className={cx('space-y-4', (caricamento || errore) && 'opacity-75 transition-opacity')}
+          className={cx('space-y-4', entrata, (caricamento || errore) && 'opacity-75 transition-opacity')}
         >
           {giorni.map(([giorno, lez]) => (
             <div key={giorno}>

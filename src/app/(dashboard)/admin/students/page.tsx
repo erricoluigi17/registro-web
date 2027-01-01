@@ -21,6 +21,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
 import { fileConsegnato, scaricaDocumento } from '@/lib/native/scarica';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 type TipoVista = 'child' | 'adult' | 'sections' | 'staff' | 'codici' | 'archiviati' | 'inarrivo';
 
@@ -149,6 +150,7 @@ function AdminStudentsInner() {
   const tabIniziale = tabDaQuery(search.get('tab'));
   const [students, setStudents] = useState<Student[]>([]);
   const [isLoading, setIsLoading] = useState(() => attendeElenco(tabIniziale));
+  const entrata = useEntrata(!isLoading);
   // «Non ho potuto caricare» ≠ «non c'è nessuno».
   //
   // `null` = nessun errore. `''` = errore senza un messaggio del server (rete
@@ -815,6 +817,7 @@ function AdminStudentsInner() {
 
           {/* Tabella */}
           <StudentTable
+            classeEntrata={entrata}
             students={filteredStudents}
             selectedIds={selectedIds}
             onToggleSelect={handleToggleSelect}

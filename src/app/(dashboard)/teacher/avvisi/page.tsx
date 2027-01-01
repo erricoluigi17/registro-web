@@ -14,6 +14,7 @@ import { useTranslations } from 'next-intl';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 // Identità dalla sessione (URL → localStorage → /api/me), senza fallback demo (M4).
 function TeacherAvvisiContent() {
@@ -23,6 +24,7 @@ function TeacherAvvisiContent() {
 
     const [avvisi, setAvvisi] = useState<Avviso[]>([]);
     const [loading, setLoading] = useState(true);
+    const entrata = useEntrata(!loading);
     // true solo dopo una risposta riuscita: senza, «vuoto» e «non letto» sono indistinguibili.
     const [letti, setLetti] = useState(false);
     const [showForm, setShowForm] = useState(false);
@@ -189,12 +191,11 @@ function TeacherAvvisiContent() {
 
             {/* Avvisi list */}
             {!loading && avvisi.length > 0 && (
-                <div className="space-y-3">
-                    {avvisi.map((avviso, idx) => (
+                <div className={`space-y-3 ${entrata}`}>
+                    {avvisi.map((avviso) => (
                         <AvvisoCard
                             key={avviso.id}
                             avviso={avviso}
-                            index={idx}
                             isTeacher
                             // Le sezioni del docente sono la stessa fonte che usa il
                             // cockpit (`/api/educator-sections` porta id, nome e sede):

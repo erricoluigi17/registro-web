@@ -40,6 +40,7 @@ import {
 } from '@/components/features/parent/filtri-modulistica';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 type FormType = 'sondaggio' | 'gradimento' | 'autorizzazione';
 
@@ -215,6 +216,7 @@ function ContenutoModulistica() {
    */
   const [motivoAssenzaFigli, setMotivoAssenzaFigli] = useState<MotivoFiglioNascosto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const entrata = useEntrata(!isLoading);
   /** Il modulo da rifirmare scelto dalla fascia in cima: apre il pannello dei prestampati su quel figlio e quel modulo. */
   const [rifirma, setRifirma] = useState<{ alunnoId: string; slug: string; giro: number } | null>(null);
   /**
@@ -740,51 +742,53 @@ function ContenutoModulistica() {
                 onPulisci={filtriCompilare.pulisci}
                 onRiprova={fetchData}
               />
-              {moduliVisibili.map(form => (
-                  <div key={form.form_id + '-' + form.student.id} className="bg-white rounded-card p-5 shadow-sm border border-kidville-line flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div>
-                      <h3 className="font-barlow font-bold text-xl text-kidville-green uppercase tracking-wide">
-                        {form.title}
-                      </h3>
-                      <p className="font-maven text-xs text-kidville-muted line-clamp-2 max-w-xl mt-1">
-                        {form.description}
-                      </p>
+              <div className={`space-y-4 ${entrata}`}>
+                {moduliVisibili.map(form => (
+                    <div key={form.form_id + '-' + form.student.id} className="bg-white rounded-card p-5 shadow-sm border border-kidville-line flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div>
+                        <h3 className="font-barlow font-bold text-xl text-kidville-green uppercase tracking-wide">
+                          {form.title}
+                        </h3>
+                        <p className="font-maven text-xs text-kidville-muted line-clamp-2 max-w-xl mt-1">
+                          {form.description}
+                        </p>
                       
-                      <div className="flex flex-wrap items-center gap-3 mt-3">
-                        {form.form_type === 'autorizzazione' && (
-                          <span className="bg-kidville-green text-kidville-yellow px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1">
-                            <Shield size={11} /> {t('modulisticaBadgeAutorizzazione')}
+                        <div className="flex flex-wrap items-center gap-3 mt-3">
+                          {form.form_type === 'autorizzazione' && (
+                            <span className="bg-kidville-green text-kidville-yellow px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1">
+                              <Shield size={11} /> {t('modulisticaBadgeAutorizzazione')}
+                            </span>
+                          )}
+                          {form.form_type === 'sondaggio' && (
+                            <span className="bg-kidville-yellow-light text-kidville-green px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider">{t('modulisticaBadgeSondaggio')}</span>
+                          )}
+                          {form.form_type === 'gradimento' && (
+                            <span className="bg-kidville-yellow-light text-kidville-green px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider">{t('modulisticaBadgeGradimento')}</span>
+                          )}
+                          <span className="bg-kidville-cream text-kidville-green px-2.5 py-1 rounded-full text-xs font-semibold">
+                            {t('modulisticaFiglio', { nome: `${form.student.nome} ${form.student.cognome}` })}
                           </span>
-                        )}
-                        {form.form_type === 'sondaggio' && (
-                          <span className="bg-kidville-yellow-light text-kidville-green px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider">{t('modulisticaBadgeSondaggio')}</span>
-                        )}
-                        {form.form_type === 'gradimento' && (
-                          <span className="bg-kidville-yellow-light text-kidville-green px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider">{t('modulisticaBadgeGradimento')}</span>
-                        )}
-                        <span className="bg-kidville-cream text-kidville-green px-2.5 py-1 rounded-full text-xs font-semibold">
-                          {t('modulisticaFiglio', { nome: `${form.student.nome} ${form.student.cognome}` })}
-                        </span>
 
-                        {form.expiration_date && (
-                          <span className="bg-kidville-warn-soft text-kidville-warn px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1">
-                            <Clock size={12} />
-                            {t('modulisticaScadeIl', { data: f.dataBreve(form.expiration_date) })}
-                          </span>
-                        )}
+                          {form.expiration_date && (
+                            <span className="bg-kidville-warn-soft text-kidville-warn px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1">
+                              <Clock size={12} />
+                              {t('modulisticaScadeIl', { data: f.dataBreve(form.expiration_date) })}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
 
-                    <Btn
-                      variant="primary"
-                      size="sm"
-                      onClick={() => startCompiling(form)}
-                      className="self-start md:self-auto"
-                    >
-                      {form.form_type === 'autorizzazione' ? t('modulisticaCompilaFirma') : t('modulisticaCompila')} <ArrowRight size={16} />
-                    </Btn>
-                  </div>
-                ))}
+                      <Btn
+                        variant="primary"
+                        size="sm"
+                        onClick={() => startCompiling(form)}
+                        className="self-start md:self-auto"
+                      >
+                        {form.form_type === 'autorizzazione' ? t('modulisticaCompilaFirma') : t('modulisticaCompila')} <ArrowRight size={16} />
+                      </Btn>
+                    </div>
+                  ))}
+              </div>
             </div>
           )}
 
@@ -955,35 +959,37 @@ function ContenutoModulistica() {
                 onPulisci={filtriArchivio.pulisci}
                 onRiprova={fetchData}
               />
-              {archivioVisibile.map(item => (
-                  <div key={item.id} className="bg-white rounded-card p-5 border border-kidville-line flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div>
-                      <h3 className="font-barlow font-bold text-xl text-kidville-green uppercase tracking-wide">
-                        {item.forms_templates?.title}
-                      </h3>
-                      <p className="font-maven text-xs text-kidville-muted mt-1">
-                        {t('modulisticaFiglioFirmato', { nome: `${item.alunni?.nome ?? ''} ${item.alunni?.cognome ?? ''}`.trim(), data: f.dataBreve(item.created_at) })}
-                      </p>
-                      <div className="mt-2.5 flex items-center gap-1 text-[10px] text-kidville-success bg-kidville-success-soft px-2 py-0.5 rounded-full font-bold w-fit uppercase tracking-wider">
-                        <Shield size={10} /> {t('modulisticaRicevutaFesProtetta')}
+              <div className={`space-y-4 ${entrata}`}>
+                {archivioVisibile.map(item => (
+                    <div key={item.id} className="bg-white rounded-card p-5 border border-kidville-line flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div>
+                        <h3 className="font-barlow font-bold text-xl text-kidville-green uppercase tracking-wide">
+                          {item.forms_templates?.title}
+                        </h3>
+                        <p className="font-maven text-xs text-kidville-muted mt-1">
+                          {t('modulisticaFiglioFirmato', { nome: `${item.alunni?.nome ?? ''} ${item.alunni?.cognome ?? ''}`.trim(), data: f.dataBreve(item.created_at) })}
+                        </p>
+                        <div className="mt-2.5 flex items-center gap-1 text-[10px] text-kidville-success bg-kidville-success-soft px-2 py-0.5 rounded-full font-bold w-fit uppercase tracking-wider">
+                          <Shield size={10} /> {t('modulisticaRicevutaFesProtetta')}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 self-start md:self-auto">
+                      <Btn variant="ghost" size="sm" disabled={documentBusy === item.id} onClick={() => void apriDocumentoFirmato(item.id)}>
+                        <Download size={14} /> {t('modulisticaScaricaAutorizzazione')}
+                      </Btn>
+                      <Btn
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void apriRicevutaFirma(item.id)}
+                        className="self-start md:self-auto"
+                      >
+                        <Download size={14} /> {t('modulisticaRicevutaPdf')}
+                      </Btn>
                       </div>
                     </div>
-
-                    <div className="flex flex-wrap gap-2 self-start md:self-auto">
-                    <Btn variant="ghost" size="sm" disabled={documentBusy === item.id} onClick={() => void apriDocumentoFirmato(item.id)}>
-                      <Download size={14} /> {t('modulisticaScaricaAutorizzazione')}
-                    </Btn>
-                    <Btn
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => void apriRicevutaFirma(item.id)}
-                      className="self-start md:self-auto"
-                    >
-                      <Download size={14} /> {t('modulisticaRicevutaPdf')}
-                    </Btn>
-                    </div>
-                  </div>
-                ))}
+                  ))}
+              </div>
             </div>
           )}
 
@@ -1112,27 +1118,29 @@ function ContenutoModulistica() {
                   onPulisci={filtriMedici.pulisci}
                   onRiprova={fetchData}
                 />
-                {mediciVisibili.map(cert => (
-                    <div key={cert.id} className="bg-white rounded-card p-4 border border-kidville-line flex items-center justify-between text-xs font-maven">
-                      <div>
-                        <div className="font-semibold text-kidville-ink">{t('modulisticaCertLabel', { nome: cert.fileName ?? '' })}</div>
-                        <div className="text-kidville-muted mt-0.5">{t('modulisticaFiglioCaricato', { nome: cert.alunno?.nome ?? '', data: f.dataBreve(cert.creato_il) })}</div>
-                        {cert.notes && <div className="text-kidville-muted mt-1 italic">{t('modulisticaNote', { note: cert.notes })}</div>}
-                      </div>
+                <div className={`space-y-3 ${entrata}`}>
+                  {mediciVisibili.map(cert => (
+                      <div key={cert.id} className="bg-white rounded-card p-4 border border-kidville-line flex items-center justify-between text-xs font-maven">
+                        <div>
+                          <div className="font-semibold text-kidville-ink">{t('modulisticaCertLabel', { nome: cert.fileName ?? '' })}</div>
+                          <div className="text-kidville-muted mt-0.5">{t('modulisticaFiglioCaricato', { nome: cert.alunno?.nome ?? '', data: f.dataBreve(cert.creato_il) })}</div>
+                          {cert.notes && <div className="text-kidville-muted mt-1 italic">{t('modulisticaNote', { note: cert.notes })}</div>}
+                        </div>
 
-                      <div className="flex flex-col items-end gap-1.5">
-                        {(cert.giorni_coperti?.length ?? 0) > 0 ? (
-                          <span className="bg-kidville-success-soft text-kidville-success px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
-                            {t('modulisticaGiustificato', { giorni: (cert.giorni_coperti ?? []).map((d: string) => formattaIstante(new Date(d), f.locale, { day: '2-digit', month: '2-digit' })).join(', ') })}
-                          </span>
-                        ) : (
-                          <span className="bg-kidville-warn-soft text-kidville-warn px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
-                            {t('modulisticaInAttesaAbbinamento')}
-                          </span>
-                        )}
+                        <div className="flex flex-col items-end gap-1.5">
+                          {(cert.giorni_coperti?.length ?? 0) > 0 ? (
+                            <span className="bg-kidville-success-soft text-kidville-success px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                              {t('modulisticaGiustificato', { giorni: (cert.giorni_coperti ?? []).map((d: string) => formattaIstante(new Date(d), f.locale, { day: '2-digit', month: '2-digit' })).join(', ') })}
+                            </span>
+                          ) : (
+                            <span className="bg-kidville-warn-soft text-kidville-warn px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                              {t('modulisticaInAttesaAbbinamento')}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                </div>
               </div>
             </div>
           )}

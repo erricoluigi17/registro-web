@@ -11,6 +11,7 @@ import { TaskEditModal } from '@/components/features/teacher/tasks/TaskEditModal
 import { TaskResolutionModal } from '@/components/features/teacher/tasks/TaskResolutionModal';
 import { useTasks, type TasksTab } from '@/components/features/teacher/tasks/useTasks';
 import { Avviso } from '@/components/marchio/Avviso';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 // Attività/task interni dello staff nel cockpit (segreteria/direzione): stesso
 // data-layer del docente (hook useTasks, endpoint /api/tasks*) con UI desktop.
@@ -29,6 +30,7 @@ function AdminCompitiInner() {
     markTaskReadLocally, handleTakeCharge, handleConfirmResolution, handleCreateTask,
     handleSaveEdit, handleDeleteTask, handleResolveSubtask, handleUpdateSubtasks,
   } = t;
+  const entrata = useEntrata(!loading);
 
   const tabOptions: TabOption[] = [
     { id: 'assigned', label: tr('compitiTabAssegnati'), icon: ListTodo },
@@ -93,12 +95,11 @@ function AdminCompitiInner() {
         </div>
       ) : (
         teacherId && (
-          <div className="mx-auto max-w-[720px] space-y-4">
-            {tasks.map((task, idx) => (
+          <div className={`mx-auto max-w-[720px] space-y-4 ${entrata}`}>
+            {tasks.map((task) => (
               <TaskCard
                 key={task.id}
                 task={task}
-                index={idx}
                 currentUserId={teacherId}
                 currentUserName={currentUserName}
                 currentUserRole={userRole}

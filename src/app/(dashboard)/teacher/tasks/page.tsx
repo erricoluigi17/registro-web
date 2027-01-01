@@ -13,6 +13,7 @@ import { TaskResolutionModal } from '@/components/features/teacher/tasks/TaskRes
 import { useTasks, type TasksTab } from '@/components/features/teacher/tasks/useTasks';
 import { Avviso } from '@/components/marchio/Avviso';
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 function TeacherTasksContent() {
     const tr = useTranslations('teacherTasks');
@@ -27,6 +28,7 @@ function TeacherTasksContent() {
         markTaskReadLocally, handleTakeCharge, handleConfirmResolution, handleCreateTask,
         handleSaveEdit, handleDeleteTask, handleResolveSubtask, handleUpdateSubtasks,
     } = t;
+    const entrata = useEntrata(!loading);
 
     return (
         <div className={`${COLONNA_DOCENTE} px-4 pt-5`}>
@@ -111,12 +113,11 @@ function TeacherTasksContent() {
 
             {/* Tasks List */}
             {!loading && teacherId && tasks.length > 0 && (
-                <div className="space-y-4">
-                    {tasks.map((task, idx) => (
+                <div className={`space-y-4 ${entrata}`}>
+                    {tasks.map((task) => (
                         <TaskCard
                             key={task.id}
                             task={task}
-                            index={idx}
                             currentUserId={teacherId}
                             currentUserName={currentUserName}
                             currentUserRole={userRole}

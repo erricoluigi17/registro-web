@@ -141,11 +141,11 @@ export function Avviso(p: { messaggio: string | null; tipo: TipoAvviso }): JSX.E
 
 **Interfaccia:** `useEntrata(pronto: boolean): string`, la classe da mettere sul contenitore: piena al primo `pronto`, vuota dopo 1 s.
 
-- [ ] **Passo 1 — test che falliscono:** classe presente al primo caricamento; assente dopo un filtro, un aggiornamento automatico o una
+- [x] **Passo 1 — test che falliscono:** classe presente al primo caricamento; assente dopo un filtro, un aggiornamento automatico o una
   riga nuova; il foglio di stile muove solo `:nth-child(-n + 8)`.
-- [ ] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** righe che salgono di 12 px, 0,35 s, una ogni 0,04 s: tutto finito in 0,65 s. Dove oggi c'è una
+- [x] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** righe che salgono di 12 px, 0,35 s, una ogni 0,04 s: tutto finito in 0,65 s. Dove oggi c'è una
   dissolvenza di `framer-motion` sulle stesse righe, si toglie: mai due insieme.
-- [ ] **Passo 4 —** esegui. **Passo 5 —** commit `feat(marchio): elenchi`.
+- [x] **Passo 4 —** esegui. **Passo 5 —** commit `feat(marchio): elenchi`.
 
 ### Compito 8: un passo alla volta
 
