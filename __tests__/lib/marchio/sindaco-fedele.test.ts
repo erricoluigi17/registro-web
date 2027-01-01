@@ -3,7 +3,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import sharp from 'sharp'
-import { PEZZI, TELA } from '@/lib/marchio/sindaco'
+import { GESTI, PEZZI, TELA } from '@/lib/marchio/sindaco'
 
 /**
  * Il Sindaco animato dev'essere quello ufficiale, pixel per pixel: il titolare ha bocciato ogni
@@ -49,5 +49,16 @@ describe('il Sindaco è quello ufficiale', () => {
   it('i quattro pezzi insieme pesano meno di 110 KB', () => {
     const peso = ORDINE.reduce((s, n) => s + statSync(join(CARTELLA, `${n}.webp`)).size, 0)
     expect(peso).toBeLessThanOrEqual(110_000)
+  })
+})
+
+describe('accesso: il Sindaco si vede anche prima che il programma sia pronto', () => {
+  it('la posa di partenza, quella scritta dal server, è già in scena', () => {
+    for (let t = 0; t <= GESTI.accesso.durata; t += 0.1) expect(GESTI.accesso.posa(t).sale).toBe(1)
+  })
+  it("l'entrata la fa il foglio di stile, e con «riduci movimento» non c'è", () => {
+    const css = readFileSync(join(process.cwd(), 'src/app/auth/login/page.module.css'), 'utf8')
+    expect(css).toMatch(/\.figura \{[^}]*animation: affaccia/)
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.figura \{\s*animation: none/)
   })
 })

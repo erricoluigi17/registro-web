@@ -80,14 +80,16 @@ export const GESTI: Record<Gesto, Scena> = {
       respiro: Math.sin(t * Math.PI),
     }),
   },
-  /** Accesso: spunta da dietro la scheda, saluta due volte e resta lì. */
+  /**
+   * Accesso: saluta due volte e resta lì. L'entrata da dietro la scheda la fa il foglio di stile
+   * della pagina: qui aspetterebbe il programma, e con rete lenta il Sindaco arrivava 2 secondi dopo.
+   */
   accesso: {
     durata: 6,
     ciclo: false,
     ferma: 6,
     posa: (t) => ({
       ...FERMO,
-      sale: molla(0.3, 0.8, t),
       saluto: mano(1, 2.3, t) + 0.6 * mano(4, 4.9, t),
       testa: -3 * gobba(2.6, 3.8, t),
       respiro: Math.sin(t * 2.6) * (1 - liscio(5, 6, t)),

@@ -852,7 +852,8 @@ function LoginForm() {
         {!highContrast && (
           <div className={styles.mascot}>
             <div className={styles.figura}>
-              <Sindaco gesto="accesso" priority />
+              {/* senza `priority`: su rete lenta passerebbe davanti alla scritta Kidville */}
+              <Sindaco gesto="accesso" />
             </div>
           </div>
         )}
