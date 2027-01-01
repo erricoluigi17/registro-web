@@ -1,0 +1,7 @@
+/* La scritta che si riempie: il passaggio fra un valore e il successivo. Solo `transform`, e con lo
+   stesso passo per la maschera e per il disegno dentro, che così resta fermo. */
+.passa { transition: transform 0.2s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .passa { transition: none; }
+}

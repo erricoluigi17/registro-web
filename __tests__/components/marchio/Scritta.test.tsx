@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
-import { Scritta } from '@/components/marchio/Scritta'
+import { Scritta, ScrittaCheSiRiempie } from '@/components/marchio/Scritta'
 import { LETTERE } from '@/lib/marchio/logo'
 import { SCENE, type Scena } from '@/lib/marchio/scritta'
 
@@ -105,5 +105,38 @@ describe('Scritta', () => {
     const { container } = render(<Scritta scena="persa" className="w-24" />)
     expect(container.querySelector('[data-scritta]')).toHaveClass('w-24')
     expect(container.querySelector('[data-scritta]')).not.toHaveClass('w-40')
+  })
+})
+
+describe('ScrittaCheSiRiempie', () => {
+  const parte = (c: HTMLElement, nome: 'maschera' | 'giallo') =>
+    c.querySelector<HTMLElement>(`[data-riempie="${nome}"]`)!.style.transform
+
+  it.each([[0, -100], [40, -60], [100, 0]])('percentuale %i: la parte gialla è spostata di %i centesimi', (valore, spostata) => {
+    const { container } = render(<ScrittaCheSiRiempie percentuale={valore} />)
+    expect(parte(container, 'maschera')).toBe(`translateX(${spostata}%)`)
+    // Il disegno dentro la maschera torna indietro di altrettanto: la scritta sta ferma e si scopre.
+    expect(parte(container, 'giallo')).toBe(`translateX(${-spostata}%)`)
+  })
+
+  it('se la percentuale torna indietro, la scritta non si svuota', () => {
+    const { container, rerender } = render(<ScrittaCheSiRiempie percentuale={40} />)
+    rerender(<ScrittaCheSiRiempie percentuale={30} />)
+    expect(parte(container, 'maschera')).toBe('translateX(-60%)')
+    rerender(<ScrittaCheSiRiempie percentuale={Number.NaN} />)
+    expect(parte(container, 'maschera')).toBe('translateX(-60%)')
+    rerender(<ScrittaCheSiRiempie percentuale={55} />)
+    expect(parte(container, 'maschera')).toBe('translateX(-45%)')
+  })
+
+  it.each([[Number.NaN, -100], [-5, -100], [130, 0]])('un numero che non ha senso (%d) non si inventa', (valore, spostata) => {
+    const { container } = render(<ScrittaCheSiRiempie percentuale={valore} />)
+    expect(parte(container, 'maschera')).toBe(`translateX(${spostata}%)`)
+  })
+
+  it('due volte i nove tracciati ufficiali, muti per chi ascolta', () => {
+    const { container } = render(<ScrittaCheSiRiempie percentuale={10} />)
+    expect(container.querySelector('[data-scritta="riempie"]')).toHaveAttribute('aria-hidden', 'true')
+    expect([...container.querySelectorAll('path')].map((p) => p.getAttribute('d'))).toEqual([...LETTERE, ...LETTERE])
   })
 })

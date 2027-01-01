@@ -97,13 +97,13 @@ Le spunte da 34 px negli elenchi vuoti della segreteria («nessun codice da veri
 Sono i due soli caricamenti con una percentuale vera. Foto e documenti non ne hanno una: ricevono i tre puntini nella consegna 4,
 perché una percentuale finta sarebbe una bugia.
 
-- [ ] **Passo 1 — test che falliscono.** `percentuale` 0, 40 e 100: la parte gialla è spostata di −100%, −60% e 0%. Da 40 a 30 resta a 40.
+- [x] **Passo 1 — test che falliscono.** `percentuale` 0, 40 e 100: la parte gialla è spostata di −100%, −60% e 0%. Da 40 a 30 resta a 40.
   `NaN` vale 0. `role="progressbar"`, `aria-valuenow` e il numero scritto restano quelli di oggi.
-- [ ] **Passo 2 —** esegui. Atteso: fallisce.
-- [ ] **Passo 3 —** `ScrittaCheSiRiempie`: scritta chiara sotto, scritta gialla sopra scoperta con due `translateX` opposti; passaggio di
+- [x] **Passo 2 —** esegui. Atteso: fallisce.
+- [x] **Passo 3 —** `ScrittaCheSiRiempie`: scritta chiara sotto, scritta gialla sopra scoperta con due `translateX` opposti; passaggio di
   200 ms fra un valore e l'altro. Al posto della barretta, larga 96 px, dentro lo stesso `role="progressbar"`.
-- [ ] **Passo 4 —** esegui anche `__tests__/components/news-video-allegati.test.tsx`. Atteso: verdi.
-- [ ] **Passo 5 —** commit `feat(marchio): il caricamento riempie la scritta`.
+- [x] **Passo 4 —** esegui anche `__tests__/components/news-video-allegati.test.tsx`. Atteso: verdi.
+- [x] **Passo 5 —** commit `feat(marchio): il caricamento riempie la scritta`.
 
 ### Compito 4: «Cerca cerca», «Inciampo», «Manca la v»
 

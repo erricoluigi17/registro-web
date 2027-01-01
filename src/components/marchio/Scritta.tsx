@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { LETTERE, RIQUADRO } from '@/lib/marchio/logo'
 import { anima, type Traccia } from '@/lib/marchio/movimento'
 import { GAMBO_I, PUNTINO_I, SCENE, SPUNTA_V, type Scena } from '@/lib/marchio/scritta'
 import { useAnimazione } from '@/lib/marchio/use-animazione'
+import css from './scritta.module.css'
 
 /**
  * LA SCRITTA KIDVILLE CHE RACCONTA COS'È SUCCESSO. Chi la usa sceglie solo la scena: tempi e curve
@@ -72,5 +73,36 @@ export function Scritta({ scena, className = 'w-40' }: { scena: Scena; className
         </span>
       )}
     </div>
+  )
+}
+
+const TUTTA = LETTERE.map((d, i) => <path key={i} d={d} fill="currentColor" fillRule="evenodd" />)
+
+/**
+ * UN CARICAMENTO VERO: la scritta chiara si riempie di giallo. Il fondo verde è suo, perché su un
+ * riquadro bianco né la scritta chiara né il giallo si leggerebbero. Il ruolo e il numero stanno
+ * nel `progressbar` che la contiene.
+ *
+ * La percentuale non torna mai indietro e un numero che manca vale 0: se chi la usa cambia SCALA
+ * (dai byte inviati alle fasi del server) le dia una `key` nuova, e riparte da lì.
+ */
+export function ScrittaCheSiRiempie({ percentuale, className = 'w-24' }: { percentuale: number; className?: string }) {
+  const valida = Number.isFinite(percentuale) ? Math.min(100, Math.max(0, percentuale)) : 0
+  const [massimo, setMassimo] = useState(valida)
+  if (valida > massimo) setMassimo(valida)
+  const p = Math.max(valida, massimo)
+
+  return (
+    <span data-scritta="riempie" aria-hidden="true" className="inline-block rounded-input bg-kidville-green-ink px-2.5 py-1.5">
+      <span className={`relative block ${className}`} style={{ aspectRatio: `${LARGA} / ${ALTA}` }}>
+        <svg {...TELA} className={`${TELA.className} text-white opacity-30`}>{TUTTA}</svg>
+        {/* Due spostamenti opposti: la maschera avanza, il disegno dentro resta fermo e si scopre. */}
+        <span data-riempie="maschera" className={`${STRATO} overflow-hidden ${css.passa}`} style={{ transform: `translateX(${p - 100}%)` }}>
+          <span data-riempie="giallo" className={`${STRATO} ${css.passa}`} style={{ transform: `translateX(${100 - p}%)` }}>
+            <svg {...TELA} className={`${TELA.className} text-kidville-yellow`}>{TUTTA}</svg>
+          </span>
+        </span>
+      </span>
+    </span>
   )
 }
