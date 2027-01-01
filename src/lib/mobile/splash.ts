@@ -42,6 +42,9 @@ export async function nascondiSplashNativo(): Promise<void> {
     const { SplashScreen } = await import('@capacitor/splash-screen')
     // 250 ms come `launchFadeOutDuration`: è lo stesso passaggio, e due durate diverse si
     // noterebbero confrontando l'avvio normale con quello scaduto per timeout.
+    // Il via all'apertura animata (`components/marchio/Apertura`): il suo tempo parte da qui, non
+    // dal montaggio, altrimenti metà si consumerebbe sotto l'immagine fissa.
+    window.dispatchEvent(new Event('kv:splash-via'))
     await SplashScreen.hide({ fadeOutDuration: 250 })
   } catch (e) {
     logClient({

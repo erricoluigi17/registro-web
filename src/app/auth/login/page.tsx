@@ -1,7 +1,8 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
+import Image from 'next/image'
+import { Sindaco } from '@/components/marchio/Sindaco';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { getSupabase } from '@/lib/supabase/browser-client';
@@ -847,10 +848,13 @@ function LoginForm() {
         <div className={styles.logo}>
           <Image src="/logo-kidville.png" alt="Kidville" width={2227} height={571} priority />
         </div>
-        {/* mascotte a figura intera (cutout trasparente), sporge sulla card */}
+        {/* il Sindaco si affaccia da DIETRO la card: il riquadro lo taglia al suo bordo alto */}
         {!highContrast && (
           <div className={styles.mascot}>
-            <Image src="/mascot-hero.png" alt="" aria-hidden width={665} height={994} priority />
+            <div className={styles.figura}>
+              {/* senza `priority`: su rete lenta passerebbe davanti alla scritta Kidville */}
+              <Sindaco gesto="accesso" />
+            </div>
           </div>
         )}
 

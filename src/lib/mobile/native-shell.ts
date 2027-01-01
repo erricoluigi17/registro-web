@@ -4,6 +4,7 @@ import { nascondiSplashNativo } from '@/lib/mobile/splash'
 import { applicaStiloStatusBar } from '@/lib/mobile/status-bar'
 import { impostaVersioneApp, logClient, nomeErrore } from '@/lib/logging/client'
 import { apriLinkNotifica } from '@/lib/chat/apertura-thread'
+import { accorciaApertura } from '@/lib/marchio/apertura'
 
 // Setup della shell nativa Capacitor (M10.5). Chiamato UNA sola volta e SOLO su
 // piattaforma nativa (vedi NativeInit). Ogni plugin è import dinamico e
@@ -321,7 +322,10 @@ export async function setupNativeShell(navigate: (path: string) => void): Promis
       const { PushNotifications } = await import('@capacitor/push-notifications')
       void PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
         const url = (action.notification?.data as { url?: unknown } | undefined)?.url
-        if (typeof url === 'string') apriLinkNotifica(url, navigate)
+        if (typeof url !== 'string') return
+        // Chi tocca una notifica vuole la sua schermata: l'apertura animata si accorcia.
+        accorciaApertura()
+        apriLinkNotifica(url, navigate)
       })
     },
   })

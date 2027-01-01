@@ -21,6 +21,8 @@ test('la compilazione seedata viene segnata come gestita', async ({ page }) => {
   await bottone.click();
 
   // Il PATCH deriva gestita_il server-side: il bottone diventa "Gestita".
-  await expect(page.getByRole('button', { name: /^Gestita/ })).toBeVisible();
+  // È la prima chiamata a questa rotta e `next dev` la compila in quel momento: coi 5 s di serie il
+  // salvataggio riusciva ma arrivava tardi, e i nuovi tentativi trovavano il modulo già gestito.
+  await expect(page.getByRole('button', { name: /^Gestita/ })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText('Gestita', { exact: true }).first()).toBeVisible();
 });

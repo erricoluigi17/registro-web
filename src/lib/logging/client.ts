@@ -370,7 +370,7 @@ function eAnnullata(err: unknown): boolean {
  * che lo comanda (`src/lib/native/caricamenti-nativi.ts`), così le due metà dello stesso video
  * finiscono nella stessa colonna (`client:caricamento-nativo`) e una query sola le legge insieme.
  */
-export type EventoNome = 'js' | 'unhandledrejection' | 'fetch' | 'react' | 'offline' | 'biometria' | 'push' | 'avvio' | 'accesso' | 'visibilita' | 'caricamento-nativo';
+export type EventoNome = 'js' | 'unhandledrejection' | 'fetch' | 'react' | 'offline' | 'biometria' | 'push' | 'avvio' | 'accesso' | 'visibilita' | 'caricamento-nativo' | 'marchio';
 
 export interface EventoClient {
     livello: 'warn' | 'error';

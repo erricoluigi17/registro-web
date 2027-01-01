@@ -26,6 +26,7 @@ import { useTranslations, useLocale } from 'next-intl';
 import { intlDateTime } from '@/i18n/config';
 import Link from 'next/link';
 import { Bell, BellOff } from 'lucide-react';
+import { TuttoAPosto } from '@/components/marchio/TuttoAPosto';
 import { SHADOW_FLOAT } from '@/components/ui/Card';
 import { impostaBadgeNonLette } from '@/lib/native/badge';
 import { linkEffettivoNotifica } from '@/lib/chat/link-conversazione';
@@ -65,6 +66,8 @@ export function NotificationsPanel({ area, userId }: { area: 'teacher' | 'parent
   const [items, setItems] = useState<Notifica[]>([]);
   const [nonLette, setNonLette] = useState(0);
   const [ready, setReady] = useState(false);
+  // true solo dopo una risposta riuscita: «nessuna notifica» non si dice se la lettura è fallita.
+  const [lette, setLette] = useState(false);
 
   const root = area === 'teacher' ? '/teacher' : '/parent';
   const qs = userId ? `?userId=${userId}` : '';
@@ -113,6 +116,7 @@ export function NotificationsPanel({ area, userId }: { area: 'teacher' | 'parent
       const j = res?.ok ? await res.json().catch(() => null) : null;
       if (j?.success) {
         setItems((j.data ?? []).slice(0, 20));
+        setLette(true);
         const nl = j.non_lette ?? 0;
         setNonLette(nl);
         // Badge dell'icona app (nativo): riflette le notifiche non lette.
@@ -131,6 +135,8 @@ export function NotificationsPanel({ area, userId }: { area: 'teacher' | 'parent
         if (typeof j.chat_non_letti === 'number') {
           impostaChatNonLettiDalServer(j.chat_non_letti, sequenzaChat);
         }
+      } else {
+        setLette(false);
       }
     } finally {
       setReady(true);
@@ -239,9 +245,11 @@ export function NotificationsPanel({ area, userId }: { area: 'teacher' | 'parent
 
           {!ready ? (
             <div className="px-3 py-4 font-maven text-[12.5px] text-kidville-muted">{t('caricamentoPuntini')}</div>
+          ) : items.length === 0 && lette ? (
+            <TuttoAPosto titolo={t('nessunaNotifica')} compatto />
           ) : items.length === 0 ? (
             <div className="flex items-center gap-2 px-3 py-4 font-maven text-[12.5px] text-kidville-muted">
-              <BellOff size={15} /> {t('nessunaNotifica')}
+              <BellOff size={15} className="shrink-0" /> {t('filtriErroreTitolo')}
             </div>
           ) : (
             <div className="max-h-[380px] overflow-y-auto">

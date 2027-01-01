@@ -217,7 +217,10 @@ function rigaRegistro(sb: ReturnType<typeof makeSupabase>): Record<string, unkno
 }
 
 beforeEach(() => {
-  vi.useFakeTimers()
+  // Data fissa: le fatture finte sono del 2026. Con l'orologio vero, dal 01/01/2027 il pavimento
+  // dell'anno nuovo è vuoto, il client rilegge l'anno prima con una pausa in più e i dieci casi
+  // aspettavano per sempre: rossi il primo dell'anno, senza che nessuno avesse toccato niente.
+  vi.useFakeTimers({ now: new Date('2026-09-08T10:00:00Z') })
   vi.stubEnv('VITEST', '')
   vi.stubEnv('KV_LOG_LEVEL', '')
   vi.stubEnv('ARUBA_PASSWORD', 'segretissima')

@@ -279,6 +279,9 @@ const SOPRA_LA_MODALE: Readonly<Record<string, string>> = {
         'codice che chiuderebbe il dialogo aperto è proprio quello che non è arrivato — una modale ' +
         'sopra questo pannello sarebbe una finestra che non si può più chiudere. Sta sotto al solo ' +
         'gate biometrico (9999), che protegge i dati di un minore e viene prima di un guasto tecnico',
+    'src/components/marchio/Apertura.tsx':
+        'l\'apertura animata (z-9997): solo nell\'app installata, una volta per avvio, prima che qualcuno possa aprire ' +
+        'un dialogo. Dura al massimo 2,6 s, un tocco la chiude, e sta sotto al pannello dei pezzi mancanti e al gate biometrico',
     'src/app/schermo/SchermoTimbrature.tsx':
         'lo schermo all\'ingresso delle timbrature (z-9000): è una pagina a sé, senza modali, che sta aperta tutto il giorno ' +
         'su un computer e deve coprire tutto il resto (banner, avvisi di sistema) perché da due metri si legga solo il codice',

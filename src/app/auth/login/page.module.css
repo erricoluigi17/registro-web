@@ -102,17 +102,36 @@
 }
 
 .mascot {
-  /* Design: 278px con sovrapposizione di 40px sulla card. */
-  height: clamp(196px, 33vh, 278px);
-  margin-bottom: -40px;
-  z-index: 2;
+  /* Design: 278px, di cui 40 sovrapposti alla card. Dal 2027-01-01 il Sindaco sta DIETRO la
+     card e si affaccia: il riquadro è alto i 238px che restavano in vista e taglia al bordo
+     della card, che quindi non si è spostata di un pixel.
+     Niente `filter: drop-shadow`: su una figura che si muove si ricalcola a ogni fotogramma. */
+  position: relative;
+  width: 100%;
+  height: calc(clamp(196px, 33vh, 278px) - 40px);
+  overflow: hidden;
   pointer-events: none;
-  filter: drop-shadow(0 18px 22px rgba(31, 61, 56, 0.14));
 }
-.mascot img {
-  height: 100%;
-  width: auto;
-  display: block;
+.figura {
+  /* Il 69% alto della tela: cappello intero, busto tagliato sotto la fascia. */
+  position: absolute;
+  top: -8%;
+  left: 50%;
+  height: 145%;
+  aspect-ratio: 1725 / 2156;
+  transform: translateX(-51.6%);
+  /* Si affaccia senza aspettare il programma; il saluto lo aggiunge `<Sindaco>` appena è pronto. */
+  animation: affaccia 0.55s cubic-bezier(0.34, 1.35, 0.64, 1) 0.25s backwards;
+}
+@keyframes affaccia {
+  from {
+    translate: 0 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .figura {
+    animation: none;
+  }
 }
 
 /* ───────── Card ───────── */
@@ -367,8 +386,7 @@
     width: 168px;
   }
   .mascot {
-    height: 168px;
-    margin-bottom: -30px;
+    height: 138px;
   }
   .title {
     font-size: 32px;
@@ -397,8 +415,7 @@
     width: 140px;
   }
   .mascot {
-    height: 124px;
-    margin-bottom: -24px;
+    height: 100px;
   }
   .title {
     font-size: 28px;

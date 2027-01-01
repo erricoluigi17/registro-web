@@ -5,6 +5,8 @@ import { useTranslations } from 'next-intl';
 import { AvvisoCard, Avviso } from '@/components/features/avvisi/AvvisoCard';
 import { AdesioneNumeroModal, type ModoAdesione } from '@/components/features/avvisi/AdesioneNumeroModal';
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
+import { StatoElenco, testiStatoElenco } from '@/components/ui/StatoElenco';
+import { TuttoAPosto } from '@/components/marchio/TuttoAPosto';
 import { OfflineBadge } from '@/components/ui/OfflineBadge';
 import { useParentIdentity } from '@/lib/auth/use-parent-identity';
 import { fetchConCache } from '@/lib/offline/read-cache';
@@ -25,10 +27,13 @@ type AvvisoConFigli = Avviso;
 // Identità dalla sessione (URL → localStorage → /api/me), senza fallback demo (M4).
 function ParentAvvisiContent() {
     const t = useTranslations('avvisi');
+    const tShared = useTranslations('shared');
     const { parentId, studentId, ready } = useParentIdentity();
 
     const [avvisi, setAvvisi] = useState<AvvisoConFigli[]>([]);
     const [loading, setLoading] = useState(true);
+    // true solo dopo una risposta riuscita: senza, «vuoto» e «non letto» sono indistinguibili.
+    const [letti, setLetti] = useState(false);
     // true quando gli avvisi mostrati arrivano dalla cache offline (rete assente).
     const [offline, setOffline] = useState(false);
 
@@ -47,9 +52,14 @@ function ParentAvvisiContent() {
                 `avvisi:${parentId}`,
                 '/api/avvisi',
                 { headers: { 'x-user-id': parentId } },
-            );
+            ).catch((err: unknown) => {
+                logClient({ livello: 'warn', evento: 'fetch', messaggio: `avvisi-non-caricati: ${nomeErrore(err)}`, route: '/parent/avvisi' });
+                return { data: null, offline: false };
+            });
+            if (!data) return;
             setAvvisi(data);
             setOffline(off);
+            setLetti(!off);
         } finally {
             setLoading(false);
         }
@@ -182,13 +192,9 @@ function ParentAvvisiContent() {
 
             {/* Empty */}
             {!loading && avvisi.length === 0 && (
-                <div className="flex flex-col items-center justify-center py-20 text-center">
-                    <div className="w-20 h-20 bg-kidville-cream rounded-full flex items-center justify-center mb-4 text-4xl">📭</div>
-                    <h2 className="font-barlow font-bold text-xl text-kidville-green uppercase mb-2">{t('vuotoTitolo')}</h2>
-                    <p className="font-maven text-kidville-muted text-sm max-w-xs">
-                        {t('vuotoDescrizione')}
-                    </p>
-                </div>
+                letti
+                    ? <TuttoAPosto titolo={t('vuotoTitolo')} testo={t('vuotoDescrizione')} />
+                    : <StatoElenco stato="errore" testi={testiStatoElenco(tShared)} onRiprova={() => { void loadAvvisi(); }} />
             )}
 
             {/* Avvisi */}

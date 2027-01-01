@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
+import { Sindaco } from '@/components/marchio/Sindaco';
 
 interface HeroMascotProps {
   /** Larghezza visibile della mascotte in px. */
@@ -21,7 +22,15 @@ interface HeroMascotProps {
   /** Preload dell'immagine: true solo per l'hero della home (LCP); gli header
    *  di pagina lo lasciano false per non accumulare preload duplicati. */
   priority?: boolean;
+  /** true → il Sindaco respira e saluta. SOLO nel riquadro delle home: nelle
+   *  intestazioni delle pagine interne un saluto a ogni pagina stancherebbe
+   *  (progetto «animazioni di marchio», 2027-01-01). */
+  animata?: boolean;
 }
+
+// La tela di `<Sindaco>` ha margini attorno alla figura, la foto no. Con queste tre misure (in
+// larghezze del ritaglio) la figura animata è grande quanto la foto e centrata allo stesso modo.
+const TELA_SINDACO = { larghezza: 1.5, sinistra: -0.274, alto: -0.19 };
 
 /**
  * Mascotte "a mezzo busto" del prototipo (tab gialla): ritaglio ancorato al
@@ -31,7 +40,7 @@ interface HeroMascotProps {
  * TRASPARENTE (mascot-hero.png, derivata da mascot.png ufficiale): quella
  * originale ha lo sfondo giallo opaco e creerebbe una cucitura fuori card.
  */
-export function HeroMascot({ width, height, insetRight = 20, radius = 24, priority = false }: HeroMascotProps) {
+export function HeroMascot({ width, height, insetRight = 20, radius = 24, priority = false, animata = false }: HeroMascotProps) {
   const [failed, setFailed] = useState(false);
 
   if (failed) {
@@ -56,17 +65,29 @@ export function HeroMascot({ width, height, insetRight = 20, radius = 24, priori
         borderBottomRightRadius: radius,
       }}
     >
-      <Image
-        src="/mascot-hero.png"
-        alt=""
-        width={665}
-        height={994}
-        priority={priority}
-        draggable={false}
-        onError={() => setFailed(true)}
-        className="h-auto w-full select-none"
-        sizes={`${width}px`}
-      />
+      {animata ? (
+        <Sindaco
+          gesto="saluto"
+          priority={priority}
+          style={{
+            width: width * TELA_SINDACO.larghezza,
+            marginLeft: width * TELA_SINDACO.sinistra,
+            marginTop: width * TELA_SINDACO.alto,
+          }}
+        />
+      ) : (
+        <Image
+          src="/mascot-hero.png"
+          alt=""
+          width={665}
+          height={994}
+          priority={priority}
+          draggable={false}
+          onError={() => setFailed(true)}
+          className="h-auto w-full select-none"
+          sizes={`${width}px`}
+        />
+      )}
     </div>
   );
 }

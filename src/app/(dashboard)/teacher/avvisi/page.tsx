@@ -6,6 +6,8 @@ import { AvvisoCard, Avviso } from '@/components/features/avvisi/AvvisoCard';
 import { AvvisoForm, type ClasseAvviso, type DatiAvviso, type EsitoInvioAvviso } from '@/components/features/avvisi/AvvisoForm';
 import { AvvisoDetailsDrawer } from '@/components/features/avvisi/AvvisoDetailsDrawer';
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
+import { StatoElenco, testiStatoElenco } from '@/components/ui/StatoElenco';
+import { TuttoAPosto } from '@/components/marchio/TuttoAPosto';
 import { Btn } from '@/components/ui/Btn';
 import { useSessionIdentity } from '@/lib/auth/use-session-identity';
 import { useTranslations } from 'next-intl';
@@ -16,10 +18,13 @@ import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
 // Identità dalla sessione (URL → localStorage → /api/me), senza fallback demo (M4).
 function TeacherAvvisiContent() {
     const t = useTranslations('teacherComunicazioni');
+    const tShared = useTranslations('shared');
     const { userId: teacherId } = useSessionIdentity();
 
     const [avvisi, setAvvisi] = useState<Avviso[]>([]);
     const [loading, setLoading] = useState(true);
+    // true solo dopo una risposta riuscita: senza, «vuoto» e «non letto» sono indistinguibili.
+    const [letti, setLetti] = useState(false);
     const [showForm, setShowForm] = useState(false);
     const [editingAvviso, setEditingAvviso] = useState<Avviso | null>(null);
     const [selectedAvviso, setSelectedAvviso] = useState<Avviso | null>(null);
@@ -71,7 +76,12 @@ function TeacherAvvisiContent() {
         if (!teacherId) return;
         try {
             const res = await fetch(`/api/avvisi?userId=${teacherId}`).catch(() => null);
-            if (res?.ok) setAvvisi(await res.json());
+            if (res?.ok) {
+                setAvvisi(await res.json());
+                setLetti(true);
+            } else {
+                setLetti(false);
+            }
         } finally {
             setLoading(false);
         }
@@ -172,13 +182,9 @@ function TeacherAvvisiContent() {
 
             {/* Empty state */}
             {!loading && avvisi.length === 0 && (
-                <div className="flex flex-col items-center justify-center py-20 text-center">
-                    <div className="w-20 h-20 bg-kidville-cream rounded-full flex items-center justify-center mb-4 text-4xl">📢</div>
-                    <h2 className="font-barlow font-bold text-xl text-kidville-green uppercase mb-2">{t('avvisiVuotoTitolo')}</h2>
-                    <p className="font-maven text-kidville-sub text-sm max-w-xs">
-                        {t('avvisiVuotoDescrizione')}
-                    </p>
-                </div>
+                letti
+                    ? <TuttoAPosto titolo={t('avvisiVuotoTitolo')} testo={t('avvisiVuotoDescrizione')} />
+                    : <StatoElenco stato="errore" testi={testiStatoElenco(tShared)} onRiprova={() => { void loadAvvisi(); }} />
             )}
 
             {/* Avvisi list */}

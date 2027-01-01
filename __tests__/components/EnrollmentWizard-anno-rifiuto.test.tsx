@@ -163,6 +163,17 @@ describe('EnrollmentWizard · 422 ANNO_NON_OFFERTO senza il passo «anno»', () 
     // I dati compilati non sono andati persi.
     expect(postBodies[1].data.children[0].nome).toBe('Tino')
     await waitFor(() => expect(screen.getByText(/inviata|grazie/i)).toBeInTheDocument())
+    expect(document.querySelectorAll('[data-sindaco="marcia"]')).toHaveLength(1)
+  })
+
+  it('invio fallito (500): il Sindaco non porta una domanda che non è partita', async () => {
+    letture = [{ tipo: 'ok', anni: [A_CORR], scelta: false }]
+    rispostePost = [{ stato: 500, corpo: { error: 'x' } }]
+    render(<EnrollmentWizard scuolaId={SEDE_A} />)
+    await compilaFinoAlRiepilogo()
+    fireEvent.click(screen.getByRole('button', { name: /invia richiesta/i }))
+    await waitFor(() => expect(screen.getByText(/errore durante l’invio/i)).toBeInTheDocument())
+    expect(document.querySelector('[data-sindaco]')).toBeNull()
   })
 
   it('NESSUN anno (chiuso): valgono le iscrizioni chiuse già esistenti', async () => {

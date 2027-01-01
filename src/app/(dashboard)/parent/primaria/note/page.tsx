@@ -6,8 +6,11 @@ import { useParentIdentity } from '@/lib/auth/use-parent-identity';
 import { useDateFormat } from '@/lib/i18n/date';
 import { Check } from 'lucide-react';
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
+import { StatoElenco, testiStatoElenco } from '@/components/ui/StatoElenco';
+import { TuttoAPosto } from '@/components/marchio/TuttoAPosto';
 import { Btn } from '@/components/ui/Btn';
 import { soloCatalogoDaCorpo } from '@/lib/ui/esito-fetch';
+import { logClient, nomeErrore } from '@/lib/logging/client';
 
 interface Nota {
   id: string; categoria: string; testo: string;
@@ -23,9 +26,12 @@ const CATEGORIE: Record<string, { labelKey: string; cls: string }> = {
 function NoteGenitore() {
   const { parentId, studentId, ready } = useParentIdentity();
   const t = useTranslations('parentPrimaria');
+  const tShared = useTranslations('shared');
   const f = useDateFormat();
   const [note, setNote] = useState<Nota[]>([]);
   const [loading, setLoading] = useState(true);
+  // true solo dopo una risposta riuscita: «nessuna nota» non si dice se la lettura è fallita.
+  const [lette, setLette] = useState(false);
   const [firmando, setFirmando] = useState<string | null>(null);
   const [otpState, setOtpState] = useState<{ ticket: string; expiry: number; devCode?: string } | null>(null);
   const [otpCode, setOtpCode] = useState('');
@@ -37,9 +43,15 @@ function NoteGenitore() {
     try {
       const r = await fetch(`/api/parent/primaria/note?studentId=${studentId}&userId=${parentId}`, {
         headers: { 'x-user-id': parentId },
+      }).catch((err: unknown) => {
+        logClient({ livello: 'warn', evento: 'fetch', messaggio: `note-non-caricate: ${nomeErrore(err)}`, route: '/parent/primaria/note' });
+        return null;
       });
-      const d = await r.json();
-      if (d.success) setNote(d.data);
+      const d = r?.ok ? await r.json().catch(() => null) : null;
+      if (d?.success) {
+        setNote(d.data);
+        setLette(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -85,7 +97,9 @@ function NoteGenitore() {
       {loading ? (
         <p className="font-maven text-sm text-kidville-muted">{t('caricamento')}</p>
       ) : note.length === 0 ? (
-        <p className="font-maven text-sm text-kidville-muted">{t('noteVuoto')}</p>
+        lette
+          ? <TuttoAPosto titolo={t('noteVuoto')} />
+          : <StatoElenco stato="errore" testi={testiStatoElenco(tShared)} onRiprova={() => { void carica(); }} />
       ) : (
         <div className="space-y-3">
           {msg && <p className={`font-maven text-sm rounded-2xl px-4 py-2 ${msg.includes('✓') ? 'bg-kidville-success-soft text-kidville-success' : 'bg-kidville-error-soft text-kidville-error'}`}>{msg}</p>}
