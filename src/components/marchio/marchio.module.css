@@ -67,14 +67,16 @@
 /* ── Scheletro: un riquadro in attesa, con la fascia gialla che lo attraversa */
 .fascia {
   position: absolute;
-  inset: -20% 0;
+  inset: -20% auto -20% 0;
+  width: 34%;
   background: linear-gradient(90deg, transparent, var(--color-kidville-yellow), transparent);
   opacity: 0;
   animation: fascia 1.8s infinite;
 }
+/* La fascia è larga un terzo del riquadro: 300% del suo lato la porta tutta fuori. */
 @keyframes fascia {
-  0% { transform: translateX(-110%) skewX(-12deg); opacity: 0.5; }
-  70%, 100% { transform: translateX(110%) skewX(-12deg); opacity: 0.5; }
+  0% { transform: translateX(-120%) skewX(-12deg); opacity: 0.45; }
+  70%, 100% { transform: translateX(320%) skewX(-12deg); opacity: 0.45; }
 }
 
 @media (prefers-reduced-motion: reduce) {
