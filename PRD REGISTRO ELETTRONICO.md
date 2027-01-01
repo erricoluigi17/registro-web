@@ -1,6 +1,6 @@
 ## 🎩 Changelog — 2027-01-01 · Animazioni di marchio, prima consegna: il Sindaco (ramo `animazioni-kidville`)
 
-**Stato.** 🟡 PR #356: unione approvata dal titolare il 2027-01-01, in attesa dei controlli verdi. Nessuna migrazione e nessun testo nuovo. Progetto: `docs/superpowers/specs/2027-01-01-animazioni-di-marchio-design.md`; piano: `docs/superpowers/plans/2027-01-01-animazioni-1-sindaco.md`. È la prima di quattro consegne; seguono la scritta, il puntino e le rotelline.
+**Stato.** ✅ In produzione dal 01/01/2027 (PR #356, `b9716847`). Nessuna migrazione e nessun testo nuovo. Progetto: `docs/superpowers/specs/2027-01-01-animazioni-di-marchio-design.md`; piano: `docs/superpowers/plans/2027-01-01-animazioni-1-sindaco.md`. È la prima di quattro consegne; seguono la scritta, il puntino e le rotelline.
 
 **Perché.** Apertura, conferme ed elenchi vuoti usavano animazioni generiche o immagini ferme. Il titolare ha scelto e approvato 23 animazioni di marchio. Il Sindaco è fatto con i pixel dell'immagine ufficiale e non si alza mai il cappello.
 
