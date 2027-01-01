@@ -251,6 +251,13 @@ function Summary({
 // ─── Vista Oggi ───────────────────────────────────────────────────────────────
 
 /**
+ * La riga a schermo è ancora quella del giorno in cui si è toccato? Chi cambia data con un
+ * salvataggio in viaggio ha già sotto gli occhi un altro giorno: la risposta non lo riguarda.
+ */
+const delSuoGiorno = (records: Record<string, AttendanceRecord>, studentId: string, giorno: string) =>
+    records[studentId]?.data === giorno;
+
+/**
  * `griglia`: da 1024 px le righe dei bambini vanno su due colonne. La passa solo la pagina del
  * docente, che sul tablet ha la colonna larga: una riga sola da 900 px allontanerebbe il nome dai
  * bottoni di presenza. La segreteria (`admin/appello`) ha un suo impaginato e non la passa.
@@ -453,11 +460,11 @@ export function AppelloGiornaliero({ sezione, sectionId, griglia = false, solaLe
             // Salvato dal server con `registrato_da` = chi ha toccato: da qui in poi
             // l'appello è FATTO (quindi annullabile) e non è più la sola
             // comunicazione del genitore.
-            setRecords(prev => ({
+            setRecords(prev => !delSuoGiorno(prev, studentId, selectedDate) ? prev : {
                 ...prev,
                 // `conferme` cresce solo qui, a risposta riuscita: è il segnale per il puntino.
                 [studentId]: { ...prev[studentId], ...saved, appelloFatto: true, comunicazioneGenitore: false, conferme: (prev[studentId]?.conferme ?? 0) + 1 },
-            }));
+            });
             // Questa riga è salvata: se era in errore, esce dall'avviso.
             setErroriSalvataggio(prev => {
                 if (!(studentId in prev)) return prev;
@@ -471,6 +478,7 @@ export function AppelloGiornaliero({ sezione, sectionId, griglia = false, solaLe
             logClient({ livello: 'error', evento: 'fetch', messaggio: `presenza-salvataggio-fallito: ${nomeErrore(err)}`, route: '/teacher/attendance', stato: statoHttp });
             // Rollback ottimistico
             setRecords(prev => {
+                if (!delSuoGiorno(prev, studentId, selectedDate)) return prev;
                 const next = { ...prev };
                 delete next[studentId];
                 return next;
@@ -525,7 +533,7 @@ export function AppelloGiornaliero({ sezione, sectionId, griglia = false, solaLe
             statoHttp = res.status;
             if (!res.ok) throw new Error('Rettifica rifiutata');
             const saved = await res.json();
-            setRecords(prev => ({ ...prev, [studentId]: { ...prev[studentId], ...saved } }));
+            setRecords(prev => delSuoGiorno(prev, studentId, selectedDate) ? { ...prev, [studentId]: { ...prev[studentId], ...saved } } : prev);
             setErroriSalvataggio(prev => {
                 if (!(studentId in prev)) return prev;
                 const next = { ...prev };
@@ -536,7 +544,7 @@ export function AppelloGiornaliero({ sezione, sectionId, griglia = false, solaLe
             logClient({ livello: 'error', evento: 'fetch', messaggio: `orario-rettifica-fallita: ${nomeErrore(err)}`, route: '/teacher/attendance', stato: statoHttp });
             // Rollback del solo campo, e SUBITO l'avviso: il rollback da solo è
             // ingannevole, perché per un istante la riga ha mostrato l'ora nuova.
-            setRecords(prev => ({ ...prev, [studentId]: precedente ?? prev[studentId] }));
+            setRecords(prev => delSuoGiorno(prev, studentId, selectedDate) ? { ...prev, [studentId]: precedente ?? prev[studentId] } : prev);
             setErroriSalvataggio(prev => ({ ...prev, [studentId]: prev[studentId] ?? (precedente?.stato ?? 'presente') }));
         } finally {
             setOrarioInCorso(null);
@@ -607,7 +615,7 @@ export function AppelloGiornaliero({ sezione, sectionId, griglia = false, solaLe
                 const presenza = corpo.presenza;
                 // Si FONDE sul record precedente: il motivo del genitore non viaggia
                 // nella risposta e deve restare sulla riga.
-                setRecords(prev => ({
+                setRecords(prev => !delSuoGiorno(prev, studentId, selectedDate) ? prev : {
                     ...prev,
                     [studentId]: {
                         ...prev[studentId],
@@ -620,10 +628,11 @@ export function AppelloGiornaliero({ sezione, sectionId, griglia = false, solaLe
                         appelloFatto: false,
                         comunicazioneGenitore: true,
                     },
-                }));
+                });
                 setAvvisoAnnulla({ tipo: 'ok', testo: t('annullaAppelloRipristinata', { alunno: nome }) });
             } else if (corpo?.esito === 'cancellata') {
                 setRecords(prev => {
+                    if (!delSuoGiorno(prev, studentId, selectedDate)) return prev;
                     const next = { ...prev };
                     delete next[studentId];
                     return next;
