@@ -50,3 +50,23 @@ describe('Login — nessun toggle contrasto in pagina', () => {
     expect(screen.getByRole('button', { name: 'Accedi' })).toBeInTheDocument()
   })
 })
+
+describe('Login — il Sindaco', () => {
+  it('spunta da dietro la scheda e saluta', () => {
+    const { container } = render(
+      <AccessibilityProvider initialHighContrast={false}>
+        <LoginPage />
+      </AccessibilityProvider>
+    )
+    expect(container.querySelectorAll('[data-sindaco="accesso"]')).toHaveLength(1)
+  })
+
+  it('in alto contrasto non c’è, come la foto che ha sostituito', () => {
+    const { container } = render(
+      <AccessibilityProvider initialHighContrast>
+        <LoginPage />
+      </AccessibilityProvider>
+    )
+    expect(container.querySelector('[data-sindaco]')).toBeNull()
+  })
+})
