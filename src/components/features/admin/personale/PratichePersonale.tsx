@@ -8,6 +8,7 @@ import {
   IdCard, KeyRound, Loader2, Mail, MapPin, MoveRight, ShieldCheck, UserCheck,
   Users, XCircle,
 } from 'lucide-react'
+import { Scritta } from '@/components/marchio/Scritta'
 import { Badge, type BadgeTone } from '@/components/ui/Badge'
 import { StatCard, TABLE, TABLE_WRAP, TD, TH, TROW, Drawer } from '@/components/ui/cockpit'
 import { GRADI_OPTIONS } from '@/lib/forms/insegnanti-template'
@@ -1244,7 +1245,7 @@ export function PratichePersonale() {
         // guardando tutte le sedi accessibili (`sediGuardate`).
         letturaFallita ? (
           <div className="rounded-card border border-kidville-warn/40 bg-kidville-warn-soft p-10 text-center">
-            <AlertTriangle className="mx-auto mb-3 h-10 w-10 text-kidville-warn-strong" />
+            <Scritta scena="inciampo" className="mx-auto mb-3 w-[140px]" />
             <p className="font-maven text-kidville-warn-strong">{t('pratElencoNonLetto')}</p>
             <button
               type="button"

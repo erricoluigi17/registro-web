@@ -2,7 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CheckCircle, CalendarX2, RotateCcw } from 'lucide-react';
+import { CalendarX2, RotateCcw } from 'lucide-react';
+import { Scritta } from '@/components/marchio/Scritta';
 import { RigaAssenzaComunicata } from '@/components/features/parent/RigaAssenzaComunicata';
 import { FasciaStatoAssenza } from '@/components/features/parent/FasciaStatoAssenza';
 import { PiedeAzioneAssenza } from '@/components/features/parent/PiedeAzioneAssenza';
@@ -758,9 +759,7 @@ function AttendanceInner() {
                 perché non interrompe: l'annuncio arriva alla prima pausa.
             */}
             <div role="status" aria-live="polite">
-                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-kidville-success-soft text-kidville-success">
-                    <CheckCircle size={32} aria-hidden="true" />
-                </div>
+                <Scritta scena="fatto" className="mx-auto mb-4 w-40" />
                 <h2
                     ref={refConferma}
                     // Raggiungibile dal codice ma NON dal Tab: non entra nell'ordine

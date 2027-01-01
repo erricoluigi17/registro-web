@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import it from '../../../messages/it/offline.json';
 import en from '../../../messages/en/offline.json';
+import { ScrittaSenzaRete } from '@/components/marchio/SenzaRete';
 import ContenutoOffline from './ContenutoOffline';
 import { costruisciScriptOffline } from './script-offline';
 
@@ -75,6 +76,8 @@ export default function OfflinePage() {
           `ContenutoOffline.tsx` e i test in
           `__tests__/offline/idratazione-offline.test.tsx`. Un componente client
           NON rende dinamica la pagina: `force-static` resta valido. */}
+      {/* Disegno senza testo e senza JavaScript: si vede anche quando React non parte. */}
+      <ScrittaSenzaRete />
       <ContenutoOffline testi={{ it, en }} />
       {/* Nessuna CSP nel progetto: gli script inline sono ammessi. Vedi sopra. */}
       <script dangerouslySetInnerHTML={{ __html: SCRIPT_LINGUA }} />

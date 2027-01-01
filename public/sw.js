@@ -231,8 +231,11 @@
 // `messages/{it,en}/offline.json`, per la nuova pagina `/admin/crm` (il CRM della segreteria).
 // Senza, l'elenco di /offline avrebbe reso «Crm» capitalizzando l'URL, e la copia vecchia della
 // pagina sarebbe rimasta nella CacheStorage dei dispositivi che l'hanno già salvata.
-const VERSIONE = 'v22';
-// IMPRONTA-PAGINA-OFFLINE: 2fed4a64363862a4b41774d54649a2f174d83604e22ffdbbe36884775105928f
+// `VERSIONE` sale a `v23` perché cambia il DISEGNO di /offline: la scritta grigia col puntino giallo
+// e i tre archi. Senza il bump, chi ha già la pagina in memoria continuerebbe a vedere quella di
+// prima. Da oggi l'impronta comprende anche il componente del disegno e il suo foglio di stile.
+const VERSIONE = 'v23';
+// IMPRONTA-PAGINA-OFFLINE: 3b0161e6a91d896f19998c1b6f8bab5d00bf3febbad80c08b24dcce9e2dfadbd
 const CACHE_SHELL = 'kidville-shell-' + VERSIONE;
 
 /** Pagina di ripiego, pre-cachata in `install`. Pubblica: vedi PUBLIC_PREFIXES. */

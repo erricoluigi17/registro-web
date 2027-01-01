@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { btnClass } from '@/components/ui/Btn';
+import { Scritta } from '@/components/marchio/Scritta';
 
 /**
  * LA 404 DELL'APP. Prima di questo file non ne esisteva nessuna.
@@ -42,7 +43,10 @@ export default function NonTrovata() {
     const t = useTranslations('shared');
 
     return (
-        <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-6 py-10 text-center">
+        // `overflow-hidden`: la «v» cade di lato e su un telefono uscirebbe dallo schermo.
+        <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 overflow-hidden px-6 py-10 text-center">
+            <Scritta scena="persa" className="w-[220px]" />
+
             {/* Il numero non si traduce: «404» è lo stesso in ogni lingua, ed è
                 il solo elemento che l'utente riconosce prima ancora di leggere.
                 `aria-hidden` perché uno screen reader lo direbbe come una cifra

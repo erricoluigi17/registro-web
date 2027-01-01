@@ -7,6 +7,7 @@ import {
   AlertTriangle, CheckCircle2, ChevronLeft, Clock, ExternalLink, FileText,
   KeyRound, Loader2, Mail, MapPin, Tag, UserCheck, Users, XCircle,
 } from 'lucide-react'
+import { Scritta } from '@/components/marchio/Scritta'
 import { StatCard } from '@/components/ui/cockpit'
 import {
   GRADI_OPTIONS, POSIZIONI_OPTIONS, comprendeInsegnamento,
@@ -1826,7 +1827,7 @@ export function CandidatureInsegnanti() {
         // di nuovo indistinguibili.
         letturaFallita ? (
           <div className="rounded-card border border-kidville-warn/40 bg-kidville-warn-soft p-10 text-center">
-            <AlertTriangle className="mx-auto mb-3 h-10 w-10 text-kidville-warn-strong" />
+            <Scritta scena="inciampo" className="mx-auto mb-3 w-[140px]" />
             <p className="font-maven text-kidville-warn-strong">{t('candElencoNonLetto')}</p>
             <button
               type="button"

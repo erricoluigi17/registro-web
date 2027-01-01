@@ -1,6 +1,6 @@
 # Animazioni di marchio — progetto
 
-Data: 2027-01-01 · Stato: approvato dal titolare il 2027-01-01 · Piano della prima consegna: `docs/superpowers/plans/2027-01-01-animazioni-1-sindaco.md`
+Data: 2027-01-01 · Stato: approvato dal titolare il 2027-01-01 · Piani: `docs/superpowers/plans/2027-01-01-animazioni-{1-sindaco,2-scritta,3-puntino,4-rotelline}.md`; la prima consegna è in produzione (PR #356)
 
 ## Perché
 

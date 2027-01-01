@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { AlertTriangle, ArrowLeft, Building2, GraduationCap, Loader2, Lock, Pencil, Plus, RotateCcw, Settings, User, X } from 'lucide-react';
+import { Scritta } from '@/components/marchio/Scritta';
 import { CockpitPage } from '@/components/ui/cockpit';
 import { LinkStorici } from '@/components/features/admin/storici/LinkStorici';
 // ⚠️ `Btn` e non un `<button>` a mano: lo stato spento di questa famiglia è
@@ -564,9 +565,7 @@ export default function SezioneDetailPage() {
                     // sarebbe un'accusa ai dati per un guasto della rete — e non
                     // offrirebbe l'unica cosa che qui serve, riprovare.
                     <div role="alert" className="flex flex-col items-center rounded-card bg-kidville-white p-10 text-center shadow-sm">
-                        <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-kidville-error-soft text-kidville-error">
-                            <AlertTriangle size={34} strokeWidth={1.8} />
-                        </div>
+                        <Scritta scena="inciampo" className="mb-4 w-[140px]" />
                         <h2 className="font-barlow text-lg font-bold uppercase text-kidville-green">{t('sezErroreCaricamentoTitolo')}</h2>
                         <p className="font-maven mt-1 text-sm text-kidville-muted">{testoDi(erroreCaricamento)}</p>
                         <button

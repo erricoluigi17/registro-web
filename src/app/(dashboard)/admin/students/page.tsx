@@ -5,6 +5,7 @@ import { Suspense, useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Search, Filter, UserPlus, Users, FileDown, CheckCircle2, GraduationCap, Briefcase, AlertTriangle, RotateCcw, ShieldCheck, Archive, Stethoscope, CalendarClock } from 'lucide-react';
+import { Scritta } from '@/components/marchio/Scritta';
 import { StudentTable } from '@/components/features/admin/StudentTable';
 import { BulkAssignBar } from '@/components/features/admin/BulkAssignBar';
 import { SectionsView } from '@/components/features/admin/SectionsView';
@@ -764,9 +765,7 @@ function AdminStudentsInner() {
            cioè due affermazioni sui dati fatte senza avere i dati. È di proposito
            diverso dalla card vuota — colore, titolo, e un bottone da premere. */
         <div role="alert" className="flex flex-col items-center rounded-card bg-kidville-white p-10 text-center shadow-sm">
-          <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-kidville-error-soft text-kidville-error">
-            <AlertTriangle size={34} strokeWidth={1.8} />
-          </div>
+          <Scritta scena="inciampo" className="mb-4 w-[140px]" />
           <h3 className="font-barlow text-lg font-bold uppercase text-kidville-green">{t('listErrTitolo')}</h3>
           <p className="font-maven mt-1 max-w-md text-sm text-kidville-muted">{erroreElenco || t('listErrCaricamento')}</p>
           <button

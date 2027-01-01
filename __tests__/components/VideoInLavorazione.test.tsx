@@ -443,3 +443,13 @@ describe('i testi del trasporto nativo: onesti, uguali in sostanza nelle due lin
     }
   })
 })
+
+describe('il caricamento riempie la scritta', () => {
+  it('dentro la stessa barra di avanzamento, col numero di sempre', () => {
+    montaggio([riga({ fase: 'caricamento', percentuale: 40 })])
+    const barra = screen.getByRole('progressbar', { name: itServizi.galleryVideoAvanzamento })
+    expect(barra).toHaveAttribute('aria-valuenow', '40')
+    expect(barra.querySelector('[data-scritta="riempie"]')).toBeInTheDocument()
+    expect(barra.querySelector<HTMLElement>('[data-riempie="maschera"]')!.style.transform).toBe('translateX(-60%)')
+  })
+})

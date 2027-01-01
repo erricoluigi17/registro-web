@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { TriangleAlert } from 'lucide-react'
+import { Scritta } from '@/components/marchio/Scritta'
 import { StatoElenco, testiStatoElenco } from '@/components/ui/StatoElenco'
 import { logClient } from '@/lib/logging/client'
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch'
@@ -95,7 +95,7 @@ export function ElencoAlunniDocente() {
           )}
           {lettura?.tipo === 'negata' && (
             <div className="flex flex-col items-center gap-3 py-12 text-center">
-              <TriangleAlert size={34} aria-hidden="true" className="text-kidville-error-strong" />
+              <Scritta scena="inciampo" className="w-[140px]" />
               <p className="max-w-md font-maven text-sm text-kidville-ink">
                 {messaggioDaCorpo(lettura.corpo, testi.erroreTitolo)}
               </p>
@@ -103,7 +103,7 @@ export function ElencoAlunniDocente() {
           )}
           {lettura?.tipo === 'sessione' && (
             <div className="flex flex-col items-center gap-3 py-12 text-center">
-              <TriangleAlert size={34} aria-hidden="true" className="text-kidville-error-strong" />
+              <Scritta scena="inciampo" className="w-[140px]" />
               <p className="max-w-md font-maven text-sm text-kidville-ink">{t('anagraficaErroreSessione')}</p>
               {/* Navigazione piena e non `Link`: il login riparte da zero, senza lo stato della sessione scaduta. */}
               <a

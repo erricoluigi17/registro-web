@@ -14,7 +14,8 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { LucideIcon } from 'lucide-react';
-import { GraduationCap, Users, LayoutGrid, FileText, SearchX } from 'lucide-react';
+import { GraduationCap, Users, LayoutGrid, FileText } from 'lucide-react';
+import { Scritta } from '@/components/marchio/Scritta';
 import { SHADOW_FLOAT } from '@/components/ui/Card';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 
@@ -86,7 +87,7 @@ export function AdminSearchPanel({ query, userId, onNavigate }: Props) {
         <div className="px-3 py-3 font-maven text-[12.5px] text-kidville-muted">{t('ricercaInCorso')}</div>
       ) : total === 0 ? (
         <div className="flex items-center gap-2 px-3 py-3 font-maven text-[12.5px] text-kidville-muted">
-          <SearchX size={15} /> {t('nessunRisultato', { q })}
+          <Scritta scena="cerca" className="w-[96px]" /> {t('nessunRisultato', { q })}
         </div>
       ) : (
         GROUPS.map(({ key, labelKey, icon: Icon }) =>

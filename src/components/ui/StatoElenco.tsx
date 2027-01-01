@@ -1,6 +1,7 @@
 'use client';
 
-import { Inbox, SearchX, TriangleAlert } from 'lucide-react';
+import { Inbox } from 'lucide-react';
+import { Scritta } from '@/components/marchio/Scritta';
 import { cx } from '@/lib/ui/cx';
 import { Badge } from '@/components/ui/Badge';
 import type { FiltroAttivo, StatoElencoTipo, Traduttore } from '@/lib/ui/filtri/tipi';
@@ -113,7 +114,7 @@ export function StatoElenco({
   if (stato === 'errore') {
     return (
       <div className={cx('flex flex-col items-center gap-2 py-12 text-center', className)}>
-        <TriangleAlert size={34} aria-hidden="true" className="text-kidville-error-strong" />
+        <Scritta scena="inciampo" className="w-[140px]" />
         <p className={TITOLO}>{testi.erroreTitolo}</p>
         {testi.erroreCorpo && <p className={CORPO}>{testi.erroreCorpo}</p>}
         {onRiprova && (
@@ -138,7 +139,7 @@ export function StatoElenco({
 
   return (
     <div className={cx('flex flex-col items-center gap-2 py-12 text-center', className)}>
-      <SearchX size={34} aria-hidden="true" className="text-kidville-neutral" />
+      <Scritta scena="cerca" className="w-[140px]" />
       <p className={TITOLO}>{testi.senzaRisultatiTitolo}</p>
       {testi.senzaRisultatiCorpo && <p className={CORPO}>{testi.senzaRisultatiCorpo}</p>}
       {attivi && attivi.length > 0 && (

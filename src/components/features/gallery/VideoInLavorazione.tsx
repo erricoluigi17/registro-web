@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { Film, RotateCw, Trash2 } from 'lucide-react';
 
 import { useDateFormat } from '@/lib/i18n/date';
+import { ScrittaCheSiRiempie } from '@/components/marchio/Scritta';
 
 /**
  * V11 · LA SCHEDA DI UN VIDEO CHE NON È ANCORA IN GALLERIA.
@@ -239,12 +240,9 @@ export function VideoInLavorazione({ righe, onRiprendi, onRimuovi, onRiprova }: 
                                     aria-valuemin={0}
                                     aria-valuemax={100}
                                     aria-label={t('galleryVideoAvanzamento')}
-                                    className="mt-2 h-1.5 w-full overflow-hidden rounded-pill bg-kidville-green/15"
+                                    className="mt-2 w-fit"
                                 >
-                                    <div
-                                        className="h-full rounded-pill bg-kidville-green transition-all"
-                                        style={{ width: `${Math.max(0, Math.min(100, r.percentuale))}%` }}
-                                    />
+                                    <ScrittaCheSiRiempie percentuale={r.percentuale} />
                                 </div>
                             )}
 

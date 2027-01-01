@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { AlertCircle, CheckCircle2, Loader2, Minus, ShieldCheck } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Loader2, Minus } from 'lucide-react'
+import { Scritta } from '@/components/marchio/Scritta'
 import { Btn } from '@/components/ui/Btn'
 import { OcchioPassword } from '@/components/ui/OcchioPassword'
 import { FUOCO_ESITO } from '@/lib/ui/fuoco'
@@ -383,8 +384,9 @@ export function CambiaPasswordCard({
         tabIndex={-1}
         className={`rounded-card border border-kidville-green bg-kidville-green-soft p-4 ${FUOCO_ESITO} ${className ?? ''}`}
       >
-        <p className="flex items-center gap-2 font-barlow text-base font-extrabold uppercase tracking-wide text-kidville-green">
-          <ShieldCheck size={20} aria-hidden="true" /> {t('successoTitolo')}
+        <Scritta scena="fatto" className="mb-3 w-40" />
+        <p className="font-barlow text-base font-extrabold uppercase tracking-wide text-kidville-green">
+          {t('successoTitolo')}
         </p>
         <p className="mt-2 font-maven text-[13px] leading-relaxed text-kidville-ink">
           {fatto.sessioniTerminate ? t('successoSessioni') : t('successoSenzaSessioni')}

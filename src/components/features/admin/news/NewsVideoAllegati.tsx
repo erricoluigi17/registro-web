@@ -42,6 +42,7 @@ import {
 import { caricamentoNelContesto } from '@/lib/media/video/upload/stato';
 import { rinnovaFirmaTus } from '@/lib/media/video/trasporto';
 import { cx } from '@/lib/ui/cx';
+import { ScrittaCheSiRiempie } from '@/components/marchio/Scritta';
 
 import { urlAllegatoBozzaVideo } from './video/allegato-bozza';
 import { dipendenzeCaricamentoNews } from './video/firma';
@@ -612,11 +613,13 @@ export function NewsVideoAllegati({ userId, scuolaId, tuttiSedi, onPronto }: Pro
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-label={t('videoAllegatiTitolo')}
-                    className="mt-1 block h-1.5 w-full overflow-hidden rounded-pill bg-kidville-cream"
+                    className="mt-1 block w-fit"
                   >
-                    <span
-                      className="block h-full rounded-pill bg-kidville-green transition-[width]"
-                      style={{ width: `${a.pct}%` }}
+                    {/* Dai byte inviati alle fasi del server la scala riparte (100 → 25), e la scritta con lei:
+                        lasciarla piena direbbe «finito» di una conversione appena messa in coda. */}
+                    <ScrittaCheSiRiempie
+                      key={a.fase === 'caricamento' ? 'byte' : 'fasi'}
+                      percentuale={a.pct}
                     />
                   </span>
                 )}

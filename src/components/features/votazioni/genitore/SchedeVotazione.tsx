@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { TriangleAlert, Vote } from 'lucide-react'
+import { Vote } from 'lucide-react'
+import { Scritta } from '@/components/marchio/Scritta'
 import { Btn } from '@/components/ui/Btn'
 import type { SchedaGenitore } from '@/lib/votazioni/tipi'
 import { leggiSchede } from './chiamate'
@@ -97,7 +98,7 @@ export function SchedeVotazione({ parentId }: Props) {
 
       {stato.fase === 'errore' && (
         <div className="flex flex-col items-center gap-3 py-16 text-center">
-          <TriangleAlert size={34} aria-hidden="true" className="text-kidville-error-strong" />
+          <Scritta scena="inciampo" className="w-[140px]" />
           <p role="alert" className="max-w-xs font-maven text-sm text-kidville-ink">
             {stato.messaggio}
           </p>

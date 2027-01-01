@@ -4,11 +4,12 @@ import { useEffect } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useTranslations } from 'next-intl';
 import { Sindaco } from '@/components/marchio/Sindaco';
+import { Spunta } from '@/components/marchio/Spunta';
 
 // =============================================================================
 // Conferme di salvataggio riutilizzabili, senza dipendenze nuove (solo
 // framer-motion, già in uso). Due varianti:
-//  · SaveCheck        — spunta verde con stroke-draw, sobria: per il cockpit
+//  · SaveCheck        — il puntino giallo che diventa una spunta, sobria: per il cockpit
 //                       (segreteria/direzione), inline accanto a un'etichetta.
 //  · SaveCelebration  — il Sindaco che saluta fra puntini e spunte, festosa:
 //                       pasto prenotato, ticket mensa, acquisti; overlay auto-dismiss.
@@ -16,28 +17,14 @@ import { Sindaco } from '@/components/marchio/Sindaco';
 // particelle, spunta e Sindaco compaiono fermi e subito.
 // =============================================================================
 
-/** Spunta animata (cerchio + check) che si disegna con lo stroke. Eredita il
- *  colore dal testo (`currentColor`): avvolgila in un `text-kidville-success`. */
-export function SaveCheck({ size = 20, stroke = 2.4, className }: { size?: number; stroke?: number; className?: string }) {
+/** Spunta «Salvato»: il puntino giallo arriva e diventa il segno. Eredita il colore dal testo
+ *  (`currentColor`): avvolgila in un `text-kidville-success`. */
+export function SaveCheck({ size = 20, stroke, className }: { size?: number; stroke?: number; className?: string }) {
   const t = useTranslations('shared');
-  const reduce = useReducedMotion();
-  const drawn = { pathLength: 1, opacity: 1 };
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} role="img" aria-label={t('salvato')}>
-      <motion.circle
-        cx={12} cy={12} r={10} stroke="currentColor" strokeWidth={stroke} strokeOpacity={0.25}
-        initial={reduce ? false : { pathLength: 0, opacity: 0 }}
-        animate={drawn}
-        transition={{ duration: reduce ? 0 : 0.4, ease: 'easeInOut' }}
-      />
-      <motion.path
-        d="M6.5 12.5 L10.5 16.5 L17.5 8"
-        stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round"
-        initial={reduce ? false : { pathLength: 0, opacity: 0 }}
-        animate={drawn}
-        transition={{ duration: reduce ? 0 : 0.35, delay: reduce ? 0 : 0.25, ease: 'easeOut' }}
-      />
-    </svg>
+    <span role="img" aria-label={t('salvato')} className={`inline-flex ${className ?? ''}`}>
+      <Spunta size={size} stroke={stroke} />
+    </span>
   );
 }
 

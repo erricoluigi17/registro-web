@@ -106,7 +106,11 @@ function caricamentoSospeso() {
   carica.mockImplementation((_dip: unknown, jobId: string, opz: { alProgresso?: (a: number, b: number) => void }) => {
     opz?.alProgresso?.(50, 100)
     return new Promise((res) => {
-      sblocca = () => res({ esito: 'caricato', jobId, byteCaricati: 1000 })
+      // Come il trasporto vero: prima di dire «caricato» conta fino all'ultimo byte.
+      sblocca = () => {
+        opz?.alProgresso?.(100, 100)
+        res({ esito: 'caricato', jobId, byteCaricati: 1000 })
+      }
     })
   })
 }
@@ -231,6 +235,10 @@ describe('NewsVideoAllegati · il giro completo di un video', () => {
     await waitFor(() =>
       expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('60'),
     )
+    // La scritta segue la scala nuova: i byte erano al 100 %, ma lasciarla piena direbbe «finito».
+    expect(
+      screen.getByRole('progressbar').querySelector<HTMLElement>('[data-riempie="maschera"]')!.style.transform,
+    ).toBe('translateX(-40%)')
 
     // L'intento è stato aperto con la sede dichiarata.
     const corpoApertura = JSON.parse(String(fetchMock.mock.calls[0][1].body))

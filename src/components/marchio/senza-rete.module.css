@@ -1,0 +1,37 @@
+/*
+ * Senza rete: tre archi che cercano il segnale, uno dopo l'altro. Si muove solo l'opacità.
+ * A riposo l'arco si vede: è la posa di chi ha chiesto meno movimento.
+ */
+.grigia {
+  color: #7f9b98;
+}
+
+.arco {
+  opacity: 0.75;
+  animation: onda 1.8s ease-in-out infinite;
+}
+
+/* Il primo `path` è il puntino: gli archi sono il secondo, il terzo e il quarto. */
+.arco:nth-of-type(3) {
+  animation-delay: 0.18s;
+}
+
+.arco:nth-of-type(4) {
+  animation-delay: 0.36s;
+}
+
+@keyframes onda {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  35% {
+    opacity: 0.75;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arco {
+    animation: none;
+  }
+}

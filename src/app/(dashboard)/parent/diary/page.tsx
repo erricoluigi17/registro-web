@@ -553,7 +553,9 @@ function ParentDiaryContent() {
                 if (voci === null) segnalaDiarioNonLetto('pagina', ricarica ? 'ricarica' : 'apertura');
                 if (voci !== null || !ricarica) {
                     setEntries(voci ? deduplicateAndSort(voci) : []);
-                    setOffline(daCopia);
+                    // Una lettura fallita non dice che la rete è tornata: il segnale resta com'era,
+                    // così «Di nuovo in linea» compare solo dopo una lettura riuscita.
+                    if (voci !== null) setOffline(daCopia);
                     setErroreLettura(voci === null);
                 }
                 if (ci !== null || !ricarica) {
@@ -733,11 +735,9 @@ function ParentDiaryContent() {
             />
 
             {/* Indicatore offline: il diario del giorno viene dalla cache */}
-            {offline && !loading && (
-                <div className="mb-4 flex justify-center">
-                    <OfflineBadge />
-                </div>
-            )}
+            <div className={loading || erroreLettura ? 'hidden' : 'mb-4 flex justify-center empty:hidden'}>
+                <OfflineBadge offline={offline} />
+            </div>
 
             {/* Navigazione giorno */}
             <div className="flex items-center justify-between mb-5 bg-white rounded-2xl border border-kidville-line shadow-sm px-4 py-3">
