@@ -455,7 +455,8 @@ export function AppelloGiornaliero({ sezione, sectionId, griglia = false, solaLe
             // comunicazione del genitore.
             setRecords(prev => ({
                 ...prev,
-                [studentId]: { ...prev[studentId], ...saved, appelloFatto: true, comunicazioneGenitore: false },
+                // `conferme` cresce solo qui, a risposta riuscita: è il segnale per il puntino.
+                [studentId]: { ...prev[studentId], ...saved, appelloFatto: true, comunicazioneGenitore: false, conferme: (prev[studentId]?.conferme ?? 0) + 1 },
             }));
             // Questa riga è salvata: se era in errore, esce dall'avviso.
             setErroriSalvataggio(prev => {
