@@ -33,6 +33,9 @@ function Segnale({ tipo }: { tipo: TipoAvviso }) {
   return <span aria-hidden="true" data-segnale="nota" className={`${BOLLO} h-3 w-3 bg-kidville-yellow`} />;
 }
 
+/** Il simbolo che molti testi hanno già in testa: l'icona dice la stessa cosa, e due insieme disturbano. */
+const SIMBOLO_IN_TESTA = /^\s*(?:[✅✔✓❌✗⚠]\uFE0F?\s*)+/u;
+
 /**
  * Il messaggio a comparsa, uno per tutta l'app: in basso al centro, sopra la barra del menu e
  * sopra le finestre. Sta in un portale nel `body`, così nessun contenitore può spostarlo, e non
@@ -48,7 +51,7 @@ export function Avviso({ messaggio, tipo }: { messaggio: string | null; tipo: Ti
         className={`${css.pillola} ${tipo === 'errore' ? 'bg-kidville-error' : 'bg-kidville-green'} flex max-w-lg items-center gap-3 rounded-3xl px-4 py-3 font-maven text-sm font-semibold text-kidville-white shadow-2xl`}
       >
         <Segnale tipo={tipo} />
-        <span className="min-w-0 break-words">{messaggio}</span>
+        <span className="min-w-0 break-words">{messaggio.replace(SIMBOLO_IN_TESTA, '')}</span>
       </div>
     </div>,
     document.body,

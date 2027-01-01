@@ -393,11 +393,11 @@ describe('/admin/students/[id] — sul fallimento NON si naviga', () => {
     fireEvent.click(await screen.findByRole('button', { name: new RegExp(ETICHETTA_RIPOSO) }))
     fireEvent.click(screen.getByRole('button', { name: ETICHETTA_CONFERMA }))
 
-    // Il segno di spunta distingue l'annuncio dal riquadro di conferma, che
+    // Il ruolo `status` distingue l'annuncio dal riquadro di conferma, che
     // nomina anch'esso i «non iscritti» ed è ancora in pagina. (Fino al
     // 2026-10-09 la linguetta si chiamava «Non più iscritti»: il nome è cambiato
     // quando ci sono entrati anche gli iscritti senza sezione.)
-    const conferma = await screen.findByText(/✅/)
+    const conferma = await screen.findByText(/fra i non iscritti/i, { selector: '[role="status"] *' })
     expect(conferma.textContent).toMatch(/fra i non iscritti/i)
 
     /**

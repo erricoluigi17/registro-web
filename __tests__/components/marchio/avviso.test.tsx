@@ -76,4 +76,12 @@ describe('Avviso, il messaggio a comparsa', () => {
     expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{[\s\S]*animation: none/);
     expect(css).not.toMatch(/animation[^;]*(forwards|both)/);
   });
+
+  it('toglie il simbolo in testa al testo: lo dice già l\'icona', () => {
+    for (const [dentro, fuori] of [['✅ Salvato', 'Salvato'], ['⚠️ Non salvato', 'Non salvato'], ['❌  Errore: 3 ✓', 'Errore: 3 ✓'], ['Salvato', 'Salvato']]) {
+      const { unmount } = render(<Avviso messaggio={dentro} tipo="nota" />);
+      expect(screen.getByRole('status').textContent).toBe(fuori);
+      unmount();
+    }
+  });
 });
