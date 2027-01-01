@@ -14,6 +14,7 @@ import {
     scriviBozza,
     type BozzaChat,
 } from './bozze-chat';
+import { Puntini } from '@/components/marchio/Puntini';
 
 interface Props {
     /**
@@ -273,7 +274,7 @@ export function ChatInput({ onSend, disabled: spento, placeholder, chiaveBozza, 
                     aria-busy={uploading}
                 >
                     {uploading
-                        ? <span className="w-4 h-4 border-2 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
+                        ? <Puntini className="text-[11px]" />
                         : <Paperclip size={18} strokeWidth={1.5} />}
                 </button>
 

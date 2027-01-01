@@ -4,13 +4,14 @@ import { Inbox, SearchX, TriangleAlert } from 'lucide-react';
 import { cx } from '@/lib/ui/cx';
 import { Badge } from '@/components/ui/Badge';
 import type { FiltroAttivo, StatoElencoTipo, Traduttore } from '@/lib/ui/filtri/tipi';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 /**
  * ─── I QUATTRO STATI DI UN ELENCO, E PERCHÉ NON SONO DUE ─────────────────────
  *
  * | stato            | quando                          | cosa dice                                   |
  * |------------------|---------------------------------|---------------------------------------------|
- * | `caricamento`    | prima lettura                   | spinner, e si annuncia (`role="status"`)     |
+ * | `caricamento`    | prima lettura                   | scheletri, e si annuncia (`role="status"`)   |
  * | `vuoto`          | `totale === 0`                  | «Non c’è ancora nulla qui» + il passo da fare |
  * | `senzaRisultati` | `totale > 0 && mostrati === 0`  | «Nessun risultato con questi filtri» + chip  |
  * | `errore`         | la lettura è fallita            | «Non è stato possibile leggere» + «Riprova»  |
@@ -35,7 +36,7 @@ import type { FiltroAttivo, StatoElencoTipo, Traduttore } from '@/lib/ui/filtri/
  */
 
 export interface TestiStatoElenco {
-  /** Detto mentre gira lo spinner: uno spinner muto non annuncia niente. */
+  /** Detto mentre si vedono gli scheletri: da soli sono muti e non annunciano niente. */
   caricamento: string;
   /** Il titolo dello stato vuoto. Le pagine lo sostituiscono col proprio. */
   vuotoTitolo: string;
@@ -97,15 +98,11 @@ export function StatoElenco({
 
   if (stato === 'caricamento') {
     return (
-      <div role="status" className={cx('flex items-center justify-center gap-3 py-12', className)}>
-        {/* `animate-spin` è onorato da `prefers-reduced-motion` in globals.css
-            (la durata va a 0,001ms): niente giostra per chi soffre di
-            vestibolarità, e nessuna regola in più da ricordare qui. */}
-        <span
-          aria-hidden="true"
-          className="h-5 w-5 animate-spin rounded-full border-[3px] border-kidville-green/20 border-t-kidville-green"
-        />
-        <p className="font-maven text-sm text-kidville-sub">{testi.caricamento}</p>
+      <div role="status" className={cx('flex flex-col gap-2 py-3', className)}>
+        <Scheletro className="h-14 rounded-xl" />
+        <Scheletro className="h-14 rounded-xl" />
+        <Scheletro className="h-14 rounded-xl" />
+        <p className="text-center font-maven text-sm text-kidville-sub">{testi.caricamento}</p>
       </div>
     );
   }

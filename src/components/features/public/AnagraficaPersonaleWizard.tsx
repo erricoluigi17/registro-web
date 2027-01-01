@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { useForm, useWatch, type FieldValues } from 'react-hook-form'
 import {
-  AlertCircle, AlertTriangle, Check, Fingerprint, IdCard, Loader2, MapPin, RefreshCw,
+  AlertCircle, AlertTriangle, Check, Fingerprint, IdCard, MapPin, RefreshCw,
   ShieldCheck, UserRound,
 } from 'lucide-react'
 import { FieldRenderer, FIELD_BASE, FIELD_BASE_ERRORE } from '@/components/features/forms/FieldRenderer'
@@ -37,6 +37,7 @@ import { dataCivile } from '@/i18n/config'
 import { soloCatalogoDaCorpo } from '@/lib/ui/esito-fetch'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import type { FormField } from '@/types/database.types'
+import { Puntini } from '@/components/marchio/Puntini'
 
 /**
  * ╔══════════════════════════════════════════════════════════════════════════╗
@@ -1360,9 +1361,9 @@ export function AnagraficaPersonaleWizard({
           </div>
         ) : !formaDecisa ? (
           // Attesa dell'elenco. È annunciata, perché un'attesa muta è
-          // indistinguibile da una pagina rotta per chi non vede la rotellina.
+          // indistinguibile da una pagina rotta per chi non vede i puntini.
           <div className="flex items-center justify-center py-16" role="status" aria-live="polite">
-            <Loader2 className="h-6 w-6 animate-spin text-kidville-green" aria-hidden="true" />
+            <Puntini className="text-[15px] text-kidville-green" />
             <span className="sr-only">{t('persCaricamento')}</span>
           </div>
         ) : inviata ? (
@@ -1432,7 +1433,7 @@ export function AnagraficaPersonaleWizard({
                     l'intera pagina e portarselo via. */}
                 {passo === 'sede' && statoSedi === 'caricamento' && (
                   <div className="flex items-center justify-center gap-2 py-8" role="status" aria-live="polite">
-                    <Loader2 className="h-5 w-5 animate-spin text-kidville-green" aria-hidden="true" />
+                    <Puntini className="text-kidville-green" />
                     <span className="text-sm text-kidville-sub">{t('persCaricamento')}</span>
                   </div>
                 )}

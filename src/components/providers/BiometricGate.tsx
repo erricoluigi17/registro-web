@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { usePathname } from 'next/navigation'
-import { Fingerprint, Lock, Loader2 } from 'lucide-react'
+import { Fingerprint, Lock } from 'lucide-react'
 import { isNativeApp } from '@/lib/push/native-register'
 import {
   ANNULLAMENTI_BIOMETRIA,
@@ -17,6 +17,7 @@ import { doLogout } from '@/lib/auth/logout'
 import { isPublicPath } from '@/lib/auth/middleware-rules'
 import { haIdentitaLocale } from '@/lib/auth/current-user'
 import { logClient } from '@/lib/logging/client'
+import { Puntini } from '@/components/marchio/Puntini'
 
 // Gate di sblocco biometrico OPT-IN. Su web è un passthrough puro. Su nativo,
 // SOLO se l'opt-in è attivo E c'è una sessione, mostra un overlay bloccante
@@ -295,7 +296,7 @@ export function BiometricGate({
             className="inline-flex items-center gap-2 rounded-pill bg-kidville-yellow px-6 py-3 font-barlow text-sm font-black uppercase tracking-wide text-kidville-green active:scale-95 disabled:opacity-60"
           >
             {verificaInCorso ? (
-              <Loader2 size={17} strokeWidth={2.4} className="animate-spin" />
+              <Puntini className="text-[11px]" />
             ) : (
               <Fingerprint size={17} strokeWidth={2.4} />
             )}

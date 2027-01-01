@@ -7,6 +7,7 @@ import { Btn } from '@/components/ui/Btn'
 import type { SchedaGenitore } from '@/lib/votazioni/tipi'
 import { leggiSchede } from './chiamate'
 import { SchedaVoto } from './SchedaVoto'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 interface Props {
   /** L'identità di sessione. `null` finché non è risolta: la pagina resta in «caricamento» e non chiama. */
@@ -86,12 +87,11 @@ export function SchedeVotazione({ parentId }: Props) {
       )}
 
       {stato.fase === 'caricamento' && (
-        <div role="status" className="flex flex-col items-center justify-center gap-3 py-20">
-          <div
-            aria-hidden="true"
-            className="h-7 w-7 animate-spin rounded-full border-[3px] border-kidville-green/20 border-t-kidville-green"
-          />
-          <p className="font-maven text-sm text-kidville-sub">{t('caricamento')}</p>
+        <div role="status" className="flex flex-col gap-3">
+          <Scheletro className="h-32 rounded-3xl" />
+          <Scheletro className="h-32 rounded-3xl" />
+          <Scheletro className="h-32 rounded-3xl" />
+          <p className="text-center font-maven text-sm text-kidville-sub">{t('caricamento')}</p>
         </div>
       )}
 

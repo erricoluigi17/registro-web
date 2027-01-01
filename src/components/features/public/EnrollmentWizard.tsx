@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl'
 import { useForm, FieldValues } from 'react-hook-form'
 import { motion } from 'framer-motion'
 import {
-  ArrowLeft, ArrowRight, Check, Loader2, Baby, Users,
+  ArrowLeft, ArrowRight, Check, Baby, Users,
   Plus, Trash2, UserPlus, Info, MapPin, AlertTriangle, RefreshCw, CalendarDays,
 } from 'lucide-react'
 import { FieldRenderer } from '@/components/features/forms/FieldRenderer'
@@ -25,6 +25,7 @@ import { normalizzaProvincia } from '@/lib/anagrafiche/province'
 import { EMAIL_RIPETUTA_FRA_GENITORI, indiciEmailRipetute } from '@/lib/iscrizioni/email-genitori'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import type { FormField, EnrollmentSubmissionData } from '@/types/database.types'
+import { Puntini } from '@/components/marchio/Puntini'
 
 const UPLOAD_ENDPOINT = '/api/iscrizione/upload'
 
@@ -847,7 +848,7 @@ export function EnrollmentWizard({ scuolaId = null }: { scuolaId?: string | null
             role="status"
             aria-live="polite"
           >
-            <Loader2 className="w-6 h-6 animate-spin text-kidville-green" aria-hidden="true" />
+            <Puntini className="text-[15px] text-kidville-green" />
             <span className="sr-only">{t('wizardCaricamento')}</span>
           </div>
         ) : done ? (
@@ -1256,7 +1257,7 @@ export function EnrollmentWizard({ scuolaId = null }: { scuolaId?: string | null
                 className="flex items-center gap-2 px-6 py-2.5 rounded-pill bg-kidville-green hover:bg-kidville-green-dark disabled:opacity-50 text-kidville-yellow font-barlow font-bold uppercase tracking-wide text-sm transition-all"
               >
                 {submitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Puntini className="text-[10px]" />
                 ) : isLast ? (
                   <Check className="w-4 h-4" />
                 ) : (
