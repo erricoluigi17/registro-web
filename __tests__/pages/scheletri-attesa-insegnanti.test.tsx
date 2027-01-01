@@ -4,6 +4,8 @@ import type { ComponentType } from 'react'
 
 import itTeacher from '../../messages/it/teacherComunicazioni.json'
 import itServizi from '../../messages/it/teacherServizi.json'
+import { invalidaDiarioConfigCache } from '@/lib/diary/config-cache'
+import { invalidaEducatorSectionsCache } from '@/lib/sezioni/educator-sections-cache'
 import AppelloPagina from '@/app/(dashboard)/teacher/attendance/page'
 import AvvisiPagina from '@/app/(dashboard)/teacher/avvisi/page'
 import ChatPagina from '@/app/(dashboard)/teacher/chat/page'
@@ -21,6 +23,31 @@ import { MonthlyAttendanceTable } from '@/components/features/teacher/attendance
  * Gli scheletri delle schermate insegnante: ci sono finché la lettura è in volo e spariscono quando
  * fallisce o torna vuota. Uno scheletro che resta su un errore è il difetto che si misura qui.
  */
+
+// Il traduttore DEVE essere lo stesso a ogni render: quello globale cambia ogni volta e manda in un giro infinito le
+// schermate che lo tengono fra le dipendenze di un effetto (come in `appello-06-annulla`).
+vi.mock('next-intl', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const cartella = join(process.cwd(), 'messages/it')
+  const cataloghi = new Map(
+    readdirSync(cartella).map((f) => [f.replace('.json', ''), JSON.parse(readFileSync(join(cartella, f), 'utf8'))]),
+  )
+  const cache = new Map<string, unknown>()
+  const useTranslations = (ns = '') => {
+    if (!cache.has(ns)) {
+      const t = (chiave: string) => String(chiave.split('.').reduce((o, k) => o?.[k], cataloghi.get(ns)) ?? `${ns}.${chiave}`)
+      cache.set(ns, Object.assign(t, { rich: t, markup: t, raw: t, has: () => true }))
+    }
+    return cache.get(ns)
+  }
+  return {
+    useTranslations,
+    useLocale: () => 'it',
+    useFormatter: () => ({ number: (v: unknown) => String(v), dateTime: (v: unknown) => String(v) }),
+    NextIntlClientProvider: ({ children }: { children: unknown }) => children,
+  }
+})
 
 const router = { replace: vi.fn(), refresh: vi.fn(), push: vi.fn(), back: vi.fn() }
 const parametri = new URLSearchParams()
@@ -56,11 +83,19 @@ async function scorri() {
 
 const fetchFinta = vi.fn()
 /** La classe c'è, ma ogni elenco è vuoto. */
-const tuttoVuoto = async (url: string) => risposta(200, eElencoSezioni(String(url)) ? SEZIONI : [])
+const tuttoVuoto = async (url: string) => {
+  const u = String(url)
+  if (eElencoSezioni(u)) return risposta(200, SEZIONI)
+  if (u.startsWith('/api/tasks/meta')) return risposta(200, { staff: [], students: [], sections: [] })
+  return risposta(200, [])
+}
 const tuttoRotto = async () => risposta(500, { error: 'no' })
 
 beforeEach(() => {
   fetchFinta.mockReset()
+  // Classi e configurazione del diario stanno in cache di modulo: senza questo ogni prova erediterebbe l'attesa della precedente.
+  invalidaEducatorSectionsCache()
+  invalidaDiarioConfigCache()
   window.localStorage.clear()
   window.localStorage.setItem('kv_user_id', 'T1')
   vi.stubGlobal('fetch', fetchFinta)

@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutGrid, CalendarDays, Loader2, Users } from 'lucide-react';
+import { LayoutGrid, CalendarDays, Users } from 'lucide-react';
 import { MonthlyAttendanceTable } from '@/components/features/teacher/attendance/MonthlyAttendanceTable';
 // Il motore della giornata sta fuori da questa pagina dal 2026-09-07: lo monta anche
 // il cockpit della segreteria, che di questa shell mobile non ha niente.
@@ -15,6 +15,7 @@ import { fetchEducatorSections, nomeConAnno, scadiEducatorSections, sezioniDalla
 import { useRipresaApp } from '@/lib/auth/use-parent-identity';
 import { oggiFiscaleISO } from '@/lib/format/fiscal-date';
 import { COLONNA_DOCENTE, COLONNA_DOCENTE_LARGA } from '@/lib/ui/larghezza-pagina';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 type Tab = 'oggi' | 'mese';
 
@@ -35,6 +36,7 @@ const tabContentVariants = {
 // ─── Pagina Principale ────────────────────────────────────────────────────────
 
 function TeacherAttendanceContent() {
+    const tCommon = useTranslations('common');
     const t = useTranslations('teacherPresenze');
     const { userId: teacherId } = useSessionIdentity();
     const [activeTab, setActiveTab] = useState<Tab>('oggi');
@@ -156,13 +158,18 @@ function TeacherAttendanceContent() {
             {/* ── Tab Content ── */}
             <div className="relative mt-4 overflow-hidden">
                 {!sezione ? (
-                    <div className="flex flex-col items-center justify-center gap-4 py-20">
+                    <div className={sectionsLoaded ? 'flex flex-col items-center justify-center gap-4 py-20' : 'flex flex-col gap-3 py-3'}>
                         {sectionsLoaded ? (
                             <p className="text-center font-maven text-sm text-kidville-muted">
                                 {t('nessunaSezioneProfilo')}
                             </p>
                         ) : (
-                            <Loader2 size={32} className="animate-spin text-kidville-green" />
+                            <>
+                                <Scheletro className="h-16 rounded-2xl" />
+                                <Scheletro className="h-16 rounded-2xl" />
+                                <Scheletro className="h-16 rounded-2xl" />
+                                <span className="sr-only">{tCommon('caricamento')}</span>
+                            </>
                         )}
                     </div>
                 ) : (
@@ -191,10 +198,14 @@ function TeacherAttendanceContent() {
 }
 
 export default function TeacherAttendancePage() {
+    const tCommon = useTranslations('common');
     return (
         <Suspense fallback={
-            <div className={`${COLONNA_DOCENTE} flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4`}>
-                <Loader2 size={32} className="animate-spin text-kidville-green" />
+            <div className={`${COLONNA_DOCENTE} flex flex-col gap-3 px-4 py-6`}>
+                <Scheletro className="h-16 rounded-2xl" />
+                <Scheletro className="h-16 rounded-2xl" />
+                <Scheletro className="h-16 rounded-2xl" />
+                <span className="sr-only">{tCommon('caricamento')}</span>
             </div>
         }>
             <TeacherAttendanceContent />

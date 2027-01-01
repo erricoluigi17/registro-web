@@ -34,7 +34,7 @@ import { AnnullaGiustifica } from '@/components/features/presenze/AnnullaGiustif
 import { istanteNelGiornoRoma } from '@/lib/storici/retroattivita';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
-import { Loader2, WifiOff, RefreshCw, ChevronLeft, ChevronRight, Calendar, Check } from 'lucide-react';
+import { WifiOff, RefreshCw, ChevronLeft, ChevronRight, Calendar, Check } from 'lucide-react';
 import { LocalDelegate } from '@/lib/offline/db';
 import { StudentAttendanceRow, AttendanceRecord, AttendanceStato } from '@/components/features/teacher/StudentAttendanceRow';
 import { CheckoutModal } from '@/components/features/teacher/CheckoutModal';
@@ -45,6 +45,7 @@ import { formattaIstante } from '@/i18n/config';
 import { conIniziale } from '@/lib/i18n/date';
 import { oggiFiscaleISO } from '@/lib/format/fiscal-date';
 import { GRIGLIA_BAMBINI } from '@/lib/ui/larghezza-pagina';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // ─── Scala stati (token brand DR) ──────────────────────────────────────────────
 
@@ -728,9 +729,11 @@ export function AppelloGiornaliero({ sezione, sectionId, griglia = false, solaLe
     // ── Stati UI ──
     if (isLoading) {
         return (
-            <div className="flex flex-col items-center justify-center gap-4 py-20">
-                <Loader2 size={32} className="animate-spin text-kidville-green" />
-                <p className="font-maven text-sm text-kidville-sub">{t('caricamentoAlunni')}</p>
+            <div className="flex flex-col gap-3">
+                <Scheletro className="h-16 rounded-2xl" />
+                <Scheletro className="h-16 rounded-2xl" />
+                <Scheletro className="h-16 rounded-2xl" />
+                <p className="text-center font-maven text-sm text-kidville-sub">{t('caricamentoAlunni')}</p>
             </div>
         );
     }

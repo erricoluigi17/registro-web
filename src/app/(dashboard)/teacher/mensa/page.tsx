@@ -15,6 +15,8 @@ import { getCurrentTeacherId } from '@/lib/auth/current-teacher';
 import { useAllergeneLabel, allergeneEmoji } from '@/lib/mensa/allergeni';
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface AlunnoReport { id: string; nome: string; classe: string; allergeni: string[]; conflitti: unknown[] }
 interface ClasseReport { classe: string; conteggio: number; alunni: AlunnoReport[] }
@@ -131,7 +133,7 @@ function MensaDocente() {
             title={t('mensaAggiorna')}
             className="w-8 h-8 rounded-full bg-white border-2 border-kidville-line flex items-center justify-center text-kidville-green disabled:opacity-40"
           >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            {loading ? <Puntini className="text-[9px]" /> : <RefreshCw size={14} />}
           </button>
         </div>
       </div>
@@ -141,8 +143,11 @@ function MensaDocente() {
       )}
 
       {loading ? (
-        <div className="py-12 flex justify-center">
-          <div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
+        <div className="flex flex-col gap-3">
+          <Scheletro className="h-16 rounded-2xl" />
+          <Scheletro className="h-16 rounded-2xl" />
+          <Scheletro className="h-16 rounded-2xl" />
+          <span className="sr-only">{t('caricamento')}</span>
         </div>
       ) : sezioniPronte && sezioni.length === 0 ? (
         <p className="font-maven text-sm text-kidville-muted text-center py-10">{t('mensaNessunaClasse')}</p>

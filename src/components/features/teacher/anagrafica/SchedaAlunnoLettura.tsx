@@ -18,6 +18,7 @@ import type { SchedaAlunnoDocente } from '@/lib/anagrafiche/docente/tipi'
 import { CampoLettura } from './CampoLettura'
 import { RiquadroScheda } from './RiquadroScheda'
 import { SchedaGenitore } from './SchedaGenitore'
+import { Puntini } from '@/components/marchio/Puntini'
 
 /**
  * LA SCHEDA ANAGRAFICA, IN SOLA LETTURA.
@@ -168,7 +169,7 @@ export function SchedaAlunnoLettura({ alunnoId }: { alunnoId: string }) {
       <div ref={annunciRef} tabIndex={-1} aria-live="polite" className={cx('rounded-card', scheda && 'sr-only')}>
         {stato.tipo === 'caricamento' ? (
           <div className="flex items-center justify-center gap-3 py-12">
-            <span aria-hidden="true" className="h-5 w-5 animate-spin rounded-full border-[3px] border-kidville-green/20 border-t-kidville-green" />
+            <Puntini className="text-kidville-green" />
             <p className="font-maven text-sm text-kidville-sub">{t('anagraficaCaricamento')}</p>
           </div>
         ) : stato.tipo !== 'pronta' ? (

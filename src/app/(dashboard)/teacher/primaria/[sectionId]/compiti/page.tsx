@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { FileText, Image as ImageIcon, Loader2, Paperclip, Users } from 'lucide-react';
+import { FileText, Image as ImageIcon, Paperclip, Users } from 'lucide-react';
 import { getCurrentTeacherId } from '@/lib/auth/current-teacher';
 import { annoDelGiorno, inizioAnno, type Calendario } from '@/lib/anno-scolastico';
 import { useCalendarioDi } from '@/lib/context/calendario-context';
@@ -13,6 +13,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { StatoElenco, testiStatoElenco } from '@/components/ui/StatoElenco';
 import { LinkAllegatoRegistro } from '@/components/features/primaria/LinkAllegatoRegistro';
 import { decidiStatoElenco } from '@/lib/ui/filtri/motore';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * ─── LA LINGUETTA «COMPITI» DELLA CLASSE ─────────────────────────────────────
@@ -898,7 +899,7 @@ function CompitiClasse() {
           >
             {vista.caricandoAltri ? (
               <>
-                <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                <Puntini />
                 {t('caricamentoInCorso')}
               </>
             ) : (

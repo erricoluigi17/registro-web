@@ -30,17 +30,6 @@ const DA_FARE: readonly string[] = [
   'src/app/(dashboard)/admin/students/[id]/page.tsx',
   'src/app/(dashboard)/admin/students/page.tsx',
   'src/app/(dashboard)/admin/students/sezioni/[id]/page.tsx',
-  'src/app/(dashboard)/teacher/attendance/page.tsx',
-  'src/app/(dashboard)/teacher/avvisi/page.tsx',
-  'src/app/(dashboard)/teacher/chat/page.tsx',
-  'src/app/(dashboard)/teacher/diary/page.tsx',
-  'src/app/(dashboard)/teacher/gallery/page.tsx',
-  'src/app/(dashboard)/teacher/locker/page.tsx',
-  'src/app/(dashboard)/teacher/mensa/page.tsx',
-  'src/app/(dashboard)/teacher/modulistica/page.tsx',
-  'src/app/(dashboard)/teacher/primaria/[sectionId]/compiti/page.tsx',
-  'src/app/(dashboard)/teacher/settings/locker/page.tsx',
-  'src/app/(dashboard)/teacher/tasks/page.tsx',
   'src/components/features/admin/AlunniArchiviatiView.tsx',
   'src/components/features/admin/AlunniInArrivoView.tsx',
   'src/components/features/admin/BulkAssignBar.tsx',
@@ -85,10 +74,6 @@ const DA_FARE: readonly string[] = [
   'src/components/features/admin/settings/StaffPanel.tsx',
   'src/components/features/admin/storici/StoriciPanel.tsx',
   'src/components/features/teacher/StudentAttendanceRow.tsx',
-  'src/components/features/teacher/anagrafica/SchedaAlunnoLettura.tsx',
-  'src/components/features/teacher/attendance/AppelloGiornaliero.tsx',
-  'src/components/features/teacher/attendance/MonthlyAttendanceTable.tsx',
-  'src/components/features/teacher/diary/DiaryEventEditor.tsx',
 ]
 
 function sorgenti(cartella: string, raccolti: string[] = []): string[] {
