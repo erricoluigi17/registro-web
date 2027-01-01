@@ -125,13 +125,13 @@ export function Avviso(p: { messaggio: string | null; tipo: TipoAvviso }): JSX.E
 ```
 `fatto`: verde con spunta, `role="status"`. `errore`: rosso con «!», `role="alert"`. `nota`: verde col solo puntino, `role="status"`.
 
-- [ ] **Passo 1 — test che falliscono:** i tre tipi con ruolo e icona; `errore` non contiene una spunta; `tipo` è obbligatorio. In ogni
+- [x] **Passo 1 — test che falliscono:** i tre tipi con ruolo e icona; `errore` non contiene una spunta; `tipo` è obbligatorio. In ogni
   schermata: il messaggio di un salvataggio fallito è di tipo `errore`.
-- [ ] **Passo 2 —** esegui. Atteso: falliscono.
-- [ ] **Passo 3 —** un solo posto per tutti: in basso al centro, sopra la barra del menu e la zona di sicurezza del telefono, `z-[130]`, cioè sopra le
+- [x] **Passo 2 —** esegui. Atteso: falliscono.
+- [x] **Passo 3 —** un solo posto per tutti: in basso al centro, sopra la barra del menu e la zona di sicurezza del telefono, `z-[130]`, cioè sopra le
   finestre. I tempi di ogni schermata restano (da 2,5 a 4,5 s). Ogni chiamata dichiara il tipo leggendo **l'esito**, non il testo; un
   successo parziale è `nota`.
-- [ ] **Passo 4 —** esegui, e aggiorna il lock delle superfici fisse (`AvvisoForm-a11y-modale.test.tsx`). **Passo 5 —** commit
+- [x] **Passo 4 —** esegui, e aggiorna il lock delle superfici fisse (`AvvisoForm-a11y-modale.test.tsx`). **Passo 5 —** commit
   `feat(marchio): un solo messaggio a comparsa`.
 
 ### Compito 7: l'elenco che entra

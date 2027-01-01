@@ -285,6 +285,10 @@ const SOPRA_LA_MODALE: Readonly<Record<string, string>> = {
     'src/app/schermo/SchermoTimbrature.tsx':
         'lo schermo all\'ingresso delle timbrature (z-9000): è una pagina a sé, senza modali, che sta aperta tutto il giorno ' +
         'su un computer e deve coprire tutto il resto (banner, avvisi di sistema) perché da due metri si legga solo il codice',
+    'src/components/marchio/Avviso.tsx':
+        'il messaggio a comparsa (z-130), unico per tutta l\'app: è spesso il SOLO riscontro di un\'operazione fatta da ' +
+        'dentro un dialogo, e al piano o sotto la modale il suo velo lo coprirebbe. Sta in basso, dura pochi secondi ed è ' +
+        '`pointer-events-none`: non copre nessun comando e non si può toccare',
 }
 
 /**
@@ -292,10 +296,6 @@ const SOPRA_LA_MODALE: Readonly<Record<string, string>> = {
  * conferma effimere, che devono restare leggibili mentre un dialogo è aperto.
  */
 const AL_PIANO_DELLA_MODALE: Readonly<Record<string, string>> = {
-    'src/app/(dashboard)/admin/protocolli/page.tsx':
-        'pillola «protocollo salvato» (toast effimero, in basso a destra)',
-    'src/components/features/admin/FamilyRegistryManager.tsx':
-        'pillola di esito del salvataggio anagrafica (toast effimero, in alto al centro)',
     'src/components/ui/SaveConfirmation.tsx':
         '`SaveCelebration`: conferma di salvataggio in overlay, `pointer-events-none`, che si ' +
         'chiude da sé in 1,6 s. Stava a z-[80] e se la mangiavano la barra verde dell\'admin ' +

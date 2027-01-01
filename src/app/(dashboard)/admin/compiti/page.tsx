@@ -2,7 +2,7 @@
 
 import { Suspense } from 'react';
 import { useTranslations } from 'next-intl';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import { Plus, ListTodo, CheckSquare, History, CheckCircle, Eye, ClipboardList } from 'lucide-react';
 import { CockpitPage, HEADER_BTN, PageHeader, StatCard, Tabs, type TabOption } from '@/components/ui/cockpit';
 import { TaskCard } from '@/components/features/teacher/tasks/TaskCard';
