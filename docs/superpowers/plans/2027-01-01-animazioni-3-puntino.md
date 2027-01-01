@@ -56,11 +56,14 @@ export function Scheletro(p: { className?: string }): JSX.Element
 `SaveCheck` tiene la sua interfaccia (`size`, `stroke`, `className`) e la sua etichetta «Salvato»: dentro usa `Spunta`. Le 9 schermate
 che la usano non si toccano.
 
-- [ ] **Passo 1 — test che falliscono:** tre punti; `aria-hidden`; `SaveCheck` ha ancora `role="img"` e nome «Salvato»; `Scheletro` non
+- [x] **Passo 1 — test che falliscono:** tre punti; `aria-hidden`; `SaveCheck` ha ancora `role="img"` e nome «Salvato»; `Scheletro` non
   ha testo; il foglio di stile non contiene proprietà animate diverse da `transform` e `opacity`.
-- [ ] **Passo 2 —** `npx vitest run __tests__/components/marchio`. Atteso: fallisce solo il file nuovo.
-- [ ] **Passo 3 —** scrivi i componenti. Tempi: salto 0,45 s ogni 0,72 s con ritardi di 0,14 s; spunta 0,45 s; fascia 1,8 s.
-- [ ] **Passo 4 —** stesso comando. Atteso: verdi. **Passo 5 —** commit `feat(marchio): puntini, spunta e scheletro`.
+- [x] **Passo 2 —** `npx vitest run __tests__/components/marchio`. Atteso: fallisce solo il file nuovo.
+- [x] **Passo 3 —** scrivi i componenti. Tempi: salto 0,45 s ogni 0,72 s con ritardi di 0,14 s; spunta 0,45 s; fascia 1,8 s.
+- [x] **Passo 4 —** stesso comando. Atteso: verdi. **Passo 5 —** commit `feat(marchio): puntini, spunta e scheletro`.
+
+> Fatto il 01/01/2027 sul ramo `animazioni-scritta`: è la base comune delle tre consegne, costruite in parallelo (decisione del titolare). Gli
+> stili degli altri compiti vanno in un file accanto al loro componente, non in `marchio.module.css`, così i rami non si pestano.
 
 ### Compito 2: la finestra che si apre
 
