@@ -1,6 +1,6 @@
 ## 🎩 Changelog — 2027-01-01 · Animazioni di marchio, prima consegna: il Sindaco (ramo `animazioni-kidville`)
 
-**Stato.** 🟡 Pronta per la prova del titolare sull'anteprima. Nessuna migrazione e nessun testo nuovo. Progetto: `docs/superpowers/specs/2027-01-01-animazioni-di-marchio-design.md`; piano: `docs/superpowers/plans/2027-01-01-animazioni-1-sindaco.md`. È la prima di quattro consegne; seguono la scritta, il puntino e le rotelline.
+**Stato.** 🟡 PR #356: unione approvata dal titolare il 2027-01-01, in attesa dei controlli verdi. Nessuna migrazione e nessun testo nuovo. Progetto: `docs/superpowers/specs/2027-01-01-animazioni-di-marchio-design.md`; piano: `docs/superpowers/plans/2027-01-01-animazioni-1-sindaco.md`. È la prima di quattro consegne; seguono la scritta, il puntino e le rotelline.
 
 **Perché.** Apertura, conferme ed elenchi vuoti usavano animazioni generiche o immagini ferme. Il titolare ha scelto e approvato 23 animazioni di marchio. Il Sindaco è fatto con i pixel dell'immagine ufficiale e non si alza mai il cappello.
 
@@ -21,6 +21,8 @@
 **Prove.** Simulatore iPhone e iPad (iOS 27), telefono Android virtuale (Android 16): primo e secondo avvio filmati, ritorno dallo sfondo, tocco che chiude. Accesso a 360 px, in orizzontale e su tablet. Su telefono e rete rallentati, alla pagina di accesso il Sindaco si vede a 3,71 secondi (la foto ferma a 3,74), la scritta a 2,97 (2,98), nessuno spostamento della pagina; durante le animazioni nessun fotogramma oltre 33 millisecondi. **Non provato su un telefono vero**, né con un utente entrato davvero: home, festa ed elenchi vuoti sono stati guardati con dati finti.
 
 **Test che scadeva.** `emissione-upload-trasporto.test.ts` (fatture) è diventato rosso il 1° gennaio perché usava la data di oggi con fatture finte del 2026. Ora la data è fissa. Il codice delle fatture non cambia: al cambio d'anno rilegge già l'anno precedente.
+
+**Prova nel browser troppo stretta.** `e2e/admin-forms.spec.ts` (modulo segnato come gestito) aspetta fino a 20 secondi il primo salvataggio, non più 5: in CI il server compila la rotta in quel momento. L'app non cambia.
 
 ## 💸 Changelog — 2026-12-29 · Meno chiamate e meno costi, a parità di funzioni (✅ in produzione, PR #354)
 
