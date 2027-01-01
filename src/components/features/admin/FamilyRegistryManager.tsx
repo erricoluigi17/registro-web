@@ -10,8 +10,6 @@ import { ScrollableStudentForm, type StudentFormHandle } from './ScrollableStude
 import { ScrollableAdultForm, type AdultFormHandle } from './ScrollableAdultForm';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
-import { motion } from 'framer-motion';
-import { User, Users, Plus, Heart, ShieldCheck, Trash2, Save, CheckCircle2, XCircle, ArrowRight, RefreshCw } from 'lucide-react';
 import { Puntini } from '@/components/marchio/Puntini';
 
 interface TabDef {
