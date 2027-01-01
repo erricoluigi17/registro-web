@@ -251,7 +251,7 @@ function LockerSettingsInner() {
                                     {saving === mat.id ? (
                                         <>
                                             <Puntini />
-                                            <span className="sr-only">{t('caricamento')}</span>
+                                            <span className="sr-only">{t('settingsCaricamento')}</span>
                                         </>
                                     ) : (
                                         <>

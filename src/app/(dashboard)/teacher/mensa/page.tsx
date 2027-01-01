@@ -147,7 +147,7 @@ function MensaDocente() {
           <Scheletro className="h-16 rounded-2xl" />
           <Scheletro className="h-16 rounded-2xl" />
           <Scheletro className="h-16 rounded-2xl" />
-          <span className="sr-only">{t('caricamento')}</span>
+          <span className="sr-only">{t('mensaCaricamento')}</span>
         </div>
       ) : sezioniPronte && sezioni.length === 0 ? (
         <p className="font-maven text-sm text-kidville-muted text-center py-10">{t('mensaNessunaClasse')}</p>
