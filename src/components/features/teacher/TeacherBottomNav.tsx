@@ -16,6 +16,7 @@ import { diarioVisibile, visibileDocente, type GradoVoce } from '@/lib/auth/teac
 import { tintaFunzione } from '@/lib/ui/tinte-funzioni';
 import { useBadgeChatNonLetti } from '@/components/features/chat/BadgeChatNonLetti';
 import { ElencoGruppiMenu } from '@/components/features/shell/ElencoGruppiMenu';
+import { PuntinoMenu } from '@/components/marchio/PuntinoMenu';
 
 // ============================================================================
 // TeacherBottomNav — bottom bar persistente del design (DR ins/screen-home.jsx
@@ -197,6 +198,11 @@ export default function TeacherBottomNav() {
     setShowMenu(false);
   }
 
+  // La voce su cui sta il puntino: con il foglio aperto è «Menu», l'ultima; poi quella accesa.
+  const accesa = showMenu
+    ? mainTabs.length - 1
+    : mainTabs.findIndex((tab) => (tab.href ? isActive(tab.href) : isMenuSectionActive && !anyMainTabActive));
+
   return (
     <>
       {/* ── BOTTOM NAV PILL ─────────────────────── */}
@@ -214,7 +220,7 @@ export default function TeacherBottomNav() {
             quella variabile, quindi non si vedeva niente — ed è esattamente il
             modo in cui un difetto aspetta: il lock leggeva solo il file del
             genitore, quindi le due barre potevano divergere in silenzio. */}
-        <div className="bg-white/96 backdrop-blur-2xl rounded-[26px] shadow-[0_-2px_24px_rgba(0,106,95,0.10),0_8px_32px_rgba(0,0,0,0.08),inset_0_0_0_1px_rgba(255,255,255,0.6)]">
+        <div className="relative bg-white/96 backdrop-blur-2xl rounded-[26px] shadow-[0_-2px_24px_rgba(0,106,95,0.10),0_8px_32px_rgba(0,0,0,0.08),inset_0_0_0_1px_rgba(255,255,255,0.6)]">
           <nav aria-label={t('ariaNavigazionePrincipale')} className="flex items-stretch justify-around px-1 h-[60px]">
             {mainTabs.map((tab) => {
               const Icon = tab.icon;
@@ -281,6 +287,7 @@ export default function TeacherBottomNav() {
               );
             })}
           </nav>
+          <PuntinoMenu indice={accesa < 0 ? null : accesa} voci={mainTabs.length} />
         </div>
       </div>
 
