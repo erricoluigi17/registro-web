@@ -61,6 +61,16 @@ describe('Apertura', () => {
     expect(stato.barra).toHaveBeenCalledTimes(2)
   })
 
+  it('il Sindaco spunta dalla scritta con tutto il viso, come nel catalogo approvato', async () => {
+    const { Apertura } = await carica()
+    render(<Apertura />)
+    const figura = document.querySelector<HTMLElement>('[data-sindaco="apertura"]')!.parentElement!
+    // Larghezze di scritta fra il bordo alto della figura e il centro della scritta: sopra 0,9 si
+    // vedono cappello, viso e mano; a 0,51 si vedeva solo il cappello.
+    const sopra = -Number(/\* (-[\d.]+)/.exec(figura.style.marginTop)![1])
+    expect(sopra).toBeCloseTo(1.007, 2)
+  })
+
   it('veloce: via a 1,2 s', async () => {
     giaOggi()
     const { Apertura } = await carica()

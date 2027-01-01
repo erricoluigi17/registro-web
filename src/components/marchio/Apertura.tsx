@@ -112,7 +112,7 @@ function Scena({ tipo }: { tipo: 'completa' | 'veloce' }) {
           style={{
             width: 'calc(var(--larga) * 1.3964)',
             marginLeft: 'calc(var(--larga) * -0.6976)',
-            marginTop: 'calc(var(--larga) * -0.5095)',
+            marginTop: 'calc(var(--larga) * -1.0071)',
           }}
         >
           <Sindaco gesto={tipo === 'completa' ? 'apertura' : 'apertura-veloce'} priority inAttesa={!partita} />
