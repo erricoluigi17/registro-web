@@ -27,6 +27,8 @@ import { intlDateTime } from '@/i18n/config';
 import Link from 'next/link';
 import { Bell, BellOff } from 'lucide-react';
 import { TuttoAPosto } from '@/components/marchio/TuttoAPosto';
+import novita from '@/components/marchio/novita.module.css';
+import { useNovita } from '@/lib/marchio/use-cresciuto';
 import { SHADOW_FLOAT } from '@/components/ui/Card';
 import { impostaBadgeNonLette } from '@/lib/native/badge';
 import { linkEffettivoNotifica } from '@/lib/chat/link-conversazione';
@@ -68,6 +70,9 @@ export function NotificationsPanel({ area, userId }: { area: 'teacher' | 'parent
   const [ready, setReady] = useState(false);
   // true solo dopo una risposta riuscita: «nessuna notifica» non si dice se la lettura è fallita.
   const [lette, setLette] = useState(false);
+  // La campanella dondola solo se il numero CRESCE fra due letture riuscite: lo 0 di partenza non
+  // è una lettura.
+  const arrivo = useNovita(lette ? nonLette : null);
 
   const root = area === 'teacher' ? '/teacher' : '/parent';
   const qs = userId ? `?userId=${userId}` : '';
@@ -212,10 +217,15 @@ export function NotificationsPanel({ area, userId }: { area: 'teacher' | 'parent
         aria-label={nonLette > 0 ? t('notificheAria', { count: nonLette }) : t('notifiche')}
         className="relative flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-transform active:scale-95"
       >
-        <Bell size={19} />
+        <span key={`campana-${arrivo.volte}`} aria-hidden="true" className={arrivo.nuovo ? novita.dondola : 'inline-flex'}>
+          <Bell size={19} />
+        </span>
         {nonLette > 0 && (
           <span
-            className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-pill bg-kidville-yellow px-1 font-barlow text-[10px] font-extrabold leading-none text-kidville-green"
+            key={`numero-${arrivo.volte}`}
+            // La fine del numero chiude il gesto: campanella e numero durano uguale.
+            onAnimationEnd={arrivo.visto}
+            className={`absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-pill bg-kidville-yellow px-1 font-barlow text-[10px] font-extrabold leading-none text-kidville-green ${arrivo.nuovo ? novita.cade : ''}`}
             style={{ boxShadow: '0 0 0 2px var(--color-kidville-green)' }}
           >
             {nonLette > 9 ? '9+' : nonLette}

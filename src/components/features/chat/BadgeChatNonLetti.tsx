@@ -2,6 +2,8 @@
 
 import { useId, type ReactNode } from 'react';
 import { useChatNonLetti } from './contatore-non-letti';
+import novita from '@/components/marchio/novita.module.css';
+import { useNovita } from '@/lib/marchio/use-cresciuto';
 
 /**
  * IL NUMERO DEI MESSAGGI DI CHAT NON LETTI SULLA BARRA IN BASSO — voce «Messaggi» (maestre) e
@@ -95,6 +97,8 @@ export interface PezziBadgeChatNonLetti {
 export function useBadgeChatNonLetti(descrizione: (n: number) => string): PezziBadgeChatNonLetti {
     const nonLetti = useChatNonLetti();
     const idNonLetti = `${useId()}chat-non-letti`;
+    // Il numero cade solo quando cresce: la prima lettura non è una novità.
+    const arrivo = useNovita(nonLetti);
     const conBadge = typeof nonLetti === 'number' && nonLetti > 0;
 
     if (!conBadge) return { descrittoDa: undefined, descrizione: null, badge: null };
@@ -110,7 +114,13 @@ export function useBadgeChatNonLetti(descrizione: (n: number) => string): PezziB
             // `aria-hidden`: il numero è già nella descrizione — letto due volte sarebbe rumore.
             // Oltre il nove la cifra diventa «9+», e la descrizione resta l'unico posto in cui il
             // numero è detto per intero.
-            <span aria-hidden="true" data-testid="badge-chat-non-letti" className={CLASSI_BADGE}>
+            <span
+                key={arrivo.volte}
+                aria-hidden="true"
+                data-testid="badge-chat-non-letti"
+                className={arrivo.nuovo ? `${CLASSI_BADGE} ${novita.cade}` : CLASSI_BADGE}
+                onAnimationEnd={arrivo.visto}
+            >
                 {nonLetti > 9 ? '9+' : nonLetti}
             </span>
         ),

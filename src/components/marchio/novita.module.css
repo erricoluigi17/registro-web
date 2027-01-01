@@ -1,0 +1,37 @@
+/* «Qualcosa di nuovo»: la campanella dondola e il numero cade e rimbalza, una volta, 0,9 s.
+   Solo `transform`; finito il gesto non ne resta nessuno. */
+
+/* Scena `notifica` del catalogo: 15·sin(13t)·e^(−2,1t), da quando il numero tocca (44%). */
+.dondola {
+  display: inline-flex;
+  transform-origin: 50% 10%;
+  animation: dondola 0.9s ease-in-out;
+}
+@keyframes dondola {
+  0%, 44% { transform: none; }
+  52% { transform: rotate(12deg); }
+  66% { transform: rotate(-8deg); }
+  80% { transform: rotate(4.5deg); }
+  91% { transform: rotate(-2deg); }
+  100% { transform: none; }
+}
+
+/* Cade (parabola), si schiaccia un attimo all'arrivo, due rimbalzi sempre più bassi. */
+.cade { animation: cade 0.9s linear; }
+@keyframes cade {
+  0% { transform: translateY(-16px); }
+  11% { transform: translateY(-15px); }
+  22% { transform: translateY(-12px); }
+  33% { transform: translateY(-7px); }
+  44% { transform: scale(1.12); }
+  53% { transform: translateY(-4.2px); }
+  62% { transform: translateY(-5.8px); }
+  70% { transform: translateY(-4.2px); }
+  79% { transform: scale(1); }
+  89% { transform: translateY(-2.1px); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dondola, .cade { animation: none; }
+}

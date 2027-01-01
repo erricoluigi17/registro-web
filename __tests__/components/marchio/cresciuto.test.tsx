@@ -83,8 +83,8 @@ describe('la campanella', () => {
     expect(dondola(container)).not.toBeNull();
     expect(cade(container)).toHaveTextContent('4');
     expect(campanella()).toHaveAccessibleName(/4/);
+    // Durano uguale: la fine del numero chiude il gesto di tutti e due.
     finisce(cade(container)!);
-    finisce(dondola(container)!);
     expect(dondola(container)).toBeNull();
     expect(cade(container)).toBeNull();
   });
