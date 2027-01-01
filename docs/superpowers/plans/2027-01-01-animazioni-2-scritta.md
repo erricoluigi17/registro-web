@@ -118,13 +118,13 @@ perché una percentuale finta sarebbe una bugia.
 
 `src/app/global-error.tsx` **non si tocca**: compare quando è caduta l'app intera e non deve dipendere da niente.
 
-- [ ] **Passo 1 — test che falliscono.** `StatoElenco`: `senzaRisultati` mostra `cerca`, `errore` mostra `inciampo`, `vuoto` e
+- [x] **Passo 1 — test che falliscono.** `StatoElenco`: `senzaRisultati` mostra `cerca`, `errore` mostra `inciampo`, `vuoto` e
   `caricamento` nessuna scritta. `error.tsx`: un clic su «Riprova» subito dopo il montaggio chiama `reset` una volta; `logClient` è
   chiamato come oggi e il codice d'errore è visibile. `not-found`: scena `persa`, link di ritorno presente.
-- [ ] **Passo 2 —** esegui. Atteso: falliscono le scene, passano clic e log.
-- [ ] **Passo 3 —** sostituisci le icone; larghezza 140 px nei riquadri, 220 px nelle due pagine intere.
-- [ ] **Passo 4 —** esegui i test toccati e `npx vitest run __tests__/a11y`. Atteso: verdi.
-- [ ] **Passo 5 —** commit `feat(marchio): ricerca vuota, errore e pagina non trovata`.
+- [x] **Passo 2 —** esegui. Atteso: falliscono le scene, passano clic e log.
+- [x] **Passo 3 —** sostituisci le icone; larghezza 140 px nei riquadri, 220 px nelle due pagine intere.
+- [x] **Passo 4 —** esegui i test toccati e `npx vitest run __tests__/a11y`. Atteso: verdi.
+- [x] **Passo 5 —** commit `feat(marchio): ricerca vuota, errore e pagina non trovata`.
 
 ### Compito 5: «Senza rete»
 

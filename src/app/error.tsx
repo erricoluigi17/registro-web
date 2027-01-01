@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { logClient, flush } from '@/lib/logging/client';
 import { Btn } from '@/components/ui/Btn';
+import { Scritta } from '@/components/marchio/Scritta';
 
 /**
  * Boundary d'errore di segmento: copre tutto ciò che sta SOTTO il root layout (pagine,
@@ -43,7 +44,8 @@ import { Btn } from '@/components/ui/Btn';
  * della pagina bianca, e se il modulo che ha causato il crash finisse anche fra i SUOI import, la
  * boundary fallirebbe a sua volta e l'errore salirebbe a `global-error.tsx` — perdendo il digest e
  * la UI. `Btn` è una funzione pura (nessun hook, nessun contesto, nessun dato): dà coerenza col
- * design a costo di rischio nullo. Una `Card`, un provider o un hook di dati qui NON entrano.
+ * design a costo di rischio nullo. `Scritta` è un disegno: nessun dato, nessuna rete, e non prende
+ * tocchi, quindi «Riprova» risponde subito. Una `Card`, un provider o un hook di dati qui NON entrano.
  *
  * ─────────────────────────────────────────────────────────────────────────────────
  * LA LINGUA (collaudo del 2026-08-08, localizzazione Q15). Fino a quel giorno le tre frasi erano
@@ -115,6 +117,8 @@ export default function ErroreDiSegmento({
             role="alert"
             className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-6 py-10 text-center"
         >
+            <Scritta scena="inciampo" className="w-[220px]" />
+
             <h2 className="font-barlow text-[26px] font-black uppercase leading-none text-kidville-green">
                 {t('paginaErroreTitolo')}
             </h2>

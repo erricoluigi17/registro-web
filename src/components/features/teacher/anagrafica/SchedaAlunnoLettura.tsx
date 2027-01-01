@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { ArrowLeft, GraduationCap, HeartPulse, House, IdCard, ShieldCheck, TriangleAlert, UserCheck, Users } from 'lucide-react'
+import { Scritta } from '@/components/marchio/Scritta'
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard'
 import { Badge } from '@/components/ui/Badge'
 import { allergeneEmoji, useAllergeneLabel } from '@/lib/mensa/allergeni'
@@ -173,7 +174,7 @@ export function SchedaAlunnoLettura({ alunnoId }: { alunnoId: string }) {
           </div>
         ) : stato.tipo !== 'pronta' ? (
           <div data-testid="scheda-esito" data-esito={stato.tipo} className="flex flex-col items-center gap-3 py-12 text-center">
-            <TriangleAlert size={34} aria-hidden="true" className="text-kidville-error-strong" />
+            <Scritta scena="inciampo" className="w-[140px]" />
             <p className="max-w-md font-maven text-sm text-kidville-ink">{messaggio}</p>
             {(stato.tipo === 'errore' || stato.tipo === 'offline') && (
               <button

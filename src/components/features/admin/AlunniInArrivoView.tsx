@@ -17,6 +17,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { AlertTriangle, CalendarClock, CheckCircle2, RotateCcw, Search } from 'lucide-react';
+import { Scritta } from '@/components/marchio/Scritta';
 import { SectionTitle, TABLE, TABLE_WRAP, TD, TH, TROW } from '@/components/ui/cockpit';
 import { btnClass } from '@/components/ui/Btn';
 import { useSediAttive } from '@/lib/context/sede-context';
@@ -90,9 +91,7 @@ export function AlunniInArrivoView({ esito, userId }: AlunniInArrivoViewProps) {
     if (esito.fase === 'errore') {
         return (
             <div role="alert" className="flex flex-col items-center rounded-card bg-kidville-white p-10 text-center shadow-sm">
-                <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-kidville-error-soft text-kidville-error-strong">
-                    <AlertTriangle size={34} strokeWidth={1.8} />
-                </div>
+                <Scritta scena="inciampo" className="mb-4 w-[140px]" />
                 <h2 className="font-barlow text-lg font-bold uppercase text-kidville-green">{t('arcErroreTitolo')}</h2>
                 <p className="font-maven mt-1 max-w-md text-sm text-kidville-sub">{esito.errore || t('inArrivoErroreTesto')}</p>
                 <button type="button" onClick={esito.ricarica} className={btnClass('primary', 'sm', 'mt-4')}>

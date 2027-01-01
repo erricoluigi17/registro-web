@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl'
 import {
   AlertTriangle, CalendarClock, CheckCircle2, ExternalLink, FileWarning, Loader2, RefreshCw, XCircle,
 } from 'lucide-react'
+import { Scritta } from '@/components/marchio/Scritta'
 import { Badge, type BadgeTone } from '@/components/ui/Badge'
 import { TABLE, TABLE_WRAP, TD, TH, TROW } from '@/components/ui/cockpit'
 import { SHADOW_CARD } from '@/components/ui/Card'
@@ -942,7 +943,7 @@ export function ScadenzeDocumenti({ userId, statoIniziale = null, oggi }: Props)
              e due dicevano «l'elenco che vedi potrebbe non essere completo»
              davanti a ZERO righe. */
           <div role="alert" className="rounded-card border border-kidville-warn/40 bg-kidville-warn-soft p-10 text-center">
-            <AlertTriangle aria-hidden="true" className="mx-auto mb-3 h-10 w-10 text-kidville-warn-strong" />
+            <Scritta scena="inciampo" className="mx-auto mb-3 w-[140px]" />
             <p className="mx-auto max-w-[52ch] font-maven text-kidville-warn-strong">{erroreElenco}</p>
             <button type="button" onClick={riprova} className={BTN_ESITO}>
               {t('scadRiprova')}
