@@ -12,7 +12,7 @@
 - **Finestre, elenchi, chat e campanella:** entrata breve della finestra, righe che arrivano in fila al primo caricamento, bolla del messaggio appena inviato, campanella che dondola quando arriva un avviso nuovo.
 - **Attese:** scheletri con la fascia gialla.
 
-**Corretto insieme.** Nell'appello 0-6, cambiando giorno con un salvataggio in viaggio, la risposta cambiava a schermo la riga del giorno sbagliato. Ora vale solo per il suo giorno (`AppelloGiornaliero.tsx`, test `appello-06-cambio-giorno.test.tsx`).
+**Corretto insieme.** Nell'appello 0-6, cambiando giorno con un salvataggio in viaggio, la risposta cambiava a schermo la riga del giorno sbagliato. Ora vale solo per il suo giorno (`AppelloGiornaliero.tsx`, test `appello-06-cambio-giorno.test.tsx`). La riga dell'appello non si stira più mentre salva (`StudentAttendanceRow.tsx`).
 
 **Test.** `__tests__/components/marchio/`, `__tests__/architecture/scheletri-di-marchio.test.ts`.
 

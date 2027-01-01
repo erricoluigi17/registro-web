@@ -1,5 +1,6 @@
 'use client';
 
+import { useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Spunta } from './Spunta';
 import css from './Avviso.module.css';
@@ -36,13 +37,17 @@ function Segnale({ tipo }: { tipo: TipoAvviso }) {
 /** Il simbolo che molti testi hanno già in testa: l'icona dice la stessa cosa, e due insieme disturbano. */
 const SIMBOLO_IN_TESTA = /^\s*(?:[✅✔✓❌✗⚠]\uFE0F?\s*)+/u;
 
+const senzaIscrizione = () => () => {};
+
 /**
  * Il messaggio a comparsa, uno per tutta l'app: in basso al centro, sopra la barra del menu e
  * sopra le finestre. Sta in un portale nel `body`, così nessun contenitore può spostarlo, e non
  * intercetta i tocchi. Quando compare e quando sparisce lo decide chi lo usa.
  */
 export function Avviso({ messaggio, tipo }: { messaggio: string | null; tipo: TipoAvviso }) {
-  if (!messaggio || typeof document === 'undefined') return null;
+  // Falso sul server e durante l'idratazione: il portale nasce subito dopo, e l'HTML combacia.
+  const nelBrowser = useSyncExternalStore(senzaIscrizione, () => true, () => false);
+  if (!messaggio || !nelBrowser) return null;
   return createPortal(
     <div className={`${css.posto} pointer-events-none fixed inset-x-0 z-[130] flex justify-center px-4`}>
       <div
