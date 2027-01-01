@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useOverlayIndietro } from '@/lib/mobile/overlay-indietro'
 import { rendiInerteFuoriDa } from '@/lib/accessibility/inerti'
 import { focusabiliIn } from '@/lib/accessibility/focus-dialogo'
+import css from './Modal.module.css'
 
 // Stack degli id dei Modal aperti: SOLO il Modal in cima gestisce Escape e il
 // focus-trap. Senza questo, due dialoghi annidati (entrambi in ascolto su
@@ -81,6 +82,14 @@ export function Modal({ open, onClose, title, labelledBy, closeOnBackdrop = true
   const dialogRef = useRef<HTMLDivElement>(null)
   const contenitoreRef = useRef<HTMLDivElement>(null)
   const previouslyFocused = useRef<HTMLElement | null>(null)
+  // L'entrata si anima UNA volta per apertura: la classe se ne va a fine animazione, così nessun
+  // aggiornamento la fa ripartire. Torna solo quando `open` passa da chiusa ad aperta.
+  const [entrata, setEntrata] = useState(true)
+  const [eraAperta, setEraAperta] = useState(open)
+  if (eraAperta !== open) {
+    setEraAperta(open)
+    if (open) setEntrata(true)
+  }
   // Id stabile per istanza + onClose via ref: l'effetto dipende solo da `open`,
   // così un handler inline (`onClose={() => …}`, ricreato a ogni render) non
   // fa ripartire l'effetto rubando il focus al primo controllo a ogni render.
@@ -207,7 +216,7 @@ export function Modal({ open, onClose, title, labelledBy, closeOnBackdrop = true
           token, non dall'hex cablato. */}
       <div
         aria-hidden="true"
-        className="absolute inset-0"
+        className={`absolute inset-0 ${css.sfondo}`}
         style={{
           background: 'color-mix(in srgb, var(--color-kidville-green) 30%, transparent)',
           backdropFilter: 'blur(8px)',
@@ -219,8 +228,12 @@ export function Modal({ open, onClose, title, labelledBy, closeOnBackdrop = true
         aria-modal="true"
         aria-label={labelledBy ? undefined : title}
         aria-labelledby={labelledBy}
-        className={className ? `relative ${className}` : 'relative'}
+        className={['relative', className, entrata && css.entra].filter(Boolean).join(' ')}
         style={style}
+        // Solo la fine dell'entrata del pannello: quelle dei figli risalgono fin qui.
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget) setEntrata(false)
+        }}
       >
         {children}
       </div>
