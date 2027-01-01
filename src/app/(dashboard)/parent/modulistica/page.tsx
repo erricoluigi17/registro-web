@@ -39,6 +39,7 @@ import {
   descriviPeriodoIt,
 } from '@/components/features/parent/filtri-modulistica';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
 
 type FormType = 'sondaggio' | 'gradimento' | 'autorizzazione';
 
@@ -246,6 +247,7 @@ function ContenutoModulistica() {
 
   // Notifications
   const [toast, setToast] = useState('');
+  const [tipoToast, setTipoToast] = useState<TipoAvviso>('nota');
 
   const fetchData = useCallback(async () => {
     if (!parentId) return; // identità non risolta: lo spinner resta
@@ -316,8 +318,9 @@ function ContenutoModulistica() {
     fetchData();
   }, [fetchData]);
 
-  const showToastMsg = (msg: string) => {
+  const showToastMsg = (msg: string, tipo: TipoAvviso) => {
     setToast(msg);
+    setTipoToast(tipo);
     traPoco(() => setToast(''), 3000);
   };
 
@@ -361,7 +364,7 @@ function ContenutoModulistica() {
     for (const field of compilingForm.fields) {
       const v = formAnswers[field.id];
       if (field.required && (v === undefined || v === null || v === '' || v === false)) {
-        showToastMsg(t('modulisticaToastCampoObbligatorio', { campo: field.label || t('modulisticaCampoFallback') }));
+        showToastMsg(t('modulisticaToastCampoObbligatorio', { campo: field.label || t('modulisticaCampoFallback') }), 'errore');
         return false;
       }
     }
@@ -385,14 +388,14 @@ function ContenutoModulistica() {
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
         // Niente prosa del server: è italiana per costruzione (T10-F1).
-        showToastMsg(`❌ ${soloCatalogoDaCorpo(j, t('modulisticaInvioFallito'))}`);
+        showToastMsg(`❌ ${soloCatalogoDaCorpo(j, t('modulisticaInvioFallito'))}`, 'errore');
         return;
       }
-      showToastMsg(t('modulisticaToastRisposteInviate'));
+      showToastMsg(t('modulisticaToastRisposteInviate'), 'fatto');
       setCompilingForm(null);
       fetchData();
     } catch {
-      showToastMsg(t('modulisticaToastErrInvio'));
+      showToastMsg(t('modulisticaToastErrInvio'), 'errore');
     }
   };
 
@@ -408,16 +411,16 @@ function ContenutoModulistica() {
       const json = await res.json();
       if (!res.ok) {
         // Niente prosa del server: è italiana per costruzione (T10-F1).
-        showToastMsg(`❌ ${soloCatalogoDaCorpo(json, t('modulisticaInvioCodiceFallito'))}`);
+        showToastMsg(`❌ ${soloCatalogoDaCorpo(json, t('modulisticaInvioCodiceFallito'))}`, 'errore');
         return;
       }
       setOtpSession({ email: json.email, expiry: json.expiry, ticket: json.ticket, devCode: json.devCode });
       setShowOtpModal(true);
       if (!json.sent) {
-        showToastMsg(t('modulisticaEmailNonConfigurata'));
+        showToastMsg(t('modulisticaEmailNonConfigurata'), 'errore');
       }
     } catch {
-      showToastMsg(t('modulisticaToastErrInvioCodice'));
+      showToastMsg(t('modulisticaToastErrInvioCodice'), 'errore');
     }
   };
 
@@ -471,12 +474,12 @@ function ContenutoModulistica() {
       const result = await downloadSignedForm(submissionId, { alreadyPrepared });
       if (result.ok) {
         setPdfPending((current) => current === submissionId ? null : current);
-        showToastMsg(t('modulisticaDocumentoScaricato'));
+        showToastMsg(t('modulisticaDocumentoScaricato'), 'fatto');
       } else if (result.pdf_unavailable) {
         setPdfPending(submissionId);
       } else {
         const avviso = result.delivery ? avvisoDocumento(result.delivery) : 'riprova';
-        showToastMsg(ts(avviso === 'aggiorna' ? 'documentoAppDaAggiornare' : 'documentoNonSalvato'));
+        showToastMsg(ts(avviso === 'aggiorna' ? 'documentoAppDaAggiornare' : 'documentoNonSalvato'), 'errore');
       }
     } finally {
       setDocumentBusy(null);
@@ -518,7 +521,7 @@ function ContenutoModulistica() {
         // Niente prosa del server: è italiana per costruzione (T10-F1). Una frase sua
         // per «la ricevuta non si è aperta» andrebbe in `parentServizi`, che è catalogo
         // di un'altra mano: dichiarato all'orchestratore.
-        showToastMsg(`❌ ${soloCatalogoDaCorpo(j, t('modulisticaErrRete'))}`);
+        showToastMsg(`❌ ${soloCatalogoDaCorpo(j, t('modulisticaErrRete'))}`, 'errore');
         return;
       }
       // La ricevuta è un documento da SALVARE: passa dall'helper unico (spec 2026-09-24,
@@ -537,7 +540,7 @@ function ContenutoModulistica() {
       // di aggiornare l'app, non «riprova fra qualche minuto».
       const avviso = avvisoDocumento(esito);
       if (avviso) {
-        showToastMsg(`❌ ${ts(avviso === 'aggiorna' ? 'documentoAppDaAggiornare' : 'documentoNonSalvato')}`);
+        showToastMsg(`❌ ${ts(avviso === 'aggiorna' ? 'documentoAppDaAggiornare' : 'documentoNonSalvato')}`, 'errore');
       }
     } catch (e) {
       // Un catch che non logga è un bug: il genitore vede il messaggio, e `app_log` la riga
@@ -548,7 +551,7 @@ function ContenutoModulistica() {
         messaggio: `ricevuta-firma-lettura-non-riuscita:${nomeErrore(e)}`,
         route: '/parent/modulistica',
       });
-      showToastMsg(t('modulisticaErrRete'));
+      showToastMsg(t('modulisticaErrRete'), 'errore');
     }
   };
 
@@ -582,10 +585,10 @@ function ContenutoModulistica() {
   // Submit Medical Certificate
   const handleUploadMedicalCert = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!parentId) { showToastMsg(t('modulisticaIdentitaNonRisolta')); return; }
-    if (!certFile) { showToastMsg(t('modulisticaCaricareFile')); return; }
-    if (!selectedChildId) { showToastMsg(t('modulisticaSelezionaIlFiglio')); return; }
-    if (!certDal || !certAl || certDal > certAl) { showToastMsg(t('modulisticaPeriodoNonValido')); return; }
+    if (!parentId) { showToastMsg(t('modulisticaIdentitaNonRisolta'), 'errore'); return; }
+    if (!certFile) { showToastMsg(t('modulisticaCaricareFile'), 'errore'); return; }
+    if (!selectedChildId) { showToastMsg(t('modulisticaSelezionaIlFiglio'), 'errore'); return; }
+    if (!certDal || !certAl || certDal > certAl) { showToastMsg(t('modulisticaPeriodoNonValido'), 'errore'); return; }
 
     try {
       const fd = new FormData();
@@ -600,11 +603,11 @@ function ContenutoModulistica() {
         body: fd,
       });
       if (!res.ok) throw new Error('Errore upload');
-      showToastMsg(t('modulisticaCertCaricato'));
+      showToastMsg(t('modulisticaCertCaricato'), 'fatto');
       setCertFile(null); setCertFileName(''); setCertDal(''); setCertAl(''); setCertNotes('');
       fetchData();
     } catch {
-      showToastMsg(t('modulisticaToastErrCaricamento'));
+      showToastMsg(t('modulisticaToastErrCaricamento'), 'errore');
     }
   };
 
@@ -1145,27 +1148,15 @@ function ContenutoModulistica() {
         onVerify={verifyOtpAndSign}
       />
 
-      {/* Toast */}
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-[60] bg-kidville-green text-white font-maven font-semibold px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 animate-slideIn">
-          {toast}
-        </div>
-      )}
+      <Avviso messaggio={toast || null} tipo={tipoToast} />
 
       <style jsx global>{`
         @keyframes fadeIn {
           from { opacity: 0; }
           to { opacity: 1; }
         }
-        @keyframes slideIn {
-          from { transform: translateX(100%); opacity: 0; }
-          to { transform: translateX(0); opacity: 1; }
-        }
         .animate-fadeIn {
           animation: fadeIn 0.2s ease-out forwards;
-        }
-        .animate-slideIn {
-          animation: slideIn 0.3s ease-out forwards;
         }
       `}</style>
     </div>

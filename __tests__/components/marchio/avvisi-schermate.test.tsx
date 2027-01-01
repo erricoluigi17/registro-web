@@ -51,7 +51,8 @@ vi.mock('@/lib/context/sede-context', () => {
 });
 
 vi.mock('@/lib/context/admin-identity', () => ({
-  useAdminIdentity: () => ({ userId: 'aaaaaaaa-1111-4111-8111-ffffffffffff', role: 'admin', loading: false }),
+  useAdminIdentity: () => ({ userId: 'aaaaaaaa-1111-4111-8111-ffffffffffff', ruolo: 'admin', withUser: (u: string) => u }),
+  useRuoloCockpit: () => 'admin',
 }));
 // Le attività: lo stato lo decide la prova, la pagina deve solo mostrarlo col tipo giusto.
 vi.mock('@/components/features/teacher/tasks/useTasks', () => ({
@@ -109,13 +110,15 @@ function rete(...rotte: Rotta[]) {
 
 /** Il messaggio comparso, col suo tipo: `alert` = errore, e un errore non ha mai la spunta. */
 async function attendiErrore(testo?: string | RegExp) {
-  const avviso = await screen.findByRole('alert', undefined, { timeout: 4000 });
+  // Nelle schermate con dei campi ci sono altri `role="alert"`: il comparsa si riconosce dal suo «!».
+  await waitFor(() => expect(document.querySelector('[data-segnale="errore"]')).not.toBeNull(), { timeout: 2000 });
+  const avviso = document.querySelector('[data-segnale="errore"]')!.closest('[role]')!;
+  expect(avviso).toHaveAttribute('role', 'alert');
   if (testo) expect(avviso).toHaveTextContent(testo);
   expect(avviso.querySelector('[data-spunta]')).toBeNull();
-  expect(avviso.querySelector('[data-segnale="errore"]')).not.toBeNull();
 }
 async function attendiFatto(testo: string | RegExp) {
-  await waitFor(() => expect(document.querySelector('[data-spunta]')).not.toBeNull(), { timeout: 4000 });
+  await waitFor(() => expect(document.querySelector('[data-spunta]')).not.toBeNull(), { timeout: 2000 });
   expect(document.querySelector('[data-spunta]')!.closest('[role="status"]')).toHaveTextContent(testo);
 }
 
@@ -171,7 +174,7 @@ describe('segreteria · protocolli', () => {
       ['/protocolli', { data: [] }],
     );
     render(<AdminProtocolliPage />);
-    fireEvent.click(await screen.findByRole('button', { name: itAltro.protBtnTitolario }));
+    fireEvent.click(await screen.findByRole('button', { name: itAltro.protBtnCategorie }));
     const campo = screen.getByPlaceholderText(itAltro.protNuovaCategoria);
     fireEvent.change(campo, { target: { value: 'Prova' } });
     fireEvent.keyDown(campo, { key: 'Enter' });
@@ -185,7 +188,7 @@ describe('segreteria · alunni', () => {
     rete(['/api/admin/students', [{ id: ID, nome: 'Uno', cognome: 'Prova', stato: 'iscritto', classe_sezione: 'TEST' }]]);
     h.params = 'tab=child';
     render(<AdminStudentsPage />);
-    await screen.findByText(/Prova/, undefined, { timeout: 4000 });
+    await screen.findAllByText(/Prova/, undefined, { timeout: 4000 });
     fireEvent.click(screen.getByRole('button', { name: new RegExp(itAlunni.azioneEsporta, 'i') }));
   };
 
@@ -241,7 +244,7 @@ describe('genitori · armadietto', () => {
     render(<ParentLockerPage />);
     fireEvent.click(await screen.findByRole('button', { name: new RegExp(itLocker.lockerLaPortoBtn, 'i') }, { timeout: 4000 }));
   };
-  const richiesta = { id: 'r1', alunno_id: 'a1', materiale: 'Pannolini', stato: 'aperta', created_at: '2026-08-01T08:00:00Z' };
+  const richiesta = { id: 'r1', alunno_id: 'a1', materiale: 'Pannolini', stato: 'aperta', livello: 'rosso', quantita_residua: 0, creato_il: '2026-08-01T08:00:00Z' };
 
   it('presa in carico rifiutata → errore', async () => {
     rete(['/api/locker/requests', {}, 500, 'PATCH'], ['/api/locker/requests', [richiesta]]);
@@ -260,7 +263,7 @@ describe('genitori · la scorta in home', () => {
   const avvisa = async (stato: number) => {
     rete(
       ['/api/locker/inventory', [{ materiale: 'Pannolini', stock: 0 }]],
-      ['/api/locker/materials', [{ nome: 'Pannolini', soglia_allerta: 5, soglia_emergenza: 2 }]],
+      ['/api/locker/materials', [{ nome: 'Pannolini', livello_allerta: 5, livello_emergenza: 2 }]],
       ['/api/locker/notify', {}, stato],
     );
     render(<LockerTodayCard studentId="a1" classeSezione="TEST" />);
@@ -280,7 +283,7 @@ describe('genitori · la scorta in home', () => {
 
 describe('genitori · modulistica', () => {
   it('certificato senza file → errore', async () => {
-    h.params = 'tab=certificati';
+    h.params = 'tab=medici';
     rete(['/api/parent', { data: [] }]);
     const { container } = render(<ParentModulisticaPage />);
     await waitFor(() => expect(container.querySelector('input[type="file"]')).not.toBeNull(), { timeout: 4000 });
@@ -292,7 +295,7 @@ describe('genitori · modulistica', () => {
 describe('insegnanti · modulistica', () => {
   it('sollecito: non parte nessuna richiesta, quindi NON è un «fatto»', async () => {
     const onToast = vi.fn();
-    rete(['/api/teacher/modulistica', { success: true, data: [{ id: 'a1', nome: 'Uno', cognome: 'Prova', status: 'red' }] }]);
+    rete(['/api/teacher/modulistica', [{ id: 'a1', nome: 'Uno', cognome: 'Prova', status: 'red' }]]);
     render(
       <PannelloSemaforo teacherId="t1" sezioni={['TEST']} sezione="TEST" moduli={[{ id: 'm1', title: 'Gita' }]} onSezione={() => {}} onToast={onToast} />,
     );

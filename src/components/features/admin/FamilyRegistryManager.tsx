@@ -8,6 +8,7 @@ import { User, Users, Plus, Heart, ShieldCheck, Trash2, Save, Loader2, CheckCirc
 import { ScrollableStudentForm, type StudentFormHandle } from './ScrollableStudentForm';
 import { ScrollableAdultForm, type AdultFormHandle } from './ScrollableAdultForm';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
 
 interface TabDef {
     id: string;
@@ -28,7 +29,7 @@ export function FamilyRegistryManager() {
     ]);
     const [activeTab, setActiveTab] = useState('alunno');
     const [saving, setSaving] = useState(false);
-    const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+    const [toast, setToast] = useState<{ type: TipoAvviso; message: string } | null>(null);
     const [savedSummary, setSavedSummary] = useState<{
         studentName: string;
         parents: number;
@@ -43,7 +44,7 @@ export function FamilyRegistryManager() {
     const studentRef = useRef<StudentFormHandle | null>(null);
     const adultRefs = useRef<Record<string, AdultFormHandle | null>>({});
 
-    const showToast = (t: { type: 'success' | 'error'; message: string }) => {
+    const showToast = (t: { type: TipoAvviso; message: string }) => {
         setToast(t);
         traPoco(() => setToast(null), 4500);
     };
@@ -74,7 +75,7 @@ export function FamilyRegistryManager() {
         const sv = studentRef.current?.validate();
         if (!sv || !sv.ok) {
             setActiveTab('alunno');
-            showToast({ type: 'error', message: tr('familyCorreggiAlunno') });
+            showToast({ type: 'errore', message: tr('familyCorreggiAlunno') });
             return;
         }
 
@@ -87,7 +88,7 @@ export function FamilyRegistryManager() {
             const r = h.validate();
             if (!r.ok) {
                 setActiveTab(t.id);
-                showToast({ type: 'error', message: tr('familyCorreggiAdulto', { label: t.label }) });
+                showToast({ type: 'errore', message: tr('familyCorreggiAdulto', { label: t.label }) });
                 return;
             }
             adultPayloads.push({ tabId: t.id, label: t.label, data: r.data });
@@ -120,19 +121,19 @@ export function FamilyRegistryManager() {
 
             const studentName = `${String(sv.data.nome ?? '')} ${String(sv.data.cognome ?? '')}`.trim();
             if (failed.length) {
-                showToast({ type: 'error', message: tr('familyAlunnoSalvatoErrore', { lista: failed.map(f => f.label).join(', ') }) });
+                showToast({ type: 'errore', message: tr('familyAlunnoSalvatoErrore', { lista: failed.map(f => f.label).join(', ') }) });
             } else {
                 const nonInviate = credenziali.filter(c => !c.inviata);
                 if (nonInviate.length) {
-                    showToast({ type: 'error', message: tr('familyCredenzialiNonInviate', { lista: nonInviate.map(c => c.label).join(', ') }) });
+                    showToast({ type: 'errore', message: tr('familyCredenzialiNonInviate', { lista: nonInviate.map(c => c.label).join(', ') }) });
                 } else if ((student as { avviso?: string }).avviso === 'data-ingresso-futura') {
                     // Data d'ingresso futura (4.5.11): la scheda è creata, e la segreteria lo legge. Un avviso, non un errore.
-                    showToast({ type: 'success', message: tAnno('dataIngressoFuturaAvviso') });
+                    showToast({ type: 'nota', message: tAnno('dataIngressoFuturaAvviso') });
                 }
             }
             setSavedSummary({ studentName, parents: results.filter(r => r.ok).length, failed, credenziali });
         } catch (err) {
-            showToast({ type: 'error', message: (err as Error).message });
+            showToast({ type: 'errore', message: (err as Error).message });
         } finally {
             setSaving(false);
         }
@@ -224,17 +225,7 @@ export function FamilyRegistryManager() {
     return (
         <div className="w-full max-w-5xl mx-auto">
             {/* Toast globale */}
-            <AnimatePresence>
-                {toast && (
-                    <motion.div
-                        initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}
-                        className={`fixed top-6 left-1/2 -translate-x-1/2 z-[120] flex items-center gap-2 px-6 py-3 rounded-pill font-bold shadow-lg ${toast.type === 'success' ? 'bg-kidville-green text-kidville-white' : 'bg-kidville-error text-kidville-white'}`}
-                    >
-                        {toast.type === 'success' ? <CheckCircle2 size={18} /> : <XCircle size={18} />}
-                        {toast.message}
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            <Avviso messaggio={toast?.message ?? null} tipo={toast?.type ?? 'nota'} />
 
             {/* Barra azione con il pulsante di salvataggio UNICO, fuori dalle schede */}
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">

@@ -29,6 +29,7 @@ import {
 import { downloadSignedForm, prepareSignedForm } from '@/lib/forms/signed-download';
 import type { AuthorizationState } from '@/lib/forms/authorization-status';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
 import { fileConsegnato, scaricaDocumento } from '@/lib/native/scarica';
 
 type FormType = 'sondaggio' | 'gradimento' | 'autorizzazione';
@@ -197,6 +198,7 @@ function ModulisticaInner() {
 
   // Notifications
   const [toast, setToast] = useState('');
+  const [tipoToast, setTipoToast] = useState<TipoAvviso>('nota');
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastMontato = useRef(false);
   useEffect(() => {
@@ -242,7 +244,7 @@ function ModulisticaInner() {
     fetchInitialData();
   }, [fetchInitialData]);
 
-  const showToastMsg = (msg: string) => {
+  const showToastMsg = (msg: string, tipo: TipoAvviso) => {
     // Un await del provider può finire dopo che la pagina è stata smontata.
     if (!toastMontato.current) {
       logClient({ livello: 'warn', evento: 'react', messaggio: 'modulistica-toast-dopo-smontaggio', route: '/admin/modulistica' });
@@ -250,6 +252,7 @@ function ModulisticaInner() {
     }
     if (toastTimer.current !== null) clearTimeout(toastTimer.current);
     setToast(msg);
+    setTipoToast(tipo);
     const timer = setTimeout(() => {
       if (toastTimer.current !== timer) return;
       toastTimer.current = null;
@@ -309,7 +312,7 @@ function ModulisticaInner() {
 
   const handleSaveForm = async () => {
     if (!formTitle.trim()) {
-      showToastMsg(t('modToastTitoloRichiesto'));
+      showToastMsg(t('modToastTitoloRichiesto'), 'errore');
       return;
     }
 
@@ -334,7 +337,7 @@ function ModulisticaInner() {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || t('modErroreSalvataggio'));
       }
-      showToastMsg(t('modToastModuloCreato'));
+      showToastMsg(t('modToastModuloCreato'), 'fatto');
       setShowBuilder(false);
 
       // Reset
@@ -348,7 +351,7 @@ function ModulisticaInner() {
 
       fetchInitialData();
     } catch {
-      showToastMsg(t('modToastErroreSalvataggio'));
+      showToastMsg(t('modToastErroreSalvataggio'), 'errore');
     }
   };
 
@@ -361,11 +364,11 @@ function ModulisticaInner() {
         body: JSON.stringify({ id })
       });
       if (res.ok) {
-        showToastMsg(t('modToastModuloEliminato'));
+        showToastMsg(t('modToastModuloEliminato'), 'fatto');
         fetchInitialData();
       }
     } catch {
-      showToastMsg(t('modToastErroreEliminazione'));
+      showToastMsg(t('modToastErroreEliminazione'), 'errore');
     }
   };
 
@@ -383,18 +386,18 @@ function ModulisticaInner() {
         })
       });
       if (res.ok) {
-        showToastMsg(t('modToastScadenzaAggiornata'));
+        showToastMsg(t('modToastScadenzaAggiornata'), 'fatto');
         fetchInitialData();
       }
     } catch {
-      showToastMsg(t('modToastErroreScadenza'));
+      showToastMsg(t('modToastErroreScadenza'), 'errore');
     }
   };
 
   // «Protocolla» (registro protocolli): elenca i moduli FIRMATI con PDF
   // archiviato e li registra in INGRESSO con numero e fascia di segnatura.
   const apriProtocolla = async (form: FormTemplate, className: string) => {
-    showToastMsg(t('modToastCercoModuli'));
+    showToastMsg(t('modToastCercoModuli'), 'nota');
     try {
       const query = new URLSearchParams({ form_id: form.id, class_name: className });
       const res = await fetch(`/api/admin/documents-merge?${query}`, { cache: 'no-store' });
@@ -402,13 +405,13 @@ function ModulisticaInner() {
       if (!res.ok) throw new Error(data.error || t('modErroreCaricamentoModuli'));
       const firmati = ((data.results || []) as ProtocollaItem[]).filter((r) => r.is_signed === true && r.submission_id);
       if (firmati.length === 0) {
-        showToastMsg(t('modToastNessunModuloFirmato'));
+        showToastMsg(t('modToastNessunModuloFirmato'), 'nota');
         return;
       }
       setProtocollaTarget({ form, className, items: firmati.map((item) => ({ ...item, pdf_verified: false })) });
     } catch (error) {
       logClient({ livello: 'warn', evento: 'fetch', messaggio: `moduli-firmati-lettura-fallita: ${nomeErrore(error)}`, route: '/admin/modulistica' });
-      showToastMsg(t('modToastErroreCaricamentoModuli'));
+      showToastMsg(t('modToastErroreCaricamentoModuli'), 'errore');
     }
   };
 
@@ -421,7 +424,7 @@ function ModulisticaInner() {
       const prepared = await prepareSignedForm(submissionId);
       if (!prepared.pdf_ready || !prepared.pdf_path) {
         aggiornaDocumentoPronto(submissionId, null);
-        showToastMsg(t('modFirmaPdfNonDisponibile'));
+        showToastMsg(t('modFirmaPdfNonDisponibile'), 'errore');
         return;
       }
       aggiornaDocumentoPronto(submissionId, prepared.pdf_path);
@@ -434,18 +437,18 @@ function ModulisticaInner() {
       if (!res.ok) {
         aggiornaDocumentoPronto(submissionId, null);
         logClient({ livello: 'warn', evento: 'fetch', messaggio: 'modulistica-protocollo-rifiutato', stato: res.status, route: '/admin/modulistica' });
-        showToastMsg(`❌ ${data.error ?? t('modProtocollazioneNonRiuscita')}`);
+        showToastMsg(`❌ ${data.error ?? t('modProtocollazioneNonRiuscita')}`, 'errore');
         return;
       }
       const numero = data.data?.numeroFormattato ?? '';
       setProtocollati((prev) => ({ ...prev, [submissionId]: numero }));
       // /api/logs ammette warn/error anche per gli esiti positivi del client.
       logClient({ livello: 'warn', evento: 'fetch', messaggio: 'modulistica-protocollo-riuscito', route: '/admin/modulistica' });
-      showToastMsg(t('modToastProtocollato', { numero }));
+      showToastMsg(t('modToastProtocollato', { numero }), 'fatto');
     } catch (error) {
       aggiornaDocumentoPronto(submissionId, null);
       logClient({ livello: 'warn', evento: 'fetch', messaggio: `modulistica-protocollo-fallito: ${nomeErrore(error)}`, route: '/admin/modulistica' });
-      showToastMsg(t('modToastErroreReteProtocollo'));
+      showToastMsg(t('modToastErroreReteProtocollo'), 'errore');
     } finally {
       setProtocollaBusy(null);
     }
@@ -466,7 +469,7 @@ function ModulisticaInner() {
       const result = await prepareSignedForm(submissionId);
       const path = result.pdf_ready && result.pdf_path ? result.pdf_path : null;
       aggiornaDocumentoPronto(submissionId, path);
-      showToastMsg(path ? t('modDocumentoPronto') : t('modFirmaPdfNonDisponibile'));
+      showToastMsg(path ? t('modDocumentoPronto') : t('modFirmaPdfNonDisponibile'), path ? 'fatto' : 'errore');
     } finally {
       setDocumentBusy(null);
     }
@@ -477,30 +480,30 @@ function ModulisticaInner() {
     try {
       const result = await downloadSignedForm(submissionId);
       aggiornaDocumentoPronto(submissionId, !result.pdf_unavailable && result.pdf_path ? result.pdf_path : null);
-      showToastMsg(result.ok ? t('modDocumentoScaricato') : result.pdf_unavailable ? t('modFirmaPdfNonDisponibile') : t('modDocumentoNonSalvato'));
+      showToastMsg(result.ok ? t('modDocumentoScaricato') : result.pdf_unavailable ? t('modFirmaPdfNonDisponibile') : t('modDocumentoNonSalvato'), result.ok ? 'fatto' : 'errore');
     } finally {
       setDocumentBusy(null);
     }
   };
 
   const handleExportMergePDF = async (form: FormTemplate, className: string) => {
-    showToastMsg(t('modToastGenerazioneReport'));
+    showToastMsg(t('modToastGenerazioneReport'), 'nota');
     try {
       const query = new URLSearchParams({ form_id: form.id, class_name: className, format: 'pdf' });
       const res = await fetch(`/api/admin/documents-merge?${query}`, { cache: 'no-store' });
       if (!res.ok) {
         logClient({ livello: 'warn', evento: 'fetch', messaggio: 'modulistica-riepilogo-rifiutato', stato: res.status, route: '/admin/modulistica' });
-        showToastMsg(t('modErroreCaricamentoMerge'));
+        showToastMsg(t('modErroreCaricamentoMerge'), 'errore');
         return;
       }
       const esito = await scaricaDocumento({
         sorgente: await res.blob(), nomeFile: `riepilogo-autorizzazioni-${form.id.slice(0, 8)}.pdf`,
         mime: 'application/pdf', etichetta: 'modulistica-cumulativo',
       });
-      showToastMsg(fileConsegnato(esito) ? t('modToastReportScaricato') : t('modErroreEsportazione'));
+      showToastMsg(fileConsegnato(esito) ? t('modToastReportScaricato') : t('modErroreEsportazione'), fileConsegnato(esito) ? 'fatto' : 'errore');
     } catch (err) {
       logClient({ livello: 'error', evento: 'fetch', messaggio: `modulistica-cumulativo-non-generato: ${nomeErrore(err)}`, route: '/admin/modulistica' });
-      showToastMsg(t('modErroreEsportazione'));
+      showToastMsg(t('modErroreEsportazione'), 'errore');
     }
   };
 
@@ -915,27 +918,15 @@ function ModulisticaInner() {
         </div>
       )}
 
-      {/* Toast notification */}
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-[60] bg-kidville-green text-white font-maven font-semibold px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 animate-slideIn">
-          {toast}
-        </div>
-      )}
+      <Avviso messaggio={toast || null} tipo={tipoToast} />
 
       <style jsx global>{`
         @keyframes fadeIn {
           from { opacity: 0; }
           to { opacity: 1; }
         }
-        @keyframes slideIn {
-          from { transform: translateX(100%); opacity: 0; }
-          to { transform: translateX(0); opacity: 1; }
-        }
         .animate-fadeIn {
           animation: fadeIn 0.2s ease-out forwards;
-        }
-        .animate-slideIn {
-          animation: slideIn 0.3s ease-out forwards;
         }
       `}</style>
     </div>
