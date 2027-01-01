@@ -1,18 +1,19 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useTranslations } from 'next-intl';
+import { Sindaco } from '@/components/marchio/Sindaco';
 
 // =============================================================================
 // Conferme di salvataggio riutilizzabili, senza dipendenze nuove (solo
 // framer-motion, già in uso). Due varianti:
 //  · SaveCheck        — spunta verde con stroke-draw, sobria: per il cockpit
 //                       (segreteria/direzione), inline accanto a un'etichetta.
-//  · SaveCelebration  — spunta + coriandoli hand-rolled, festosa: lato genitore
-//                       (es. prenotazione mensa), overlay auto-dismiss.
+//  · SaveCelebration  — il Sindaco che saluta fra puntini e spunte, festosa:
+//                       pasto prenotato, ticket mensa, acquisti; overlay auto-dismiss.
 // Entrambe rispettano prefers-reduced-motion: niente disegno progressivo né
-// particelle, la spunta compare statica e immediata.
+// particelle, spunta e Sindaco compaiono fermi e subito.
 // =============================================================================
 
 /** Spunta animata (cerchio + check) che si disegna con lo stroke. Eredita il
@@ -40,9 +41,31 @@ export function SaveCheck({ size = 20, stroke = 2.4, className }: { size?: numbe
   );
 }
 
-const CONFETTI = ['var(--kv-green, #006A5F)', '#FDC400', '#43A047', '#2A6FDB', '#E6720A'];
+/** Solo i colori del marchio: giallo, verde, bianco. */
+const CONFETTI = ['var(--color-kidville-yellow)', 'var(--color-kidville-green)', '#fff', 'var(--color-kidville-yellow)'];
 
-/** Celebrazione festosa (spunta + coriandoli) in overlay, auto-dismiss.
+// Coriandoli deterministici (nessun Math.random → nessun mismatch di idratazione): 20 fra puntini
+// e spunte che schizzano verso l'alto da dietro il Sindaco e ricadono.
+const CORIANDOLI = Array.from({ length: 20 }, (_, i) => {
+  const caso = (j: number) => {
+    const x = Math.sin(i * 91.7 + j * 37.3) * 43758.5;
+    return x - Math.floor(x);
+  };
+  const angolo = -Math.PI * (0.06 + (0.88 * (i + 0.5)) / 20);
+  const spinta = 150 + 90 * caso(1);
+  const x = Math.round(Math.cos(angolo) * spinta);
+  const su = Math.round(Math.sin(angolo) * spinta);
+  return {
+    x: [0, Math.round(x * 0.7), x],
+    y: [0, su, su + 60],
+    gira: Math.round(360 * (caso(3) - 0.5) * 2),
+    lato: Math.round(9 + 6 * caso(2)),
+    colore: CONFETTI[i % CONFETTI.length],
+    spunta: i % 3 === 2,
+  };
+});
+
+/** Celebrazione festosa (Sindaco + coriandoli) in overlay, auto-dismiss.
  *  `show` la attiva; chiama `onDone` allo scadere di `durationMs`. */
 export function SaveCelebration({
   show,
@@ -61,22 +84,6 @@ export function SaveCelebration({
     return () => clearTimeout(t);
   }, [show, durationMs, onDone]);
 
-  // Coriandoli deterministici (nessun Math.random → nessun mismatch di idratazione):
-  // 14 particelle disposte a raggiera, distanza e colore variati per indice.
-  const particles = useMemo(() => {
-    const N = 14;
-    return Array.from({ length: N }, (_, i) => {
-      const angle = (i / N) * Math.PI * 2;
-      const dist = 62 + (i % 3) * 16;
-      return {
-        x: Math.round(Math.cos(angle) * dist),
-        y: Math.round(Math.sin(angle) * dist),
-        color: CONFETTI[i % CONFETTI.length],
-        delay: (i % 5) * 0.02,
-      };
-    });
-  }, []);
-
   // z-[120]: sopra TUTTO, Modal compresa (z-[120]). A z-[80] — il valore che
   // aveva — la barra verde dell'admin (z-[105]) e il foglio «Menu» (z-[110]) se
   // la mangiavano: è lo stesso difetto che `Modal.tsx` documenta per sé.
@@ -89,28 +96,38 @@ export function SaveCelebration({
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         >
           <div className="relative flex flex-col items-center">
-            {!reduce && particles.map((p, i) => (
-              <motion.span
+            {!reduce && CORIANDOLI.map((c, i) => (
+              <motion.svg
                 key={i}
                 data-particle
-                className="absolute h-2 w-2 rounded-full"
-                style={{ background: p.color }}
-                initial={{ x: 0, y: 0, opacity: 0, scale: 0.4 }}
-                animate={{ x: p.x, y: p.y, opacity: [0, 1, 0], scale: 1 }}
-                transition={{ duration: 0.9, delay: p.delay, ease: 'easeOut' }}
-              />
+                aria-hidden="true"
+                viewBox="0 0 10 10"
+                width={c.lato}
+                height={c.lato}
+                className="absolute left-1/2 top-1/2"
+                initial={{ x: 0, y: 0, opacity: 0, rotate: 0 }}
+                animate={{ x: c.x, y: c.y, rotate: c.gira, opacity: [0, 1, 1, 0] }}
+                transition={{ duration: 1.1, delay: 0.25, ease: 'easeOut' }}
+              >
+                {c.spunta
+                  ? <path d="M1.5 5.5 4 8 8.5 2.5" fill="none" stroke={c.colore} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                  : <circle cx="5" cy="5" r="4.6" fill={c.colore} />}
+              </motion.svg>
             ))}
+            {/* Il riquadro taglia il Sindaco al bordo alto della targa: sembra affacciarsi da dietro. */}
+            <div className="h-[165px] w-[190px] overflow-hidden">
+              <Sindaco gesto="festa" />
+            </div>
             <motion.div
               role="status"
               aria-live="polite"
-              className="flex flex-col items-center gap-2 rounded-3xl bg-white/95 px-7 py-6 shadow-xl"
+              className="relative -mt-2 flex max-w-[86vw] items-center gap-2 rounded-full bg-kidville-green px-6 py-3 text-kidville-white shadow-xl"
               initial={{ scale: reduce ? 1 : 0.7, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ opacity: 0, scale: 0.9 }}
               transition={{ type: reduce ? 'tween' : 'spring', stiffness: 320, damping: 18 }}
             >
-              <span className="text-kidville-success"><SaveCheck size={46} stroke={2.6} /></span>
-              <span className="font-barlow text-base font-black uppercase tracking-wide text-kidville-green">{testo}</span>
+              <span className="font-barlow text-base font-black uppercase tracking-wide">{testo}</span>
             </motion.div>
           </div>
         </motion.div>

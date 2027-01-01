@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl'
 import { useForm, FieldValues } from 'react-hook-form'
 import { motion } from 'framer-motion'
 import {
-  ArrowLeft, ArrowRight, Check, Loader2, PartyPopper, Baby, Users,
+  ArrowLeft, ArrowRight, Check, Loader2, Baby, Users,
   Plus, Trash2, UserPlus, Info, MapPin, AlertTriangle, RefreshCw, CalendarDays,
 } from 'lucide-react'
 import { FieldRenderer } from '@/components/features/forms/FieldRenderer'
@@ -15,7 +15,7 @@ import {
   CHILD_FIELDS, ADULT_FIELDS, CONSENSI_FIELDS, ENROLLMENT_LIMITS,
 } from '@/lib/forms/enrollment-template'
 import { extractEnrollmentTemplates } from '@/lib/forms/enrollment-default-schema'
-import { LegendaObbligatori } from '@/components/features/public/wizard/pezzi-wizard-pubblico'
+import { LegendaObbligatori, SindacoInMarcia } from '@/components/features/public/wizard/pezzi-wizard-pubblico'
 import { coppieIndirizzo } from '@/components/features/public/wizard/indirizzo-adulto'
 import { useAnniPubblici } from '@/components/features/public/wizard/use-anni-pubblici'
 import { useInfoAnno } from '@/components/features/public/wizard/use-info-anno'
@@ -856,9 +856,7 @@ export function EnrollmentWizard({ scuolaId = null }: { scuolaId?: string | null
             animate={{ opacity: 1, y: 0 }}
             className="flex-1 flex flex-col items-center justify-center text-center"
           >
-            <div className="w-16 h-16 rounded-2xl bg-kidville-success-soft flex items-center justify-center mb-4">
-              <PartyPopper className="w-8 h-8 text-kidville-success" />
-            </div>
+            <SindacoInMarcia />
             <h2 className="text-xl font-semibold text-kidville-green">{t('wizardInviata')}</h2>
             <p className="text-sm text-kidville-sub mt-1.5 max-w-sm">
               {t('wizardInviataCorpo')}

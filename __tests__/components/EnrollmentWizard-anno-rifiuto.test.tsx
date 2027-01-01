@@ -172,7 +172,7 @@ describe('EnrollmentWizard · 422 ANNO_NON_OFFERTO senza il passo «anno»', () 
     render(<EnrollmentWizard scuolaId={SEDE_A} />)
     await compilaFinoAlRiepilogo()
     fireEvent.click(screen.getByRole('button', { name: /invia richiesta/i }))
-    await waitFor(() => expect(screen.getByText(/non è andato a buon fine/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/errore durante l’invio/i)).toBeInTheDocument())
     expect(document.querySelector('[data-sindaco]')).toBeNull()
   })
 

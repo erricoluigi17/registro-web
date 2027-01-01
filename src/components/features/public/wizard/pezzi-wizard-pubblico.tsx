@@ -2,9 +2,10 @@
 
 import type { ReactNode, Ref } from 'react'
 import { useTranslations } from 'next-intl'
+import { Sindaco } from '@/components/marchio/Sindaco'
 import type { FieldValues, UseFormRegister } from 'react-hook-form'
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, Check, ListChecks, Loader2, PartyPopper,
+  AlertTriangle, ArrowLeft, ArrowRight, Check, ListChecks, Loader2,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -737,6 +738,18 @@ export function PannelloErroreInvio({
  * ──────────────────────────────────────────────────────────────────────── */
 
 /**
+ * Il Sindaco che arriva a passo di marcia da sinistra e si ferma al centro: la domanda è partita.
+ * Il riquadro lo taglia ai lati, così l'entrata non allarga la pagina sui telefoni stretti.
+ */
+export function SindacoInMarcia() {
+  return (
+    <div className="mb-1 flex w-full max-w-xs justify-center overflow-hidden pt-4">
+      <Sindaco gesto="marcia" className="w-[150px] shrink-0" />
+    </div>
+  )
+}
+
+/**
  * LA CONFERMA È IL MOMENTO PIÙ IMPORTANTE DEL MODULO, E VA ANNUNCIATA.
  *
  * Questo pannello SOSTITUISCE l'intero blocco dei passi: il bottone «Invia»
@@ -767,13 +780,9 @@ export function PannelloConferma({
 }) {
   return (
     <div role="status" className="flex flex-col items-center py-12 text-center">
-      {/* QUI il verde del successo è al suo posto: l'invio È
-          partito. È l'unico punto della pagina in cui `success` dice la
-          verità — l'icona del passo, che lo usava per «stai compilando il
-          passo 2», porta il giallo di marchio. */}
-      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-card bg-kidville-success-soft">
-        <PartyPopper className="h-8 w-8 text-kidville-success" aria-hidden="true" />
-      </div>
+      {/* Il Sindaco porta la domanda SOLO qui: l'invio è partito davvero (la
+          risposta del server è arrivata). Mai accanto a un errore. */}
+      <SindacoInMarcia />
       <h2 ref={riferimento} tabIndex={-1} className="text-xl font-semibold text-kidville-green">
         {titolo}
       </h2>

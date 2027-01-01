@@ -36,6 +36,8 @@ describe('SaveConfirmation', () => {
     const { container } = render(<SaveCelebration show message="Pasto prenotato" onDone={() => {}} />);
     expect(container.querySelectorAll('[data-sindaco="festa"]')).toHaveLength(1);
     expect(screen.getByRole('status')).toHaveTextContent('Pasto prenotato');
+    // In alto contrasto `kidville-green` diventa bianco: con `text-white` la targa sparirebbe.
+    expect(screen.getByRole('status')).toHaveClass('bg-kidville-green', 'text-kidville-white');
   });
 
   it('richiama onDone allo scadere del timer (auto-dismiss)', () => {
