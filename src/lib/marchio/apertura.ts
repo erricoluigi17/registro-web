@@ -14,13 +14,18 @@ const VISTA = 'kv:apertura-vista'
 const GIORNO = 'kv:apertura-giorno'
 const ACCORCIA = 'kv:apertura:accorcia'
 
-export function decidiApertura({ nativa, giaVista, ultimoGiorno, oggi }: {
+/** L'immagine fissa se ne va da sola a 6 s (`launchShowDuration`): dopo, la pagina è già in vista. */
+const TARDI = 5_500
+
+export function decidiApertura({ nativa, giaVista, ultimoGiorno, oggi, daAvvio }: {
   nativa: boolean
   giaVista: boolean
   ultimoGiorno: string | null
   oggi: string
+  /** Millisecondi da quando la pagina ha cominciato a caricarsi. */
+  daAvvio: number
 }): TipoApertura {
-  if (!nativa || giaVista) return null
+  if (!nativa || giaVista || daAvvio > TARDI) return null
   return ultimoGiorno === oggi ? 'veloce' : 'completa'
 }
 
@@ -52,7 +57,10 @@ function calcola(): TipoApertura {
     // Nel dubbio la più corta.
     ultimoGiorno = oggi
   }
-  return decidiApertura({ nativa: true, giaVista, ultimoGiorno, oggi })
+  const daAvvio = performance.now()
+  // Saltata perché tardi: vale come vista, o comparirebbe alla prima ricarica della pagina.
+  if (daAvvio > TARDI) segnaVista()
+  return decidiApertura({ nativa: true, giaVista, ultimoGiorno, oggi, daAvvio })
 }
 
 // La decisione si prende una volta per pagina: React la rilegge a ogni disegno, e deve trovare
@@ -70,10 +78,18 @@ export function ascoltaApertura(avvisa: () => void): () => void {
   return () => { ascoltatori.delete(avvisa) }
 }
 
-/** È andata in scena: da qui in poi, per questo avvio, basta. */
-export function segnaApertura(): void {
+function segnaVista(): void {
   try {
     sessionStorage.setItem(VISTA, '1')
+  } catch {
+    // Memoria negata: `calcola` non la mostra comunque. Niente da riparare.
+  }
+}
+
+/** È andata in scena: da qui in poi, per questo avvio, basta. */
+export function segnaApertura(): void {
+  segnaVista()
+  try {
     localStorage.setItem(GIORNO, oggiRoma())
   } catch {
     // Memoria negata: la prossima sarà di nuovo «veloce» (vedi `calcola`). Niente da riparare.

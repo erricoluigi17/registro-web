@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { decidiApertura } from '@/lib/marchio/apertura'
 
-const base = { nativa: true, giaVista: false, ultimoGiorno: '2026-12-31', oggi: '2027-01-01' }
+const base = { nativa: true, giaVista: false, ultimoGiorno: '2026-12-31', oggi: '2027-01-01', daAvvio: 900 }
 
 describe('decidiApertura', () => {
   it.each([
@@ -10,6 +10,7 @@ describe('decidiApertura', () => {
     ['prima volta del giorno: completa', base, 'completa'],
     ['mai aperta prima: completa', { ...base, ultimoGiorno: null }, 'completa'],
     ['seconda volta nello stesso giorno: veloce', { ...base, ultimoGiorno: '2027-01-01' }, 'veloce'],
+    ['pagina arrivata dopo che l’immagine fissa è già sparita: mai', { ...base, daAvvio: 6000 }, null],
   ])('%s', (_nome, dati, atteso) => expect(decidiApertura(dati)).toBe(atteso))
 })
 
@@ -27,6 +28,7 @@ describe('leggiApertura', () => {
 
   beforeEach(() => {
     vi.unstubAllGlobals()
+    vi.spyOn(performance, 'now').mockReturnValue(900)
     nativa.mockReturnValue(true)
     sessionStorage.clear()
     localStorage.clear()
@@ -41,6 +43,13 @@ describe('leggiApertura', () => {
     expect(ricaricata.leggiApertura()).toBeNull()
     sessionStorage.clear() // l'app è stata chiusa e riaperta
     expect((await carica()).leggiApertura()).toBe('veloce')
+  })
+
+  it('rete lentissima: niente velo sulla pagina già visibile, nemmeno alla ricarica dopo', async () => {
+    vi.spyOn(performance, 'now').mockReturnValue(9000)
+    expect((await carica()).leggiApertura()).toBeNull()
+    vi.spyOn(performance, 'now').mockReturnValue(900)
+    expect((await carica()).leggiApertura()).toBeNull()
   })
 
   it('la risposta non cambia finché la pagina vive', async () => {

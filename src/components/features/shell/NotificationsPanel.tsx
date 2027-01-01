@@ -135,6 +135,8 @@ export function NotificationsPanel({ area, userId }: { area: 'teacher' | 'parent
         if (typeof j.chat_non_letti === 'number') {
           impostaChatNonLettiDalServer(j.chat_non_letti, sequenzaChat);
         }
+      } else {
+        setLette(false);
       }
     } finally {
       setReady(true);

@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 /**
  * «Tutto a posto» lo può dire solo una risposta riuscita e vuota. Prima di queste modifiche le
@@ -77,4 +77,21 @@ describe.each(CASI)('elenco vuoto: $nome', ({ Pagina, url, vuoto, testo, prima }
     expect(screen.queryByText(testo)).toBeNull()
     expect(sindaco()).toBeNull()
   })
+})
+
+it('campanella: se la rete cade dopo una lettura vuota, non dice più «nessuna notifica»', async () => {
+  let giu = false
+  rete('/api/notifiche', async () => (giu ? risposta(500, {}) : risposta(200, { success: true, data: [], non_lette: 0 })))
+  render(<Notifiche />)
+  apriCampanella()
+  await waitFor(() => expect(screen.getByText(/nessuna notifica/i)).toBeInTheDocument())
+  giu = true
+  // Si esce dall'app e si torna: la campanella rilegge, e la rete non c'è.
+  for (const nascosta of [true, false]) {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => nascosta })
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (nascosta ? 'hidden' : 'visible') })
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  }
+  await waitFor(() => expect(screen.getByText(/non è stato possibile leggere l’elenco/i)).toBeInTheDocument())
+  expect(sindaco()).toBeNull()
 })

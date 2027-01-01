@@ -12,6 +12,8 @@ const animate = vi.fn(() => {
   const a: Finta = {
     playState: 'running',
     play: vi.fn(() => { a.playState = 'running' }),
+    // Come nel browser: anche un'animazione FINITA, se la si mette in pausa, diventa `paused`, e il
+    // `play()` dopo la fa ripartire da zero.
     pause: vi.fn(() => { a.playState = 'paused' }),
     cancel: vi.fn(),
   }
@@ -97,6 +99,20 @@ describe('Sindaco', () => {
     expect(fatte.every((a) => a.playState === 'paused')).toBe(true)
     act(() => nascondi(false))
     expect(fatte.every((a) => a.playState === 'running')).toBe(true)
+  })
+
+  it('chi ha già finito non rifà la scena quando si torna nell’app', async () => {
+    render(<Sindaco gesto="marcia" />)
+    await pronte()
+    act(() => vedi(true))
+    fatte.forEach((a) => { a.playState = 'finished' })
+    const prima = fatte.map((a) => a.play.mock.calls.length)
+    act(() => nascondi(true))
+    act(() => nascondi(false))
+    act(() => vedi(false))
+    act(() => vedi(true))
+    expect(fatte.every((a) => a.playState === 'finished')).toBe(true)
+    expect(fatte.map((a) => a.play.mock.calls.length)).toEqual(prima)
   })
 
   it('smontato non lascia animazioni vive', async () => {

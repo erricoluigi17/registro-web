@@ -71,8 +71,9 @@ export function anima(tracce: Traccia[], durata: number, { ciclo = false }: { ci
         ),
       )
     },
-    pausa: () => vive.forEach((a) => a.pause()),
-    // `play()` su un'animazione FINITA la fa ripartire da capo: chi ha già salutato resta fermo.
+    // Solo chi si sta muovendo: un'animazione FINITA messa in pausa diventa `paused`, e il `play()` dopo
+    // la rifà da capo. Chi ha già salutato resta fermo.
+    pausa: () => vive.forEach((a) => { if (a.playState === 'running') a.pause() }),
     riprendi: () => vive.forEach((a) => { if (a.playState === 'paused') a.play() }),
     vaiA,
     distruggi: ferma,

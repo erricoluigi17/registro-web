@@ -79,6 +79,8 @@ function TeacherAvvisiContent() {
             if (res?.ok) {
                 setAvvisi(await res.json());
                 setLetti(true);
+            } else {
+                setLetti(false);
             }
         } finally {
             setLoading(false);
