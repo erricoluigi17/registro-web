@@ -1,9 +1,10 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Download, Loader2, Share2 } from 'lucide-react';
+import { Download, Share2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { AzioniMedia, MediaAzionabile } from '@/components/features/media/useAzioniMedia';
+import { Puntini } from '@/components/marchio/Puntini';
 
 interface Props {
     /** Il media della card, con l'indirizzo firmato (senza non si arriva qui: la card non li mostra). */
@@ -81,11 +82,11 @@ export function PulsantiCardMedia({ media, azioni, conCondividi }: Props) {
         }
     };
 
-    /** L'icona, o — mentre la SUA azione lavora — lo spinner con il testo per chi non vede. */
+    /** L'icona, o — mentre la SUA azione lavora — i puntini con il testo per chi non vede. */
     const contenuto = (comando: Comando, icona: React.ReactNode) =>
         alLavoro === comando ? (
             <>
-                <Loader2 size={14} strokeWidth={2.5} className="animate-spin" />
+                <Puntini className="text-[9px]" />
                 <span className="sr-only">{t('mediaInPreparazione')}</span>
             </>
         ) : icona;

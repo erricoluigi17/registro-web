@@ -7,6 +7,7 @@ import { MensaCalendar } from '@/components/features/parent/mensa/MensaCalendar'
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
 import { useParentIdentity } from '@/lib/auth/use-parent-identity';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 /** Banner pericolo allergeni (DL-043): il menù di oggi contiene allergeni del figlio. */
 function AllergyBanner({ studentId, parentId }: { studentId: string; parentId: string }) {
@@ -75,7 +76,12 @@ function Inner() {
         className="mb-5"
       />
       {!ready || !parentId ? (
-        <div className="py-12 flex justify-center"><div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" /></div>
+        <div className="flex flex-col gap-3">
+          <Scheletro className="h-28 rounded-2xl" />
+          <Scheletro className="h-28 rounded-2xl" />
+          <Scheletro className="h-28 rounded-2xl" />
+          <span className="sr-only">{t('caricamento')}</span>
+        </div>
       ) : !studentId ? (
         <div className="rounded-2xl border border-kidville-line bg-white px-4 py-6 text-center">
           <p className="font-maven text-sm text-kidville-ink">{t('nessunAlunno')}</p>

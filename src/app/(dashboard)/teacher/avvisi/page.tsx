@@ -15,6 +15,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
 import { useEntrata } from '@/lib/marchio/use-entrata';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Identità dalla sessione (URL → localStorage → /api/me), senza fallback demo (M4).
 function TeacherAvvisiContent() {
@@ -176,9 +177,11 @@ function TeacherAvvisiContent() {
 
             {/* Loading */}
             {loading && (
-                <div className="flex flex-col items-center justify-center py-20 gap-3">
-                    <div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
-                    <p className="font-maven text-sm text-kidville-sub">{t('avvisiCaricamento')}</p>
+                <div className="flex flex-col gap-3">
+                    <Scheletro className="h-28 rounded-3xl" />
+                    <Scheletro className="h-28 rounded-3xl" />
+                    <Scheletro className="h-28 rounded-3xl" />
+                    <p className="text-center font-maven text-sm text-kidville-sub">{t('avvisiCaricamento')}</p>
                 </div>
             )}
 
@@ -248,10 +251,14 @@ function TeacherAvvisiContent() {
 }
 
 export default function TeacherAvvisiPage() {
+    const tCommon = useTranslations('common');
     return (
         <Suspense fallback={
-            <div className="max-w-2xl mx-auto p-4 sm:p-6 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-                <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
+            <div className="max-w-2xl mx-auto p-4 sm:p-6 flex flex-col gap-3">
+                <Scheletro className="h-28 rounded-3xl" />
+                <Scheletro className="h-28 rounded-3xl" />
+                <Scheletro className="h-28 rounded-3xl" />
+                <span className="sr-only">{tCommon('caricamento')}</span>
             </div>
         }>
             <TeacherAvvisiContent />

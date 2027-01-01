@@ -2,13 +2,13 @@
 
 import { useId, useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { Loader2 } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Btn } from '@/components/ui/Btn'
 import { DateTimeField } from '@/components/ui/DateTimeField'
 import { GIORNI_MASSIMI_PROGRAMMAZIONE } from '@/lib/gallery/orario-programmato'
 import { quandoRelativo } from '@/lib/i18n/quando-relativo'
 import { rifiutoOrario } from '@/components/features/gallery/QuandoPubblicare'
+import { Puntini } from '@/components/marchio/Puntini'
 
 /**
  * I DUE DIALOGHI DELLA SEZIONE «PROGRAMMATE» (compito 11): la conferma di «Pubblica subito» / «Elimina» e la scelta del
@@ -67,7 +67,7 @@ export function ConfermaProgrammate({ titolo, messaggio, etichettaConferma, peri
           {t('galleryAnnulla')}
         </Btn>
         <Btn variant={pericolo ? 'danger' : 'primary'} size="sm" className="min-h-[44px]" aria-disabled={inCorso} onClick={() => void conferma()}>
-          {inCorso && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+          {inCorso && <Puntini />}
           {inCorso ? t('galleriaProgrammateInCorso') : etichettaConferma}
         </Btn>
       </div>
@@ -147,7 +147,7 @@ export function CambiaOrarioProgrammate({ istanteIniziale, quanti, onConferma, o
         {/* `disabled` vero SOLO per l'orario che il server rifiuterebbe: lì non c'è nessuna richiesta in volo, e il fuoco non
             si perde perché il bottone non è stato premuto. Durante l'invio vale invece la guardia nello stato. */}
         <Btn variant="primary" size="sm" className="min-h-[44px]" disabled={rifiuto !== null} aria-disabled={inCorso} onClick={() => void conferma()}>
-          {inCorso && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
+          {inCorso && <Puntini />}
           {inCorso ? t('galleriaProgrammateInCorso') : titolo}
         </Btn>
       </div>

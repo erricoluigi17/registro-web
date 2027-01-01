@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { useForm, useWatch, type FieldValues } from 'react-hook-form'
 import {
-  AlertCircle, AlertTriangle, Check, GraduationCap, Loader2, MapPin, RefreshCw,
+  AlertCircle, AlertTriangle, Check, GraduationCap, MapPin, RefreshCw,
   ShieldCheck, UserRound,
 } from 'lucide-react'
 import { FieldRenderer } from '@/components/features/forms/FieldRenderer'
@@ -25,6 +25,7 @@ import { normalizzaProvincia } from '@/lib/anagrafiche/province'
 import { soloCatalogoDaCorpo } from '@/lib/ui/esito-fetch'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import type { FormField } from '@/types/database.types'
+import { Puntini } from '@/components/marchio/Puntini'
 
 /**
  * ╔══════════════════════════════════════════════════════════════════════════╗
@@ -1568,9 +1569,9 @@ export function CandidaturaInsegnanteWizard({
         ) : !formaDecisa ? (
           // Attesa dell'elenco: NESSUN passo viene dipinto finché non si sa se il
           // passo sede esiste. È annunciato, perché un'attesa muta è
-          // indistinguibile da una pagina rotta per chi non vede la rotellina.
+          // indistinguibile da una pagina rotta per chi non vede i puntini.
           <div className="flex items-center justify-center py-16" role="status" aria-live="polite">
-            <Loader2 className="h-6 w-6 animate-spin text-kidville-green" aria-hidden="true" />
+            <Puntini className="text-[15px] text-kidville-green" />
             <span className="sr-only">{t('candCaricamento')}</span>
           </div>
         ) : inviata ? (
@@ -1647,7 +1648,7 @@ export function CandidaturaInsegnanteWizard({
                     role="status"
                     aria-live="polite"
                   >
-                    <Loader2 className="h-5 w-5 animate-spin text-kidville-green" aria-hidden="true" />
+                    <Puntini className="text-kidville-green" />
                     <span className="text-sm text-kidville-sub">{t('candCaricamento')}</span>
                   </div>
                 )}

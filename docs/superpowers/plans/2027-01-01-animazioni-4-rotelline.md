@@ -58,14 +58,14 @@ dell'appello (`StudentAttendanceRow.tsx`) arriva già fatta dalla consegna 3: si
 - Modifica: `GuardiaSenzaFigli-ingresso-futuro.test.tsx:123`, `scarica-media-grid.test.tsx:411`,
   `FieldRenderer-stati-visivi.test.tsx:1438`, `parent-zero-figli-attivi.test.tsx:58`
 
-- [ ] **Passo 1 —** scrivi il controllo: cerca `animate-spin` e `<Loader2` in `src/**/*.{ts,tsx,css}` e confronta con `DA_FARE`, l'elenco dei
+- [x] **Passo 1 —** scrivi il controllo: cerca `animate-spin` e `<Loader2` in `src/**/*.{ts,tsx,css}` e confronta con `DA_FARE`, l'elenco dei
   file rimasti (109 dopo la consegna 3). Fallisce se un file fuori elenco ne ha una, **e** se un file dell'elenco non ne ha più. Fallisce anche se legge meno di 500
   file: un controllo che non legge niente sarebbe sempre verde.
-- [ ] **Passo 2 —** `npx vitest run __tests__/architecture/niente-rotelline.test.ts`. Atteso: verde con 109 file. Aggiungi una rotellina finta a
+- [x] **Passo 2 —** `npx vitest run __tests__/architecture/niente-rotelline.test.ts`. Atteso: verde con 109 file. Aggiungi una rotellina finta a
   un file fuori elenco: atteso rosso. Toglila.
-- [ ] **Passo 3 —** i quattro test passano da `.animate-spin` a `[data-attesa]`, attributo che `Puntini` e `Scheletro` portano. Atteso: rossi
+- [x] **Passo 3 —** i quattro test passano da `.animate-spin` a `[data-attesa]`, attributo che `Puntini` e `Scheletro` portano. Atteso: rossi
   finché il loro lotto non è fatto; si correggono nello stesso commit del lotto.
-- [ ] **Passo 4 —** commit `test(marchio): controllo sulle rotelline`.
+- [x] **Passo 4 —** commit `test(marchio): controllo sulle rotelline`.
 
 ### Compiti 2, 3, 4, 5: un lotto ciascuno (comuni, genitori, insegnanti, segreteria)
 
@@ -73,11 +73,11 @@ dell'appello (`StudentAttendanceRow.tsx`) arriva già fatta dalla consegna 3: si
 `admin/iscrizioni` con `personale`, `admin/pagamenti` con `settings`, tutto il resto.
 
 Per ogni lotto:
-- [ ] **Passo 1 —** togli i file del lotto da `DA_FARE`. Esegui il controllo. Atteso: rosso, con l'elenco esatto dei file.
-- [ ] **Passo 2 —** applica la tabella della regola, file per file, leggendo il punto: niente sostituzione automatica.
-- [ ] **Passo 3 —** dove nasce uno scheletro, test: presente durante il caricamento, assente con risposta 500 e con elenco vuoto.
-- [ ] **Passo 4 —** esegui il controllo, `npx eslint` sui file toccati e i loro test. Atteso: verdi.
-- [ ] **Passo 5 —** commit `feat(marchio): niente rotelline, lotto <nome>`.
+- [x] **Passo 1 —** togli i file del lotto da `DA_FARE`. Esegui il controllo. Atteso: rosso, con l'elenco esatto dei file.
+- [x] **Passo 2 —** applica la tabella della regola, file per file, leggendo il punto: niente sostituzione automatica.
+- [x] **Passo 3 —** dove nasce uno scheletro, test: presente durante il caricamento, assente con risposta 500 e con elenco vuoto.
+- [x] **Passo 4 —** esegui il controllo, `npx eslint` sui file toccati e i loro test. Atteso: verdi.
+- [x] **Passo 5 —** commit `feat(marchio): niente rotelline, lotto <nome>`.
 
 ### Compito 6: prove, PRD, anteprima
 

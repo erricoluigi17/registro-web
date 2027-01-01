@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import {
-  ArrowLeft, ArrowRight, Check, Loader2, FileText,
+  ArrowLeft, ArrowRight, Check, FileText,
 } from 'lucide-react'
 import { Scritta } from '@/components/marchio/Scritta'
 import { StepRenderer } from './StepRenderer'
@@ -17,6 +17,7 @@ import { normalizzaProvincia } from '@/lib/anagrafiche/province'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import type { FormField, FormSchemaConfig, FormSubmissionData } from '@/types/database.types'
 import { Passi } from '@/components/marchio/Passi'
+import { Puntini } from '@/components/marchio/Puntini'
 
 interface Props {
   modelId: string
@@ -299,7 +300,7 @@ export function WizardContainer({
                 className="flex items-center gap-2 px-6 py-2.5 rounded-pill bg-kidville-green hover:bg-kidville-green-dark disabled:opacity-50 text-kidville-yellow font-barlow font-bold uppercase tracking-wide text-sm transition-all"
               >
                 {submitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Puntini className="text-[10px]" />
                 ) : isLast ? (
                   <Check className="w-4 h-4" />
                 ) : (

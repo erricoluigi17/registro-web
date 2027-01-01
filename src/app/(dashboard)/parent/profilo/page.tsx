@@ -2,7 +2,7 @@
 
 import { Suspense, useId, useState, useEffect, useCallback, useRef } from 'react';
 import { LinkInterno } from '@/components/ui/LinkInterno';
-import { IdCard, ShieldCheck, FileText, LifeBuoy, Loader2, AlertTriangle, Trash2, RotateCcw, Fingerprint, KeyRound, ChevronDown } from 'lucide-react';
+import { IdCard, ShieldCheck, FileText, LifeBuoy, AlertTriangle, Trash2, RotateCcw, Fingerprint, KeyRound, ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { CambiaPasswordCard } from '@/components/features/account/CambiaPasswordCard';
 import { ContrastSwitch } from '@/components/ui/ContrastSwitch';
@@ -12,6 +12,7 @@ import { ConfermaUscita } from '@/components/ui/ConfermaUscita';
 import { LanguageSwitcher } from '@/components/features/i18n/LanguageSwitcher';
 import { soloCatalogoDaCorpo } from '@/lib/ui/esito-fetch';
 import { biometriaDisponibile, biometriaAttiva, impostaBiometria, verificaBiometria } from '@/lib/native/biometric';
+import { Puntini } from '@/components/marchio/Puntini';
 
 // Pagina «Profilo e deleghe» (attiva il placeholder della BottomNav). Contiene i
 // link legali e la CANCELLAZIONE ACCOUNT self-service (App Store 5.1.1(v) + GDPR):
@@ -278,7 +279,7 @@ function Inner() {
         </h2>
 
         {loading ? (
-          <div className="mt-3 flex items-center gap-2 font-maven text-sm text-kidville-muted"><Loader2 className="animate-spin" size={14} /> {t('caricamento')}</div>
+          <div className="mt-3 flex items-center gap-2 font-maven text-sm text-kidville-muted"><Puntini className="text-[9px]" /> {t('caricamento')}</div>
         ) : pending ? (
           <div className="mt-3 space-y-3">
             <div className="rounded-xl bg-kidville-warn-soft p-3.5 font-maven text-[13px] text-kidville-ink/80">
@@ -289,7 +290,7 @@ function Inner() {
               disabled={busy}
               className="flex w-full items-center justify-center gap-2 rounded-pill border border-kidville-line px-4 py-2.5 font-barlow text-sm font-extrabold uppercase text-kidville-green active:bg-kidville-cream disabled:opacity-50"
             >
-              {busy ? <Loader2 className="animate-spin" size={15} /> : <RotateCcw size={15} />} {t('annullaRichiesta')}
+              {busy ? <Puntini className="text-[9px]" /> : <RotateCcw size={15} />} {t('annullaRichiesta')}
             </button>
           </div>
         ) : (
@@ -312,7 +313,7 @@ function Inner() {
               disabled={busy || conferma.trim().toUpperCase() !== CONFERMA}
               className="flex w-full items-center justify-center gap-2 rounded-pill bg-kidville-error px-5 py-2.5 font-barlow text-sm font-black uppercase tracking-wider text-kidville-white hover:opacity-90 disabled:opacity-50"
             >
-              {busy ? <Loader2 className="animate-spin" size={15} /> : <Trash2 size={15} />} {t('richiediCancellazione')}
+              {busy ? <Puntini className="text-[9px]" /> : <Trash2 size={15} />} {t('richiediCancellazione')}
             </button>
           </div>
         )}

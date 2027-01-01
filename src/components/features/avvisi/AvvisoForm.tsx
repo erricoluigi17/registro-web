@@ -11,6 +11,7 @@ import { getCurrentTeacherId } from '@/lib/auth/current-teacher';
 import { ScattaFotoButton } from '@/components/features/native/ScattaFotoButton';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * Una classe destinataria, con la sua IDENTITÀ e la sua sede.
@@ -989,7 +990,7 @@ export function AvvisoForm({ open, onClose, onSubmit, availableClasses = [], ini
                 >
                     {submitting ? (
                         <>
-                            <div aria-hidden="true" className="w-5 h-5 border-2 border-kidville-yellow/40 border-t-kidville-yellow rounded-full animate-spin" />
+                            <Puntini />
                             {initialAvviso ? t('formSubmitSalvataggio') : t('formSubmitPubblicazione')}
                         </>
                     ) : (

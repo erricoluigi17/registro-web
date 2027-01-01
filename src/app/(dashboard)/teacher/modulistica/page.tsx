@@ -13,6 +13,7 @@ import type { ModuloSelezionabile } from '@/components/features/teacher/filtri-m
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface FormTemplate {
   id: string;
@@ -159,9 +160,11 @@ function ContenutoModulistica() {
           non sono noti, una barra montata adesso nascerebbe senza modulo scelto e
           nessun effetto avrebbe il diritto di riscriverle lo stato. */}
       {!teacherId || sezioneDeiModuli !== sezione ? (
-        <div className="flex min-h-[40vh] flex-1 flex-col items-center justify-center gap-3">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-kidville-green/30 border-t-kidville-green" />
-          <p className="font-maven text-kidville-muted">{t('modulisticaCaricamento')}</p>
+        <div className="flex flex-1 flex-col gap-3">
+          <Scheletro className="h-24 rounded-2xl" />
+          <Scheletro className="h-24 rounded-2xl" />
+          <Scheletro className="h-24 rounded-2xl" />
+          <p className="text-center font-maven text-kidville-muted">{t('modulisticaCaricamento')}</p>
         </div>
       ) : activeTab === 'semaforo' ? (
         <PannelloSemaforo

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { AlertCircle, CheckCircle2, Loader2, Minus } from 'lucide-react'
 import { Scritta } from '@/components/marchio/Scritta'
+import { AlertCircle, CheckCircle2, Minus, ShieldCheck } from 'lucide-react'
 import { Btn } from '@/components/ui/Btn'
 import { OcchioPassword } from '@/components/ui/OcchioPassword'
 import { FUOCO_ESITO } from '@/lib/ui/fuoco'
@@ -16,6 +17,7 @@ import {
   forzaPassword,
   valutaPasswordNuova,
 } from '@/lib/auth/regole-password'
+import { Puntini } from '@/components/marchio/Puntini'
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -711,7 +713,7 @@ export function CambiaPasswordCard({
           `src/components/ui/Btn.tsx`; il divieto è un lock con controllo positivo che
           misura proprio 4,05 — `__tests__/a11y/contrasto-cascata.test.tsx` (§2). */}
       <Btn type="submit" variant="primary" size="lg" className="w-full" aria-disabled={invio} aria-busy={invio}>
-        {invio && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+        {invio && <Puntini />}
         {invio ? t('salvataggio') : t('salva')}
       </Btn>
     </form>

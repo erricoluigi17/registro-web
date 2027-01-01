@@ -27,6 +27,7 @@ import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
 import { parametroClasse } from '@/lib/sezioni/parametro-classe';
 import { etichetteAllergie, isNegazione, useAllergeneLabel } from '@/lib/mensa/allergeni';
 import { GRIGLIA_BAMBINI } from '@/lib/ui/larghezza-pagina';
+import { Puntini } from '@/components/marchio/Puntini';
 
 // =============================================================================
 // Compilazione del diario 0-6 per una sezione: stato + handler (useDiaryDay) e
@@ -2112,7 +2113,7 @@ export function DiaryEventEditor({ day, sezione }: { day: DiaryDay; sezione: str
                                     className="w-full py-3.5 rounded-2xl bg-kidville-green text-kidville-yellow font-barlow font-black text-lg uppercase tracking-wide hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-kidville-green/20"
                                 >
                                     {isSaving
-                                        ? <><div className="w-5 h-5 border-2 border-kidville-yellow/40 border-t-kidville-yellow rounded-full animate-spin" /> {t('salvataggio')}</>
+                                        ? <><Puntini /> {t('salvataggio')}</>
                                         : selettivo
                                             ? <><span>{cfg.emoji}</span> {daSalvare > 0
                                                 // Umore e routine della scuola: il pulsante dice ANCHE le

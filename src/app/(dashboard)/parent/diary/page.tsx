@@ -26,6 +26,7 @@ import { usePollingVisibile } from '@/lib/hooks/use-polling-visibile';
 import { ascoltaNotificaAperta } from '@/lib/notifiche/pagina-aperta-da-notifica';
 import { segnalaDiarioNonLetto } from '@/lib/diary/lettura-genitore';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 /**
  * Dopo un ritorno nell'app andato a vuoto (rete non ancora pronta, o solo la copia salvata) si
@@ -787,9 +788,11 @@ function ParentDiaryContent() {
                 >
                     {/* Loading */}
                     {loading && (
-                        <div className="flex flex-col items-center justify-center py-20 gap-3">
-                            <div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
-                            <p className="font-maven text-sm text-kidville-muted">{t('caricamento')}</p>
+                        <div className="flex flex-col gap-3">
+                            <Scheletro className="h-20 rounded-2xl" />
+                            <Scheletro className="h-20 rounded-2xl" />
+                            <Scheletro className="h-20 rounded-2xl" />
+                            <p className="text-center font-maven text-sm text-kidville-muted">{t('caricamento')}</p>
                         </div>
                     )}
 
@@ -913,10 +916,14 @@ function ParentDiaryContent() {
 }
 
 export default function ParentDiaryPage() {
+    const tCommon = useTranslations('common');
     return (
         <Suspense fallback={
-            <div className="px-4 pt-5 pb-24 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-                <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
+            <div className="px-4 pt-5 pb-24 flex flex-col gap-3">
+                <Scheletro className="h-20 rounded-2xl" />
+                <Scheletro className="h-20 rounded-2xl" />
+                <Scheletro className="h-20 rounded-2xl" />
+                <span className="sr-only">{tCommon('caricamento')}</span>
             </div>
         }>
             <ParentDiaryContent />

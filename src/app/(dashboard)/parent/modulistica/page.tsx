@@ -41,6 +41,7 @@ import {
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
 import { useEntrata } from '@/lib/marchio/use-entrata';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 type FormType = 'sondaggio' | 'gradimento' | 'autorizzazione';
 
@@ -712,9 +713,11 @@ function ContenutoModulistica() {
       </div>
 
       {isLoading ? (
-        <div className="flex-1 flex flex-col items-center justify-center min-h-[40vh] gap-3">
-          <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
-          <p className="font-maven text-kidville-muted">{t('modulisticaCaricamento')}</p>
+        <div className="flex-1 flex flex-col gap-3">
+          <Scheletro className="h-24 rounded-2xl" />
+          <Scheletro className="h-24 rounded-2xl" />
+          <Scheletro className="h-24 rounded-2xl" />
+          <p className="text-center font-maven text-kidville-muted">{t('modulisticaCaricamento')}</p>
         </div>
       ) : (
         <>

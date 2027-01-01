@@ -69,10 +69,11 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
+import { AlertTriangle, ShieldCheck, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { btnClass } from '@/components/ui/Btn';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * Lo stato HTTP attaccato al rigetto di `onElimina`.
@@ -407,7 +408,7 @@ export function DialogoEliminaMedia({ tipoMedia, didascalia, onElimina, onElimin
                         className={btnClass('danger', 'sm')}
                     >
                         {inCorso ? (
-                            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                            <Puntini className="text-[9px]" />
                         ) : (
                             <Trash2 size={14} aria-hidden="true" />
                         )}

@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { formattaIstante } from '@/i18n/config';
 import { scartoGiorniCivili } from '@/lib/i18n/quando-relativo';
 import { motion } from 'framer-motion';
-import { Check, CheckCheck, Languages, Loader2 } from 'lucide-react';
+import { Check, CheckCheck, Languages } from 'lucide-react';
 import { sembraItaliano } from '@/lib/translate/lingua';
 import { allegatoMostrabile, vicinoAlFondo, type ChatMessage } from '@/lib/chat/stato-conversazione';
 import { NotaRettificaChat } from '@/components/features/admin/storici/RettificaMessaggio';
@@ -13,6 +13,8 @@ import { DocumentoAllegatoChat } from '@/components/features/chat/DocumentoAlleg
 import { FotoAllegatoChat } from '@/components/features/chat/FotoAllegatoChat';
 import { VisoreFotoChat } from '@/components/features/chat/VisoreFotoChat';
 import css from './ChatMessageArea.module.css';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 /**
  * Il tipo del messaggio e la regola dell'allegato vivono nel modulo puro
@@ -268,7 +270,7 @@ function MessageBubble({ msg, isMine, currentUserId, onApriFoto, nuova, onEntrat
                         className="mt-1.5 inline-flex items-center gap-1 rounded-pill bg-kidville-green-soft px-2 py-0.5 font-barlow text-[10px] font-extrabold uppercase tracking-wide text-kidville-green transition-colors disabled:opacity-50"
                     >
                         {translating
-                            ? <Loader2 size={11} className="animate-spin" />
+                            ? <Puntini className="text-[7px]" />
                             : <Languages size={11} strokeWidth={2} />}
                         {translated ? t('showOriginal') : t('translate')}
                     </button>
@@ -361,7 +363,7 @@ function useBolleNuove(messages: ChatMessage[], currentUserId: string, loading: 
  *
  * ⚠️ IL VISORE È MONTATO ANCHE CON LO SPINNER E CON LA LISTA VUOTA, ed è per questo che l'area vera
  * è `CorpoChat` e qui sta solo il guscio. Quando la conversazione cambia la lista si svuota e compare
- * lo spinner: se il visore sparisse con lei, `fotoAperta` resterebbe impostata e alla prima risposta
+ * l’attesa: se il visore sparisse con lei, `fotoAperta` resterebbe impostata e alla prima risposta
  * (che riporta gli stessi id) la foto si riaprirebbe da sola. Montato, vede la lista vuota e chiama
  * `onChiudi`: lo stato si azzera, e riaprire è di nuovo un gesto di chi guarda.
  *
@@ -587,11 +589,11 @@ function CorpoChat({
 
     if (loading) {
         return (
-            <div className="flex-1 flex items-center justify-center bg-kidville-cream/50">
-                <div className="flex flex-col items-center gap-3">
-                    <div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
-                    <p className="font-maven text-sm text-kidville-muted">{t('loadingMessages')}</p>
-                </div>
+            <div className="flex-1 flex flex-col justify-end gap-4 px-4 py-4 bg-kidville-cream/50">
+                <Scheletro className="h-12 w-2/3 rounded-2xl" />
+                <Scheletro className="h-12 w-2/3 self-end rounded-2xl" />
+                <Scheletro className="h-12 w-1/2 rounded-2xl" />
+                <p className="text-center font-maven text-sm text-kidville-muted">{t('loadingMessages')}</p>
             </div>
         );
     }
@@ -639,7 +641,7 @@ function CorpoChat({
                         >
                             {caricandoPrecedenti ? (
                                 <>
-                                    <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+                                    <Puntini />
                                     {t('loadingMessages')}
                                 </>
                             ) : (

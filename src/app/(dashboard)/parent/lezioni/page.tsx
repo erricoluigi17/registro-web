@@ -3,11 +3,12 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { Baby, RefreshCw } from 'lucide-react';
+import { Baby } from 'lucide-react';
 import { useParentIdentity } from '@/lib/auth/use-parent-identity';
 import { LezioniList, type Lezione } from '@/components/features/parent/LezioniCompitiSections';
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
 import { btnClass } from '@/components/ui/Btn';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface Data { schoolType: string | null; child: { nome: string; cognome: string } | null; lezioni: Lezione[] }
 
@@ -31,7 +32,14 @@ function LezioniInner() {
   useEffect(() => { load(); }, [load]);
 
   if (!ready || loading) {
-    return <div className="px-4 pt-5 pb-24 font-maven text-kidville-muted flex items-center gap-2"><RefreshCw className="animate-spin" size={16} /> {t('caricamento')}</div>;
+    return (
+      <div className="px-4 pt-5 pb-24 flex flex-col gap-3 font-maven text-kidville-muted">
+        <Scheletro className="h-24 rounded-2xl" />
+        <Scheletro className="h-24 rounded-2xl" />
+        <Scheletro className="h-24 rounded-2xl" />
+        <p className="text-center">{t('caricamento')}</p>
+      </div>
+    );
   }
 
   if (data && data.schoolType !== 'primaria') {

@@ -21,6 +21,7 @@ import { LockerTodayCard } from '@/components/features/parent/home/LockerTodayCa
 import { AgendaTodayCard } from '@/components/features/parent/home/AgendaTodayCard';
 import { PresenzeTodayCard } from '@/components/features/parent/home/PresenzeTodayCard';
 import { VotazioniCard } from '@/components/features/parent/home/VotazioniCard';
+import { Puntini } from '@/components/marchio/Puntini';
 
 interface QuickAction {
   id: string;
@@ -435,10 +436,12 @@ function ParentHomeContent() {
 }
 
 export default function ParentHomePage() {
+    const tCommon = useTranslations('common');
   return (
     <Suspense fallback={
       <div className="flex items-center justify-center min-h-[60vh] bg-kidville-cream">
-        <div className="w-8 h-8 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
+        <Puntini className="text-xl text-kidville-green" />
+        <span className="sr-only">{tCommon('caricamento')}</span>
       </div>
     }>
       <ParentHomeContent />

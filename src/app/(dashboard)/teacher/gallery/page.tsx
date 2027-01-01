@@ -38,6 +38,8 @@ import { useOnlineStatus } from '@/lib/hooks/use-online-status';
 import { useClientValue } from '@/lib/hooks/use-client-value';
 import { COLONNA_DOCENTE_LARGA, colonneGalleria } from '@/lib/ui/larghezza-pagina';
 import { useFormatoGuscio } from '@/lib/ui/use-formato-guscio';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // =============================================================================
 // GLI ERRORI DEL SERVER SI LEGGONO NELLA LINGUA DELL'INTERFACCIA (2026-08-03).
@@ -1119,9 +1121,11 @@ function TeacherGalleryContent() {
                             />
                         )}
                         {loading ? (
-                            <div className="flex flex-col items-center justify-center py-20 gap-3">
-                                <div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
-                                <p className="font-maven text-sm text-kidville-muted">{t('galleryCaricamento')}</p>
+                            <div className="grid grid-cols-3 gap-2">
+                                <Scheletro className="h-28 rounded-2xl" />
+                                <Scheletro className="h-28 rounded-2xl" />
+                                <Scheletro className="h-28 rounded-2xl" />
+                                <p className="col-span-3 text-center font-maven text-sm text-kidville-muted">{t('galleryCaricamento')}</p>
                             </div>
                         ) : (
                             /* `scaricabile`: il solo «Scarica» (card e visore) anche per i
@@ -1336,7 +1340,7 @@ function TeacherGalleryContent() {
                             {/* Una sola etichetta: da V11 questo bottone non aspetta più
                                 nessuna conversione — apre gli intenti, elabora le foto e
                                 lascia. L'attesa lunga sta nella scheda dei video. */}
-                            {uploading ? <><div className="w-5 h-5 border-2 border-kidville-yellow/40 border-t-kidville-yellow rounded-full animate-spin" /> {t('galleryCaricamentoUpload')}</>
+                            {uploading ? <><Puntini /> {t('galleryCaricamentoUpload')}</>
                                 : <><Upload size={16} strokeWidth={1.5} /> {modoPubblica === 'programma'
                                     ? t('galleryProgramma', { count: uploadedFiles.length })
                                     : t('galleryPubblica', { count: uploadedFiles.length })}</>}
@@ -1366,10 +1370,14 @@ function TeacherGalleryContent() {
 }
 
 export default function TeacherGalleryPage() {
+    const tCommon = useTranslations('common');
     return (
         <Suspense fallback={
-            <div className="max-w-3xl mx-auto p-4 sm:p-6 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-                <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
+            <div className="max-w-3xl mx-auto p-4 sm:p-6 flex flex-col gap-3">
+                <Scheletro className="h-40 rounded-2xl" />
+                <Scheletro className="h-40 rounded-2xl" />
+                <Scheletro className="h-40 rounded-2xl" />
+                <span className="sr-only">{tCommon('caricamento')}</span>
             </div>
         }>
             <TeacherGalleryContent />

@@ -2,8 +2,9 @@
 
 import { useState, useRef, useEffect, useId } from 'react'
 import { useTranslations } from 'next-intl'
-import { ShieldCheck, Loader2, AlertCircle, Mail, X, CheckCircle2 } from 'lucide-react'
+import { ShieldCheck, AlertCircle, Mail, X, CheckCircle2 } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
+import { Puntini } from '@/components/marchio/Puntini'
 
 interface Props {
   open: boolean
@@ -197,7 +198,7 @@ export function OtpEmailModal({ open, email, devCode, onClose, onVerify }: Props
             className="mt-5 w-full flex items-center justify-center gap-2 px-4 py-3 rounded-pill bg-kidville-green text-kidville-yellow font-barlow font-black uppercase tracking-wider disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-all"
           >
             {verifying
-              ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              ? <Puntini className="text-[10px]" />
               : <ShieldCheck className="w-4 h-4" aria-hidden="true" />}
             {t('firmaCompleta')}
           </button>

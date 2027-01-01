@@ -94,11 +94,15 @@ function ParentDigestList() {
 }
 
 export default function ParentDigestListPage() {
+  const tCommon = useTranslations('common')
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[60vh] items-center justify-center">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-kidville-green/30 border-t-kidville-green" />
+        <div className="flex flex-col gap-3 px-4 pb-24 pt-5">
+          <Scheletro className="h-20 rounded-2xl" />
+          <Scheletro className="h-20 rounded-2xl" />
+          <Scheletro className="h-20 rounded-2xl" />
+          <span className="sr-only">{tCommon('caricamento')}</span>
         </div>
       }
     >

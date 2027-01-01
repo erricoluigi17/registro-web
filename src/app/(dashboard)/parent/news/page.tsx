@@ -53,11 +53,15 @@ function ParentNewsContent() {
 }
 
 export default function ParentNewsPage() {
+  const tCommon = useTranslations('common')
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[60vh] flex-col items-center justify-center px-4 pb-24 pt-5">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-kidville-green/30 border-t-kidville-green" />
+        <div className="flex flex-col gap-3 px-4 pb-24 pt-5">
+          <Scheletro className="h-40 rounded-card" />
+          <Scheletro className="h-40 rounded-card" />
+          <Scheletro className="h-40 rounded-card" />
+          <span className="sr-only">{tCommon('caricamento')}</span>
         </div>
       }
     >

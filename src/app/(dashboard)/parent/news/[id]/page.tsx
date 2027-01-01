@@ -11,6 +11,7 @@ import { condividi } from '@/lib/native/share'
 import { NewsDetailContent } from '@/components/features/news/NewsDetailContent'
 import type { NewsMedia, NewsPost } from '@/lib/news/tipi'
 import { Scheletro } from '@/components/marchio/Scheletro'
+import { Puntini } from '@/components/marchio/Puntini'
 
 function ParentNewsDetail() {
   const { parentId, studentId, ready } = useParentIdentity()
@@ -111,11 +112,13 @@ function ParentNewsDetail() {
 }
 
 export default function ParentNewsDetailPage() {
+  const tCommon = useTranslations('common')
   return (
     <Suspense
       fallback={
         <div className="flex min-h-[60vh] items-center justify-center">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-kidville-green/30 border-t-kidville-green" />
+          <Puntini className="text-2xl text-kidville-green" />
+          <span className="sr-only">{tCommon('caricamento')}</span>
         </div>
       }
     >
