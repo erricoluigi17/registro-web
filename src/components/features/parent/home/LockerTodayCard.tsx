@@ -6,6 +6,7 @@ import { Package, Bell } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 interface StockItem {
   materiale: string
@@ -143,8 +144,8 @@ export function LockerTodayCard({ studentId, classeSezione }: Props) {
   if (!loaded) {
     return (
       <Card className="p-4">
-        <div className="h-5 w-2/3 animate-pulse rounded-full bg-kidville-line" />
-        <div className="mt-3 h-2 w-full animate-pulse rounded-full bg-kidville-line" />
+        <Scheletro className="h-5 w-2/3 rounded-full bg-kidville-line" />
+        <Scheletro className="mt-3 h-2 w-full rounded-full bg-kidville-line" />
       </Card>
     )
   }

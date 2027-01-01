@@ -12,6 +12,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { cx } from '@/lib/ui/cx';
 import { useTranslations } from 'next-intl';
 import type { NewsPost } from '@/lib/news/tipi';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface Props {
   userId: string;
@@ -66,7 +67,7 @@ export function NewsPropostePanel({ userId }: Props) {
   if (loading) {
     return (
       <div className="flex flex-col gap-2">
-        {[0, 1].map((i) => <div key={i} className="h-24 animate-pulse rounded-card bg-kidville-cream-dark" />)}
+        {[0, 1].map((i) => <Scheletro key={i} className="h-24 rounded-card bg-kidville-cream-dark" />)}
       </div>
     );
   }

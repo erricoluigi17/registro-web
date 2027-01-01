@@ -18,6 +18,7 @@ import { useSessionIdentity } from '@/lib/auth/use-session-identity';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { cx } from '@/lib/ui/cx';
 import type { NewsPost, NewsStato } from '@/lib/news/tipi';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Fallback di caricamento del chunk editor: è un componente (non una funzione
 // nuda) così può usare l'hook useTranslations sotto il provider next-intl.
@@ -133,7 +134,7 @@ function TeacherNewsContent() {
           <button type="button" onClick={() => apriEditor(null)} className={BTN_PRIMARY_AA}><Plus size={15} /> {t('newsNuovoContenuto')}</button>
 
           {loading ? (
-            <div className="flex flex-col gap-2" role="status" aria-label={t('newsAriaCaricamentoContenuti')}>{[0, 1].map((i) => <div key={i} className="h-16 animate-pulse rounded-card bg-kidville-cream-dark" />)}</div>
+            <div className="flex flex-col gap-2" role="status" aria-label={t('newsAriaCaricamentoContenuti')}>{[0, 1].map((i) => <Scheletro key={i} className="h-16 rounded-card bg-kidville-cream-dark" />)}</div>
           ) : !disponibile ? (
             <p className="rounded-card bg-kidville-cream-dark px-4 py-8 text-center font-maven text-sm text-kidville-sub">{t('newsNonDisponibili')}</p>
           ) : posts.length === 0 ? (

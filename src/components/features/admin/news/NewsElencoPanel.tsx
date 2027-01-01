@@ -16,6 +16,7 @@ import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
 import { useTranslations, useLocale } from 'next-intl';
 import { intlDateTime } from '@/i18n/config';
 import { NEWS_STATI, NEWS_TIPI, type NewsPost, type NewsStato, type NewsTipo } from '@/lib/news/tipi';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Tono del badge per stato (colore) separato dall'etichetta, che è i18n e viene
 // risolta nel componente tramite STATO_LABEL_KEY.
@@ -167,7 +168,7 @@ export function NewsElencoPanel({ userId, onModifica }: Props) {
 
       {loading ? (
         <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((i) => <div key={i} className="h-[72px] animate-pulse rounded-card bg-kidville-cream-dark" />)}
+          {[0, 1, 2].map((i) => <Scheletro key={i} className="h-[72px] rounded-card bg-kidville-cream-dark" />)}
         </div>
       ) : !disponibile ? (
         <p className="rounded-card bg-kidville-cream-dark px-4 py-8 text-center font-maven text-sm text-kidville-sub">

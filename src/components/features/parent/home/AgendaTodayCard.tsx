@@ -5,6 +5,7 @@ import { useTranslations, useLocale } from 'next-intl'
 import { CalendarDays } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { formattaIstante } from '@/i18n/config'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 /**
  * Sezione "Calendario · Prossimi appuntamenti" del design (DR AgendaCard).
@@ -73,10 +74,10 @@ export function AgendaTodayCard({ studentId }: { studentId: string | null }) {
   if (studentId && loading) {
     return (
       <Card className="flex items-center gap-3 p-4">
-        <span className="h-10 w-10 flex-shrink-0 animate-pulse rounded-[13px] bg-kidville-yellow-soft" />
+        <Scheletro className="h-10 w-10 flex-shrink-0 rounded-[13px] bg-kidville-yellow-soft" />
         <div className="min-w-0 flex-1">
-          <div className="h-3.5 w-2/5 animate-pulse rounded-full bg-kidville-line" />
-          <div className="mt-2 h-3 w-3/5 animate-pulse rounded-full bg-kidville-line" />
+          <Scheletro className="h-3.5 w-2/5 rounded-full bg-kidville-line" />
+          <Scheletro className="mt-2 h-3 w-3/5 rounded-full bg-kidville-line" />
         </div>
       </Card>
     )

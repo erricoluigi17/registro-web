@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card'
 import type { StatoPresenza } from '@/lib/primaria/oreAssenza'
 import { oraDiRoma } from '@/lib/presenze/orario'
 import { logClient, nomeErrore } from '@/lib/logging/client'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 interface OggiPresenza {
   stato: StatoPresenza | null
@@ -132,10 +133,10 @@ export function PresenzeTodayCard({ studentId, parentId }: Props) {
     return (
       <Card className="p-4">
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 flex-shrink-0 animate-pulse rounded-[11px] bg-kidville-line" />
+          <Scheletro className="h-9 w-9 flex-shrink-0 rounded-[11px] bg-kidville-line" />
           <div className="flex-1">
-            <div className="h-4 w-1/2 animate-pulse rounded-full bg-kidville-line" />
-            <div className="mt-2 h-3 w-1/3 animate-pulse rounded-full bg-kidville-line" />
+            <Scheletro className="h-4 w-1/2 rounded-full bg-kidville-line" />
+            <Scheletro className="mt-2 h-3 w-1/3 rounded-full bg-kidville-line" />
           </div>
         </div>
       </Card>

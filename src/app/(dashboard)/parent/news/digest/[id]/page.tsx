@@ -9,6 +9,7 @@ import { useParentIdentity } from '@/lib/auth/use-parent-identity'
 import { withIdentity } from '@/lib/auth/current-user'
 import { useDateFormat } from '@/lib/i18n/date'
 import { type NewsDigestEdizione } from '@/lib/news/tipi'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 function ParentDigestDetail() {
   const { parentId, studentId, ready } = useParentIdentity()
@@ -54,7 +55,9 @@ function ParentDigestDetail() {
       </Link>
 
       {loading || !ready ? (
-        <div className="h-[70vh] animate-pulse rounded-card bg-kidville-white" role="status" aria-label={t('caricamentoDigest')} />
+        <div role="status" aria-label={t('caricamentoDigest')}>
+          <Scheletro className="h-[70vh] rounded-card bg-kidville-white" />
+        </div>
       ) : edizione && edizione.html && !errore ? (
         <div className="overflow-hidden rounded-card border border-kidville-line bg-kidville-white">
           {/* L'HTML è il template email generato dal server (src/lib/news/digest-email.ts):
