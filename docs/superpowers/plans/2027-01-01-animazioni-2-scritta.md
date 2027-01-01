@@ -62,15 +62,15 @@ Durata e posa finale, in secondi del catalogo:
 | `inciampo` | 1,4 | la «d» inclinata, le altre scostate |
 | `persa` | 1,6 | la «v» è caduta di lato |
 
-- [ ] **Passo 1 — test che falliscono.** In `scritta.test.ts`, per ogni scena: `lettere(i, 0)` è la scritta intera; i valori sono numeri
+- [x] **Passo 1 — test che falliscono.** In `scritta.test.ts`, per ogni scena: `lettere(i, 0)` è la scritta intera; i valori sono numeri
   finiti per `t` da 0 a `durata` a passi di 1/30; vengono toccati solo `transform` e `opacity`. In `Scritta.test.tsx`: 9 tracciati uguali a
   `LETTERE`; contenitore `aria-hidden="true"`; con riduci movimento nessuna chiamata a `animate` e posa finale applicata; smontando,
   ogni animazione è annullata.
-- [ ] **Passo 2 —** `npx vitest run __tests__/lib/marchio __tests__/components/marchio`. Atteso: falliscono solo i due file nuovi.
-- [ ] **Passo 3 —** scrivi i due file. Visibilità, secondo piano e riduci movimento: la stessa logica di `Sindaco.tsx`, estratta in
+- [x] **Passo 2 —** `npx vitest run __tests__/lib/marchio __tests__/components/marchio`. Atteso: falliscono solo i due file nuovi.
+- [x] **Passo 3 —** scrivi i due file. Visibilità, secondo piano e riduci movimento: la stessa logica di `Sindaco.tsx`, estratta in
   `src/lib/marchio/use-animazione.ts` e usata da entrambi.
-- [ ] **Passo 4 —** stesso comando. Atteso: tutti verdi, compresi quelli del Sindaco.
-- [ ] **Passo 5 —** commit `feat(marchio): la scritta che si muove`.
+- [x] **Passo 4 —** stesso comando. Atteso: tutti verdi, compresi quelli del Sindaco.
+- [x] **Passo 5 —** commit `feat(marchio): la scritta che si muove`.
 
 ### Compito 2: «Fatto»
 

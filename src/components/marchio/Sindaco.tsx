@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { logClient } from '@/lib/logging/client'
 import { anima } from '@/lib/marchio/movimento'
 import { FOGLIO, GESTI, PERNI, PEZZI, TELA, trasformazioni, type Gesto, type Pezzo } from '@/lib/marchio/sindaco'
+import { useAnimazione } from '@/lib/marchio/use-animazione'
 
 /**
  * IL SINDACO CHE SI MUOVE. Chi lo usa sceglie solo il gesto: tempi e curve stanno in
@@ -44,7 +45,7 @@ export function Sindaco({
   // poi sparire, poi risalire.
   const inizio = trasformazioni(scena.posa(scena.ciclo ? scena.ferma : 0))
 
-  const guasto = () => {
+  const guasto = useCallback(() => {
     if (avvisato.current) return
     avvisato.current = true
     setRotto(true)
@@ -53,68 +54,35 @@ export function Sindaco({
       evento: 'marchio',
       messaggio: 'sindaco: l’immagine non si è caricata, resta la foto ferma',
     })
-  }
+  }, [])
 
-  useEffect(() => {
-    const el = radice.current
-    if (!el || rotto) return
-    const livello = (nome: string) => el.querySelector<HTMLElement>(`[data-${nome}]`)!
-    const scena = GESTI[gesto]
-    const mossa = (chiave: keyof ReturnType<typeof trasformazioni>) => (t: number) => ({
-      transform: trasformazioni(scena.posa(t))[chiave],
-    })
-    const film = anima(
-      (['figura', 'corpo', 'braccio', 'mano', 'testa'] as const).map((n) => [livello(n), mossa(n)]),
-      scena.durata,
-      { ciclo: scena.ciclo },
-    )
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      film.vaiA(scena.ferma)
-      return
-    }
-
-    if (inAttesa) return
-
-    let vivo = true
-    let pronto = false
-    let partito = false
-    let inVista = typeof IntersectionObserver === 'undefined'
-    const aggiorna = () => {
-      if (!vivo || !pronto) return
-      if (!inVista || document.hidden) film.pausa()
-      else if (partito) film.riprendi()
-      else {
-        partito = true
-        film.parti()
+  const monta = useCallback(
+    (el: HTMLElement) => {
+      if (rotto) return null
+      const livello = (nome: string) => el.querySelector<HTMLElement>(`[data-${nome}]`)!
+      const scena = GESTI[gesto]
+      const mossa = (chiave: keyof ReturnType<typeof trasformazioni>) => (t: number) => ({
+        transform: trasformazioni(scena.posa(t))[chiave],
+      })
+      const film = anima(
+        (['figura', 'corpo', 'braccio', 'mano', 'testa'] as const).map((n) => [livello(n), mossa(n)]),
+        scena.durata,
+        { ciclo: scena.ciclo },
+      )
+      const immagini = [...el.querySelectorAll('img')]
+      // Un errore arrivato PRIMA dell'idratazione non passa da `onError`: lo dice la larghezza a zero.
+      const perso = immagini.find((i) => i.complete && i.naturalWidth === 0)
+      return {
+        film,
+        posaFerma: scena.ferma,
+        // `decode()` può rifiutare anche un'immagine buona (Safari): il guasto vero lo dice `onError`.
+        pronta: () => Promise.allSettled(immagini.map((i) => i.decode?.())).then(() => !perso),
+        scartata: guasto,
       }
-    }
-    const occhio = inVista ? null : new IntersectionObserver((voci) => {
-      inVista = voci[voci.length - 1].isIntersecting
-      aggiorna()
-    })
-    occhio?.observe(el)
-    document.addEventListener('visibilitychange', aggiorna)
-
-    const immagini = [...el.querySelectorAll('img')]
-    // Un errore arrivato PRIMA dell'idratazione non passa da `onError`: lo dice la larghezza a zero.
-    const perso = immagini.find((i) => i.complete && i.naturalWidth === 0)
-    // `decode()` può rifiutare anche un'immagine buona (Safari): il guasto vero lo dice `onError`.
-    void Promise.allSettled(immagini.map((i) => i.decode?.())).then(() => {
-      if (!vivo) return
-      if (perso) {
-        guasto()
-        return
-      }
-      pronto = true
-      aggiorna()
-    })
-    return () => {
-      vivo = false
-      occhio?.disconnect()
-      document.removeEventListener('visibilitychange', aggiorna)
-      film.distruggi()
-    }
-  }, [gesto, rotto, inAttesa])
+    },
+    [gesto, rotto, guasto],
+  )
+  useAnimazione(radice, monta, inAttesa)
 
   const immagine = (nome: Pezzo) => {
     const [x, y, w, h] = PEZZI[nome]
