@@ -2,10 +2,11 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { DOC_EXPIRY_MINIMO, PERSONALE_FIELDS, TIPI_DOCUMENTO } from '@/lib/forms/personale-template';
 import { messaggioSoloCatalogo } from '@/lib/ui/esito-fetch';
 import { logClient } from '@/lib/logging/client';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * AGGIORNARE I DATI DEL DOCUMENTO RINNOVATO — tipo, numero, scadenza.
@@ -311,7 +312,7 @@ function FormDati({
 
       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <button type="submit" aria-busy={inVolo || undefined} className={stili.primario}>
-          {inVolo && <Loader2 size={15} className="animate-spin" aria-hidden="true" />}
+          {inVolo && <Puntini className="mx-[calc(7.5px-0.8em)]" />}
           {t('staffDocDatiSalva')}
         </button>
         <button type="button" onClick={() => onChiudi(null)} className={stili.secondario}>

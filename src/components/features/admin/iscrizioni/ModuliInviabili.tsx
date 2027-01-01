@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import Link from 'next/link'
 import {
-  CheckCircle2, Loader2, Copy, Link2, Pencil, Plus, RotateCcw,
+  CheckCircle2, Copy, Link2, Pencil, Plus, RotateCcw,
 } from 'lucide-react'
 import { publicFormUrl } from '@/lib/forms/publish'
 import { STANDARD_ENROLLMENT_MODEL_ID } from '@/lib/forms/enrollment-default-schema'
@@ -21,6 +21,8 @@ import {
 } from '@/components/features/admin/iscrizioni/filtri-inviabili'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio'
+import { Puntini } from '@/components/marchio/Puntini'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 // "Moduli inviabili": moduli del form-builder + Modulo d'iscrizione standard,
 // da inviare ai genitori tramite link. Estratto da /admin/iscrizioni.
@@ -172,7 +174,7 @@ export function ModuliInviabili() {
               <Pencil size={14} /> {t('inviabiliModifica')}
             </Link>
             <button onClick={resetStandard} disabled={resetting} className="inline-flex items-center gap-1.5 rounded-pill border border-kidville-warn/30 px-3 py-1.5 text-sm text-kidville-warn disabled:opacity-50">
-              {resetting ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />} {t('inviabiliReimposta')}
+              {resetting ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <RotateCcw size={14} />} {t('inviabiliReimposta')}
             </button>
             {/* Il link della SEDE è il principale e viene per primo (terzo giro, 15/11: «scegliere quello sbagliato manda la famiglia su un modulo
                 dove può scegliere altre scuole»). Sta solo con una sede in vista:
@@ -286,7 +288,10 @@ export function ModuliInviabili() {
         )}
       >
       {loading && models.length === 0 ? (
-        <div className="flex items-center gap-2 text-kidville-muted p-4"><Loader2 size={16} className="animate-spin" /> {t('caricamento')}</div>
+        <div className="space-y-4">
+          <span className="sr-only">{t('caricamento')}</span>
+          {[0, 1, 2].map((i) => <Scheletro key={i} className="h-[76px] rounded-card" />)}
+        </div>
       ) : statoElenco !== 'pronto' ? (
         <div data-testid="stato-elenco-inviabili">
           <StatoElenco
@@ -324,7 +329,7 @@ export function ModuliInviabili() {
                   </button>
                 )}
                 <button onClick={() => togglePublish(m)} disabled={busy === m.id} className={`inline-flex items-center gap-1.5 rounded-pill px-3 py-1.5 text-sm ${pub ? 'border border-kidville-error/30 text-kidville-error' : 'bg-kidville-green text-kidville-yellow'}`}>
-                  {busy === m.id ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}
+                  {busy === m.id ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <Link2 size={14} />}
                   {pub ? t('inviabiliRitira') : t('inviabiliPubblica')}
                 </button>
               </div>
