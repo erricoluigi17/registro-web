@@ -1,6 +1,23 @@
+## ⏳ Changelog — 2027-01-01 · Animazioni di marchio, quarta consegna: le rotelline (ramo `animazioni-rotelline`)
+
+**Stato.** 🟡 Unione autorizzata dal titolare, in attesa dei controlli. Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-4-rotelline.md`. È l'ultima delle quattro consegne.
+
+**Perché.** Le attese erano ancora rotelline generiche, circa duecento in tutta l'app.
+
+**Cosa cambia.**
+- **Nei pulsanti:** i tre puntini di Kidville al posto della rotellina.
+- **Nelle schermate e negli elenchi:** scheletri con la fascia gialla, grandi quanto quello che arriva. Il testo di attesa resta per la lettura dello schermo.
+- Vale per segreteria, insegnanti, genitori e schermate comuni. Il caricamento a tutta pagina (`PageLoader`) resta quello di prima.
+
+**Corretto insieme.** Nell'armadietto della segreteria, se le sezioni non si caricavano si leggeva «nessuna sezione»: ora c'è l'errore con «Riprova» (test `admin-armadietto-sezioni-non-lette.test.tsx`).
+
+**Test.** `__tests__/architecture/niente-rotelline.test.ts` impedisce che una rotellina generica ritorni.
+
+**Prove.** Browser a 360, 390 e 1280 px, contrasto alto, «riduci movimento». **Non provato su un telefono vero**, né con un utente entrato davvero.
+
 ## 🟡 Changelog — 2027-01-01 · Animazioni di marchio, terza consegna: il puntino (ramo `animazioni-puntino`)
 
-**Stato.** 🟡 In attesa del sì del titolare. Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-3-puntino.md`. Segue l'ultima consegna, le rotelline.
+**Stato.** ✅ In produzione dal 01/01/2027 (PR #358, `bfaa7b94`). Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-3-puntino.md`. Segue l'ultima consegna, le rotelline.
 
 **Perché.** Il puntino giallo della «i» diventa il segno dei piccoli gesti: dove sei, cosa è stato salvato, cosa è arrivato.
 

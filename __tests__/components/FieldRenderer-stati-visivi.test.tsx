@@ -1435,7 +1435,7 @@ describe('§12 · il riquadro del file non è più l’unico controllo che parla
       expect(ca, 'il messaggio d’attesa è ancora dipinto come un errore').not.toContain('text-kidville-error-strong')
       expect(ca).not.toContain('font-bold')
       expect(ca).toContain('text-kidville-sub')
-      expect(avviso.querySelector('.animate-spin'), 'l’icona è ancora quella dell’allarme').not.toBeNull()
+      expect(avviso.querySelector('[data-attesa]'), 'l’icona è ancora quella dell’allarme').not.toBeNull()
       // …e il riquadro torna neutro finché il file sale.
       expect(classi(riquadroCv()), 'il riquadro resta rosso mentre il file sale').not.toContain('border-kidville-error')
       expect(riquadroCv().hasAttribute('data-scelta-invalida')).toBe(false)

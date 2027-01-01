@@ -10,7 +10,7 @@ import type {
 } from 'react-hook-form'
 import { Controller, useWatch } from 'react-hook-form'
 import {
-  Upload, FileCheck2, Loader2, AlertCircle, PenLine, ExternalLink,
+  Upload, FileCheck2, AlertCircle, PenLine, ExternalLink,
 } from 'lucide-react'
 import { LinkInterno } from '@/components/ui/LinkInterno'
 import type { FormField } from '@/types/database.types'
@@ -21,6 +21,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client'
 import { caricaFile } from '@/lib/upload/carica-file'
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch'
 import { ScattaFotoButton } from '@/components/features/native/ScattaFotoButton'
+import { Puntini } from '@/components/marchio/Puntini'
 
 // ── La forma di un campo, in pezzi separabili ────────────────────────────────
 // Erano una stringa sola, e per questo il campo IN ERRORE aveva lo stesso
@@ -622,7 +623,7 @@ export function FieldRenderer({
   // ⚠️ `aria-invalid` SEGUE LA VERNICE, E FINO AL 25/08 NON LA SEGUIVA.
   // Durante il caricamento questo campo ha TRE segnali, e due erano già stati
   // corretti: il bordo torna neutro (`nonValido={… && !caricamentoInVolo}`) e il
-  // messaggio passa al tono della nota con la rotellina. Il terzo no. MISURATO
+  // messaggio passa al tono della nota con i puntini. Il terzo no. MISURATO
   // con l'upload rallentato: riquadro `rgb(85,97,92)`, testo `rgb(85,97,92)` peso
   // 400 — e l'`<input>` che continuava a dichiarare `aria-invalid="true"`.
   // Vernice e icona dicevano «aspetta», l'albero di accessibilità «campo non
@@ -1207,7 +1208,7 @@ export function FieldRenderer({
           3,5 s: `error-strong` (#C62828), peso 700 e l'icona `AlertCircle`
           addosso a un messaggio il cui contenuto era «aspetta», sull'unico campo
           che blocca il passo. Ora l'attesa porta il tono della nota
-          (`kidville-sub`, peso normale) e la rotellina che gira già nel riquadro:
+          (`kidville-sub`, peso normale) e i puntini che saltano già nel riquadro:
           i due segnali del campo — vernice e icona — tornano a dire la stessa
           cosa del testo.
           ⚠️ `font-bold` e `error-strong` restano SULL'ERRORE VERO, e non sono
@@ -1232,7 +1233,7 @@ export function FieldRenderer({
           }`}
         >
           {caricamentoInVolo ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <Puntini className="text-[9px]" />
           ) : (
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           )}
@@ -1931,7 +1932,7 @@ export function FileField({
     // primario del wizard (`ComandiWizard`) — e qui colpirebbe proprio chi ha
     // appena scelto un file da tastiera, cioè l'unico percorso che questa
     // correzione esiste per rendere possibile. Che stia lavorando lo dicono il
-    // testo («Caricamento…»), la rotellina e `aria-busy`.
+    // testo («Caricamento…»), i puntini e `aria-busy`.
     if (uploading) return
     const file = e.target.files?.[0]
     if (!file) return
@@ -1941,7 +1942,7 @@ export function FileField({
   async function processaFile(file: File) {
     setUploading(true)
     // Lo stesso fatto detto due volte a due destinatari diversi: al riquadro (che
-    // disegna la rotellina e `aria-busy`) e a chi scrive il messaggio sotto il
+    // disegna i puntini e `aria-busy`) e a chi scrive il messaggio sotto il
     // campo. Sta ATTACCATO a `setUploading`, sopra e sotto, perché è l'unico modo
     // di non lasciare acceso il segnale quando il caricamento è finito.
     onCaricamento?.(true)
@@ -2247,7 +2248,7 @@ export function FileField({
         }`}
       >
         {uploading ? (
-          <Loader2 className="w-4 h-4 text-kidville-green animate-spin flex-shrink-0" />
+          <Puntini className="text-[10px] text-kidville-green" />
         ) : value ? (
           <FileCheck2 className="w-4 h-4 text-kidville-green flex-shrink-0" />
         ) : (
@@ -2446,7 +2447,7 @@ export function FileField({
           `polite` e non `assertive`: è un lavoro finito, non un guasto —
           interrompere la lettura in corso significherebbe troncare proprio il
           messaggio che dice di aspettare. È la stessa forma già usata per l'altra
-          rotellina della pagina in `CandidaturaInsegnanteWizard`. */}
+          attesa della pagina in `CandidaturaInsegnanteWizard`. */}
       <span id={fieldId ? `${fieldId}-stato` : undefined} className="sr-only" role="status" aria-live="polite">
         {uploading ? t('caricamentoAllegato') : value ? t('allegatoCaricato') : ''}
       </span>

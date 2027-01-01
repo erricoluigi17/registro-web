@@ -19,6 +19,8 @@ import { useDateFormat } from '@/lib/i18n/date';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 /**
  * La forma che `GET /api/locker/requests?alunno_id=` restituisce davvero.
@@ -396,9 +398,11 @@ function LockerInner() {
 
     if (isLoading) {
         return (
-            <div className="px-4 pt-5 pb-24 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-                <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
-                <p className="font-maven text-kidville-muted">{t('lockerCaricamentoArmadietto')}</p>
+            <div className="px-4 pt-5 pb-24 flex flex-col gap-3">
+                <Scheletro className="h-32 rounded-2xl" />
+                <Scheletro className="h-32 rounded-2xl" />
+                <Scheletro className="h-32 rounded-2xl" />
+                <p className="text-center font-maven text-kidville-muted">{t('lockerCaricamentoArmadietto')}</p>
             </div>
         );
     }
@@ -525,7 +529,10 @@ function LockerInner() {
                                             className="w-full mt-3"
                                         >
                                             {savingId === req.id ? (
-                                                <div className="w-4 h-4 border-2 border-kidville-yellow/40 border-t-kidville-yellow rounded-full animate-spin" />
+                                                <>
+                                                    <Puntini />
+                                                    <span className="sr-only">{t('caricamento')}</span>
+                                                </>
                                             ) : (
                                                 <>
                                                     <CheckCircle2 size={16} />
@@ -674,9 +681,11 @@ function LockerInner() {
                     </div>
 
                     {isMonthlyLoading ? (
-                        <div className="flex items-center justify-center py-16 gap-3">
-                            <div className="w-6 h-6 border-2 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
-                            <span className="text-kidville-muted text-sm">{t('caricamento')}</span>
+                        <div className="flex flex-col gap-2">
+                            <Scheletro className="h-12 rounded-xl" />
+                            <Scheletro className="h-12 rounded-xl" />
+                            <Scheletro className="h-12 rounded-xl" />
+                            <span className="text-center text-kidville-muted text-sm">{t('caricamento')}</span>
                         </div>
                     ) : erroreMensile ? (
                         <div role="status" className="flex items-start gap-2 rounded-2xl border-2 border-kidville-error/30 bg-kidville-error-soft px-4 py-3">

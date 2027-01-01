@@ -6,9 +6,10 @@ import { Sindaco } from '@/components/marchio/Sindaco'
 import { Passi } from '@/components/marchio/Passi'
 import type { FieldValues, UseFormRegister } from 'react-hook-form'
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, Check, ListChecks, Loader2,
+  AlertTriangle, ArrowLeft, ArrowRight, Check, ListChecks,
   type LucideIcon,
 } from 'lucide-react'
+import { Puntini } from '@/components/marchio/Puntini'
 
 /**
  * ╔══════════════════════════════════════════════════════════════════════════╗
@@ -631,7 +632,7 @@ export function ComandiWizard({
         }`}
       >
         {avanti.verso === 'inCorso' ? (
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <Puntini className="text-[10px]" />
         ) : avanti.verso === 'invio' ? (
           <Check className="h-4 w-4" aria-hidden="true" />
         ) : null}

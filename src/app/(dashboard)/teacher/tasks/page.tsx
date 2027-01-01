@@ -14,6 +14,7 @@ import { useTasks, type TasksTab } from '@/components/features/teacher/tasks/use
 import { Avviso } from '@/components/marchio/Avviso';
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
 import { useEntrata } from '@/lib/marchio/use-entrata';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 function TeacherTasksContent() {
     const tr = useTranslations('teacherTasks');
@@ -88,9 +89,11 @@ function TeacherTasksContent() {
 
             {/* Loading */}
             {loading && (
-                <div className="flex flex-col items-center justify-center py-20 gap-3">
-                    <div className="w-8 h-8 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
-                    <p className="font-maven text-sm text-kidville-muted">{tr('caricamento')}</p>
+                <div className="flex flex-col gap-3">
+                    <Scheletro className="h-20 rounded-2xl" />
+                    <Scheletro className="h-20 rounded-2xl" />
+                    <Scheletro className="h-20 rounded-2xl" />
+                    <p className="text-center font-maven text-sm text-kidville-muted">{tr('caricamento')}</p>
                 </div>
             )}
 
@@ -188,10 +191,14 @@ function TeacherTasksContent() {
 }
 
 export default function TeacherTasksPage() {
+    const tCommon = useTranslations('common');
     return (
         <Suspense fallback={
-            <div className="max-w-2xl mx-auto p-4 sm:p-6 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-                <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
+            <div className="max-w-2xl mx-auto p-4 sm:p-6 flex flex-col gap-3">
+                <Scheletro className="h-20 rounded-2xl" />
+                <Scheletro className="h-20 rounded-2xl" />
+                <Scheletro className="h-20 rounded-2xl" />
+                <span className="sr-only">{tCommon('caricamento')}</span>
             </div>
         }>
             <TeacherTasksContent />

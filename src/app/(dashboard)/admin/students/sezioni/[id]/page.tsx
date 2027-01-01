@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, ArrowLeft, Building2, GraduationCap, Loader2, Lock, Pencil, Plus, RotateCcw, Settings, User, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Building2, GraduationCap, Lock, Pencil, Plus, RotateCcw, Settings, User, X } from 'lucide-react';
 import { Scritta } from '@/components/marchio/Scritta';
 import { CockpitPage } from '@/components/ui/cockpit';
 import { LinkStorici } from '@/components/features/admin/storici/LinkStorici';
@@ -17,6 +17,8 @@ import { Btn } from '@/components/ui/Btn';
 import { schoolTypeConfig } from '@/components/features/admin/SectionsView';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Etichetta tradotta del grado (schoolTypeConfig.label resta fallback statico).
 const livelloLabelKey = (tipo: string) =>
@@ -130,6 +132,7 @@ function EsitoRiquadro({ testo }: { testo: string }) {
 
 export default function SezioneDetailPage() {
     const t = useTranslations('adminStudents');
+    const tCommon = useTranslations('common');
     const params = useParams<{ id: string }>();
     const sectionId = params?.id;
 
@@ -547,8 +550,9 @@ export default function SezioneDetailPage() {
     if (isLoading) {
         return (
             <CockpitPage max={1152}>
-                <div className="flex items-center justify-center py-24">
-                    <Loader2 className="animate-spin text-kidville-green" size={32} />
+                <div className="w-full space-y-3">
+                  <span className="sr-only">{tCommon('caricamento')}</span>
+                  {[0, 1, 2].map((i) => <Scheletro key={i} className="h-20 rounded-card" />)}
                 </div>
             </CockpitPage>
         );
@@ -749,7 +753,7 @@ export default function SezioneDetailPage() {
                                             disabled={!rinominaPronta}
                                             aria-disabled={isSavingName}
                                         >
-                                            {isSavingName && <Loader2 size={15} className="animate-spin" />}
+                                            {isSavingName && <Puntini className="mx-[calc(7.5px-0.8em)]" />}
                                             {isSavingName ? t('sezRinominaInCorso') : t('sezRinominaConferma')}
                                         </Btn>
                                         <Btn size="sm" type="button" variant="ghost" onClick={chiudiRinomina} disabled={isSavingName}>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
-  X, Pencil, Check, KeyRound, Loader2, ShieldCheck, AlertTriangle, Clock,
+  X, Pencil, Check, KeyRound, ShieldCheck, AlertTriangle, Clock,
   FileQuestion, FileText, ExternalLink, Copy, CheckCircle2, Mail, IdCard,
   ClipboardList, UserCog, Plus, Upload, RefreshCw,
 } from 'lucide-react';
@@ -26,6 +26,7 @@ import { logClient } from '@/lib/logging/client';
 import { ZonaPericolosaStaff, segreteriaVedeZonaPericolosa } from './ZonaPericolosaStaff';
 import { DatiDocumentoSezione } from './personale/DatiDocumentoForm';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { Puntini } from '@/components/marchio/Puntini';
 
 // Scheda dedicata di un membro dello STAFF (elenco reale da `utenti`, tab Staff
 // dell'anagrafica). Si auto-carica da GET /api/admin/staff e seleziona il membro.
@@ -542,6 +543,7 @@ export function StaffDetailPanel({ staffId, onClose, tabIniziale }: Props) {
   const traPoco = useTimerSmontaggio();
   const t = useTranslations('adminStudents');
   const ts = useTranslations('shared');
+  const tCommon = useTranslations('common');
   const labelRuolo = useLabelRuolo();
   const f = useDateFormat();
   const { userId, role, ready } = useSessionIdentity();
@@ -1205,7 +1207,7 @@ export function StaffDetailPanel({ staffId, onClose, tabIniziale }: Props) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
-        <Loader2 className="animate-spin text-kidville-green" size={32} />
+        <Puntini className="text-2xl text-kidville-green" /><span className="sr-only">{tCommon('caricamento')}</span>
       </div>
     );
   }
@@ -1761,7 +1763,7 @@ export function StaffDetailPanel({ staffId, onClose, tabIniziale }: Props) {
               {canRigenerare && (
                 <button onClick={rigenera} disabled={regenBusy}
                   className="flex h-11 w-full items-center justify-center gap-2 rounded-pill border-2 border-kidville-green/40 font-barlow text-sm font-bold uppercase text-kidville-green transition-all hover:bg-kidville-green/5 disabled:opacity-50">
-                  {regenBusy ? <Loader2 size={15} className="animate-spin" /> : <KeyRound size={15} />} {t('rigeneraCredenziali')}
+                  {regenBusy ? <Puntini className="mx-[calc(7.5px-0.8em)]" /> : <KeyRound size={15} />} {t('rigeneraCredenziali')}
                 </button>
               )}
             </>
@@ -1769,7 +1771,7 @@ export function StaffDetailPanel({ staffId, onClose, tabIniziale }: Props) {
             <div className="flex gap-2">
               <button onClick={salva} disabled={saving || spostamentoSenzaCambio} data-testid="staff-sede-salva"
                 className="flex h-11 flex-1 items-center justify-center gap-2 rounded-pill bg-kidville-green font-barlow text-sm font-black uppercase tracking-wide text-kidville-yellow transition-all hover:opacity-90 disabled:opacity-50">
-                {saving ? <Loader2 size={16} className="animate-spin" /> : <><Check size={16} /> {t('salva')}</>}
+                {saving ? <><Puntini /><span className="sr-only">{tCommon('caricamento')}</span></> : <><Check size={16} /> {t('salva')}</>}
               </button>
               {/* IL TERZO ROSSO. Cercando i due della fascia se n'è trovato un
                   altro: qui il `hover` portava l'inchiostro `error` DEBOLE, che su
@@ -2110,7 +2112,7 @@ function BloccoFaccia({
    */
   const scegliFile = (etichetta: string, classi: string, Icona: typeof Upload) => (
     <label className={`${classi} cursor-pointer`} aria-busy={inVolo || undefined}>
-      {inVolo ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Icona size={15} aria-hidden="true" />}
+      {inVolo ? <Puntini className="mx-[calc(7.5px-0.8em)]" /> : <Icona size={15} aria-hidden="true" />}
       {inVolo ? t('staffDocCaricamentoInCorso') : etichetta}{' '}
       {/* ⚠️ `{' '}` E NON UNO SPAZIO NEL JSX. Fra il testo visibile e questo
           `<span>` ci vuole un NODO DI TESTO: JSX mangia lo spazio che contiene un
@@ -2216,7 +2218,7 @@ function StatoLettura({
   if (stato === 'caricamento') {
     return (
       <div className="flex items-center justify-center gap-2 py-12 font-maven text-sm text-kidville-sub">
-        <Loader2 className="animate-spin text-kidville-green" size={20} /> {t('staffAnaCaricamento')}
+        <Puntini className="text-kidville-green" /> {t('staffAnaCaricamento')}
       </div>
     );
   }

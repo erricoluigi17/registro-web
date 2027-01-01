@@ -12,6 +12,7 @@ import { numeriAdesioni } from './dettaglio/numeri-adesioni';
 import { ElencoLetture, StatLetture, letture } from './dettaglio/StatoLettura';
 import { getCurrentTeacherId } from '@/lib/auth/current-teacher';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Monitoraggio di un avviso (stato lettura + adesioni con filtri): contenuto
 // condiviso tra il drawer mobile del docente (AvvisoDetailsDrawer) e la pagina
@@ -363,9 +364,11 @@ export function AvvisoDetailsContent({
 
     if (loading) {
         return (
-            <div className="flex flex-col items-center justify-center py-20 gap-3">
-                <div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
-                <p className="font-maven text-xs text-kidville-sub">{t('analisiInCorso')}</p>
+            <div className="flex flex-col gap-2 py-3">
+                <Scheletro className="h-14 rounded-2xl" />
+                <Scheletro className="h-14 rounded-2xl" />
+                <Scheletro className="h-14 rounded-2xl" />
+                <p className="text-center font-maven text-xs text-kidville-sub">{t('analisiInCorso')}</p>
             </div>
         );
     }

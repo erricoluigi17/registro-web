@@ -53,9 +53,9 @@ const inAttesa = (motivo: string | null) => ({
   motivo_assenza: motivo,
 })
 
-/** Lo spinner, o la riga «Caricamento…» delle pagine della primaria. */
+/** I puntini o lo scheletro, o la riga «Caricamento…» delle pagine della primaria. */
 function inCaricamento(): boolean {
-  return document.querySelector('.animate-spin') !== null || /caricamento/i.test(document.body.textContent ?? '')
+  return document.querySelector('[data-attesa]') !== null || /caricamento/i.test(document.body.textContent ?? '')
 }
 
 const pannello = () => document.querySelector('[data-kv-senza-figli-attivi]')

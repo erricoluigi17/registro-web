@@ -15,6 +15,7 @@ import { DiarioSolaLettura } from '@/components/features/teacher/diary/DiarioSol
 import { fetchEducatorSections, nomeConAnno, scadiEducatorSections, sezioniDallaRisposta, type SezioneDocente } from '@/lib/sezioni/educator-sections-cache';
 import { useRipresaApp } from '@/lib/auth/use-parent-identity';
 import { COLONNA_DOCENTE, COLONNA_DOCENTE_LARGA } from '@/lib/ui/larghezza-pagina';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Pagina mobile del docente: chrome (header, selettore sezione, filtri) attorno
 // alla compilazione condivisa in DiaryEventEditor (usata anche da /admin/diary).
@@ -131,9 +132,11 @@ function TeacherDiaryInner() {
 
     if (day.isLoading && !solaLettura) {
         return (
-            <div className="max-w-2xl mx-auto p-4 sm:p-6 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-                <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
-                <p className="font-maven text-kidville-muted">{t('inCaricamento')}</p>
+            <div className="max-w-2xl mx-auto p-4 sm:p-6 flex flex-col gap-3">
+                <Scheletro className="h-20 rounded-2xl" />
+                <Scheletro className="h-20 rounded-2xl" />
+                <Scheletro className="h-20 rounded-2xl" />
+                <p className="text-center font-maven text-kidville-muted">{t('inCaricamento')}</p>
             </div>
         );
     }

@@ -16,6 +16,7 @@ import { useSessionIdentity } from '@/lib/auth/use-session-identity';
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
 import { Btn } from '@/components/ui/Btn';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface Contact {
     user_id: string;
@@ -472,9 +473,11 @@ function ParentChatContent() {
                             </div>
                             <div className="flex-1 overflow-y-auto p-4">
                                 {loadingContacts ? (
-                                    <div className="flex flex-col items-center py-8 gap-3">
-                                        <div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
-                                        <p className="font-maven text-sm text-kidville-muted">{t('loadingContacts')}</p>
+                                    <div className="flex flex-col gap-3">
+                                        <Scheletro className="h-14 rounded-2xl" />
+                                        <Scheletro className="h-14 rounded-2xl" />
+                                        <Scheletro className="h-14 rounded-2xl" />
+                                        <p className="text-center font-maven text-sm text-kidville-muted">{t('loadingContacts')}</p>
                                     </div>
                                 ) : contacts.length === 0 ? (
                                     <div className="flex flex-col items-center py-8 text-center">
@@ -542,10 +545,14 @@ function ParentChatContent() {
 }
 
 export default function ParentChatPage() {
+    const tCommon = useTranslations('common');
     return (
         <Suspense fallback={
-            <div className="px-4 pt-5 pb-24 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-                <div className="w-10 h-10 border-4 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
+            <div className="px-4 pt-5 pb-24 flex flex-col gap-3">
+                <Scheletro className="h-16 rounded-2xl" />
+                <Scheletro className="h-16 rounded-2xl" />
+                <Scheletro className="h-16 rounded-2xl" />
+                <span className="sr-only">{tCommon('caricamento')}</span>
             </div>
         }>
             <ParentChatContent />

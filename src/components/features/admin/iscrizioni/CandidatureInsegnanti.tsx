@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl'
 import { useDateFormat } from '@/lib/i18n/date'
 import {
   AlertTriangle, CheckCircle2, ChevronLeft, Clock, ExternalLink, FileText,
-  KeyRound, Loader2, Mail, MapPin, Tag, UserCheck, Users, XCircle,
+  KeyRound, Mail, MapPin, Tag, UserCheck, Users, XCircle,
 } from 'lucide-react'
 import { Scritta } from '@/components/marchio/Scritta'
 import { StatCard } from '@/components/ui/cockpit'
@@ -25,6 +25,8 @@ import { useFiltri } from '@/lib/ui/filtri/use-filtri'
 import { decidiStatoElenco } from '@/lib/ui/filtri/motore'
 import { ETICHETTE_CANDIDATURA, SENZA_ETICHETTA, campiCandidature } from './filtri-candidature'
 import { opzioniSedeAttive } from '@/components/features/admin/opzioni-sede'
+import { Puntini } from '@/components/marchio/Puntini'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 /**
  * IL COCKPIT DELLE CANDIDATURE — lato segreteria del modulo `/lavora-con-noi`.
@@ -1811,9 +1813,9 @@ export function CandidatureInsegnanti() {
       )}
 
       {caricamento ? (
-        <div role="status" className="flex min-h-[40vh] items-center justify-center gap-3">
-          <Loader2 className="h-6 w-6 animate-spin text-kidville-green" />
-          <span className="font-maven text-kidville-sub">{t('caricamento')}</span>
+        <div role="status" className="space-y-3">
+          <span className="sr-only">{t('caricamento')}</span>
+          {[0, 1, 2].map((i) => <Scheletro key={i} className="h-20 rounded-card" />)}
         </div>
       ) : righe.length === 0 ? (
         // Tre stati, non due: «vuoto» è un'affermazione, e si fa solo quando
@@ -2003,7 +2005,10 @@ export function CandidatureInsegnanti() {
                     ))}
                   </select>
                   {salvandoEtichetta === riga.id && (
-                    <Loader2 size={13} className="animate-spin text-kidville-green" aria-hidden />
+                                      <>
+                                        <Puntini className="text-kidville-green" />
+                                        <span className="sr-only">{t('caricamento')}</span>
+                                      </>
                   )}
                 </div>
               )}
@@ -2026,7 +2031,7 @@ export function CandidatureInsegnanti() {
                 disabled={caricandoAltre || ricaricaInVolo || filtri.inAttesa}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-kidville-line px-4 py-2.5 font-barlow text-sm font-bold uppercase tracking-[0.03em] text-kidville-green hover:bg-kidville-green-soft disabled:opacity-50"
               >
-                {caricandoAltre && <Loader2 size={14} className="animate-spin" />}
+                {caricandoAltre && <Puntini className="mx-[calc(7px-0.8em)]" />}
                 {t('candMostraAltre')}
               </button>
             )}
@@ -2048,7 +2053,7 @@ export function CandidatureInsegnanti() {
           >
             {aprendo ? (
               <div role="status" className="flex items-center justify-center gap-3 rounded-card border border-kidville-line bg-kidville-white p-10">
-                <Loader2 className="h-5 w-5 animate-spin text-kidville-green" />
+                <Puntini className="text-kidville-green" />
                 <span className="font-maven text-kidville-sub">{t('caricamento')}</span>
               </div>
             ) : selezionata ? (
@@ -2807,7 +2812,7 @@ function PannelloDettaglio({
                   disabled={lavorando}
                   className="inline-flex items-center gap-2 rounded-pill bg-kidville-green px-4 py-2 font-barlow text-sm font-bold uppercase tracking-[0.02em] text-kidville-yellow-ink disabled:border disabled:border-kidville-neutral disabled:bg-kidville-neutral-soft disabled:text-kidville-sub"
                 >
-                  {lavorando ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                  {lavorando ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <CheckCircle2 size={14} />}
                   {t('candConferma')}
                 </button>
                 <button
@@ -2864,7 +2869,7 @@ function PannelloDettaglio({
                   disabled={lavorando}
                   className="inline-flex items-center gap-2 rounded-pill border border-kidville-error bg-kidville-white px-4 py-2 font-barlow text-sm font-bold uppercase tracking-[0.02em] text-kidville-error-strong disabled:border-kidville-neutral disabled:bg-kidville-neutral-soft disabled:text-kidville-sub"
                 >
-                  {lavorando ? <Loader2 size={14} className="animate-spin" /> : <XCircle size={14} />}
+                  {lavorando ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <XCircle size={14} />}
                   {t('candConferma')}
                 </button>
                 <button

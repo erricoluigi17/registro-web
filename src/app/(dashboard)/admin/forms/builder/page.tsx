@@ -14,7 +14,7 @@ import {
 } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
 import {
-  Save, ChevronLeft, Loader2, Check, AlertCircle, GripVertical,
+  Save, ChevronLeft, Check, AlertCircle, GripVertical,
   Type, AlignLeft, ChevronDown, Paperclip, PenLine, Hash,
   Database, Baby, Heart, User, UserCheck, ShieldCheck,
   Globe, Lock, Copy, Link2, EyeOff,
@@ -31,6 +31,7 @@ import type { FormSchemaConfig, FormField, FormFieldType, FormPage } from '@/typ
 import { ANAGRAFICA_GROUPS, type AnagraficaPresetField, type AnagraficaGroup } from '@/lib/forms/anagrafica-fields'
 import { publicFormUrl } from '@/lib/forms/publish'
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio'
+import { Puntini } from '@/components/marchio/Puntini'
 
 // ── Field palette definition ─────────────────────────────────
 // `labelKey` è la chiave i18n dell'etichetta; il `type` resta il valore enum.
@@ -622,7 +623,7 @@ function FormBuilderInner() {
                 : 'bg-kidville-green hover:bg-kidville-green-dark text-kidville-yellow'
             }`}
           >
-            {saveState === 'saving' && <Loader2 className="w-4 h-4 animate-spin" />}
+            {saveState === 'saving' && <Puntini className="mx-[calc(8px-0.8em)]" />}
             {saveState === 'saved' && <Check className="w-4 h-4" />}
             {saveState === 'error' && <AlertCircle className="w-4 h-4" />}
             {saveState === 'idle' && <Save className="w-4 h-4" />}
@@ -669,7 +670,7 @@ function FormBuilderInner() {
                 disabled={publishing}
                 className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-kidville-green hover:bg-kidville-green-dark text-kidville-yellow text-xs font-semibold transition-all disabled:opacity-50"
               >
-                {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
+                {publishing ? <Puntini className="mx-[calc(7px-0.8em)]" /> : <Link2 className="w-3.5 h-3.5" />}
                 {t('bldPubblica')}
               </button>
             ) : (

@@ -15,6 +15,7 @@ import { MonthlyLockerTable, type StudentInfo } from '@/components/features/teac
 import { getCurrentTeacherId } from '@/lib/auth/current-teacher';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 function currentYearMonth() {
     const d = new Date();
@@ -708,9 +709,11 @@ function TeacherLockerInner() {
                         </button>
                     </div>
                     {mensileLoading ? (
-                        <div className="flex items-center justify-center py-16 gap-3">
-                            <div className="w-5 h-5 border-2 border-kidville-green/30 border-t-kidville-green rounded-full animate-spin" />
-                            <span className="text-kidville-muted text-sm">{t('lockerCaricamento')}</span>
+                        <div className="flex flex-col gap-2">
+                            <Scheletro className="h-12 rounded-xl" />
+                            <Scheletro className="h-12 rounded-xl" />
+                            <Scheletro className="h-12 rounded-xl" />
+                            <span className="text-center text-kidville-muted text-sm">{t('lockerCaricamento')}</span>
                         </div>
                     ) : (
                         <MonthlyLockerTable students={mensileStudents} month={month} hideStudentColumn={false} />

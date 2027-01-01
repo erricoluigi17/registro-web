@@ -17,6 +17,8 @@ import { entroCutoff, oggiRoma } from '@/lib/mensa/cutoff';
 // orari (lo stesso modulo su cui poggia `@/lib/mensa/cutoff`), che rifiuta anche
 // un orario fuori scala invece di stamparlo.
 import { oraDiRoma } from '@/lib/presenze/orario';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface Props { userId: string; studentId: string }
 
@@ -339,7 +341,7 @@ export function MensaCalendar({ userId, studentId }: Props) {
             title={t('aggiornaSaldo')}
             className="w-8 h-8 rounded-full bg-white border-2 border-kidville-line flex items-center justify-center text-kidville-green disabled:opacity-40"
           >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            {loading ? <Puntini className="text-[9px]" /> : <RefreshCw size={14} />}
           </button>
         </div>
         <div className="flex items-center gap-1">
@@ -397,8 +399,10 @@ export function MensaCalendar({ userId, studentId }: Props) {
       )}
 
       {loading ? (
-        <div role="status" aria-busy="true" className="py-12 flex justify-center">
-          <div className="w-7 h-7 border-[3px] border-kidville-green/20 border-t-kidville-green rounded-full animate-spin" />
+        <div role="status" aria-busy="true" className="flex flex-col gap-3">
+          <Scheletro className="h-28 rounded-2xl" />
+          <Scheletro className="h-28 rounded-2xl" />
+          <Scheletro className="h-28 rounded-2xl" />
           <span className="sr-only">{t('caricamento')}</span>
         </div>
       ) : (

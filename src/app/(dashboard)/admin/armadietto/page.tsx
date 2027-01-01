@@ -11,6 +11,8 @@ import { useSessionIdentity } from '@/lib/auth/use-session-identity';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { LoadStockModal } from '@/components/features/teacher/locker/LoadStockModal';
 import { MonthlyLockerTable, type StudentInfo } from '@/components/features/teacher/locker/MonthlyLockerTable';
+import { Scheletro } from '@/components/marchio/Scheletro';
+import { StatoElenco, testiStatoElenco } from '@/components/ui/StatoElenco';
 
 // Armadietto nido/infanzia nel cockpit (segreteria/direzione): selettore
 // sede/sezione dai plessi consentiti, scorte per alunno e consegne del giorno
@@ -40,11 +42,14 @@ function todayISO() {
 
 function AdminArmadiettoInner() {
   const t = useTranslations('adminMensa');
+  const ts = useTranslations('shared');
   const { userId } = useSessionIdentity();
   const [scuole, setScuole] = useState<ScuolaScoped[]>([]);
   const [scuolaId, setScuolaId] = useState('');
   const [sezione, setSezione] = useState<string | null>(null);
   const [scopedLoaded, setScopedLoaded] = useState(false);
+  const [sezioniNonLette, setSezioniNonLette] = useState(false);
+  const [tentativo, setTentativo] = useState(0);
 
   const [tab, setTab] = useState<'giornata' | 'mensile'>('giornata');
   const [stock, setStock] = useState<StockAlunno[]>([]);
@@ -65,7 +70,9 @@ function AdminArmadiettoInner() {
     fetch(`/api/admin/sections/scoped?grado=nido,infanzia&userId=${userId}`)
       .then(r => (r.ok ? r.json() : null))
       .then(d => {
-        if (!active || !d?.success) return;
+        if (!active) return;
+        setSezioniNonLette(!d?.success);
+        if (!d?.success) return;
         const list: ScuolaScoped[] = (d.data ?? []).filter((g: ScuolaScoped) => g.sezioni.length > 0);
         setScuole(list);
         const first = list[0];
@@ -74,10 +81,13 @@ function AdminArmadiettoInner() {
       })
       // Letture che riempiono la pagina: `warn` come la fetch che non parte (vedi
       // `eAnnullata` in `@/lib/logging/client`), il 5xx lo registra già il patch di `fetch`.
-      .catch((err) => logClient({ livello: 'warn', evento: 'fetch', messaggio: `armadietto-sezioni-non-caricate: ${nomeErrore(err)}` }))
+      .catch((err) => {
+        logClient({ livello: 'warn', evento: 'fetch', messaggio: `armadietto-sezioni-non-caricate: ${nomeErrore(err)}` });
+        if (active) setSezioniNonLette(true);
+      })
       .finally(() => { if (active) setScopedLoaded(true); });
     return () => { active = false; };
-  }, [userId]);
+  }, [userId, tentativo]);
 
   // ── Scorte + consegne del giorno per la sezione selezionata ───────────────
   const loadGiornata = (sez: string | null, uid: string | null) => {
@@ -195,7 +205,9 @@ function AdminArmadiettoInner() {
         }
       />
 
-      {scopedLoaded && scuole.length === 0 ? (
+      {sezioniNonLette ? (
+        <StatoElenco stato="errore" testi={testiStatoElenco(ts)} onRiprova={() => setTentativo((n) => n + 1)} />
+      ) : scopedLoaded && scuole.length === 0 ? (
         <div className="rounded-card bg-kidville-white p-8 text-center shadow-sm">
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-kidville-cream text-3xl">📦</div>
           <p className="font-maven text-sm text-kidville-muted">
@@ -244,9 +256,9 @@ function AdminArmadiettoInner() {
 
           {tab === 'giornata' ? (
             dayLoading ? (
-              <div className="flex items-center gap-3 rounded-card bg-kidville-white p-6 shadow-sm">
-                <div className="h-6 w-6 animate-spin rounded-full border-[3px] border-kidville-green/20 border-t-kidville-green" />
-                <p className="font-maven text-sm text-kidville-muted">{t('caricamentoScorte')}</p>
+              <div className="w-full space-y-3">
+                <p className="sr-only">{t('caricamentoScorte')}</p>
+                {[0, 1, 2].map((i) => <Scheletro key={i} className="h-24 rounded-card" />)}
               </div>
             ) : (
               <div className="grid gap-4 lg:grid-cols-2">
@@ -346,9 +358,9 @@ function AdminArmadiettoInner() {
                 </button>
               </div>
               {mensileLoading ? (
-                <div className="flex items-center justify-center gap-3 py-12">
-                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-kidville-green/30 border-t-kidville-green" />
-                  <span className="font-maven text-sm text-kidville-muted">{t('caricamento')}</span>
+                <div className="w-full space-y-3">
+                  <span className="sr-only">{t('caricamento')}</span>
+                  {[0, 1, 2].map((i) => <Scheletro key={i} className="h-12 rounded-xl" />)}
                 </div>
               ) : (
                 <MonthlyLockerTable students={mensile} month={month} hideStudentColumn={false} />

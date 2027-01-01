@@ -3,9 +3,10 @@
 import { useState, useRef, useEffect } from 'react'
 import { useTranslations } from 'next-intl'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ShieldCheck, Loader2, AlertCircle, Mail, X, CheckCircle2, Users, RotateCcw } from 'lucide-react'
+import { ShieldCheck, AlertCircle, Mail, X, CheckCircle2, Users, RotateCcw } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { soloCatalogoDaCorpo } from '@/lib/ui/esito-fetch'
+import { Puntini } from '@/components/marchio/Puntini'
 
 interface Props {
   open: boolean
@@ -209,7 +210,7 @@ export function OtpSignatureModal({
               disabled={verifying}
               className="mt-4 w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-kidville-green hover:opacity-90 disabled:opacity-40 text-kidville-yellow font-semibold transition-all"
             >
-              {verifying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
+              {verifying ? <Puntini className="text-[10px]" /> : <Mail className="w-4 h-4" />}
               {t('inviaCodiceSecondo')}
             </button>
           </motion.div>
@@ -260,7 +261,7 @@ export function OtpSignatureModal({
               disabled={verifying || code.length !== 6}
               className="mt-5 w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-kidville-green hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-kidville-yellow font-semibold transition-all"
             >
-              {verifying ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+              {verifying ? <Puntini className="text-[10px]" /> : <ShieldCheck className="w-4 h-4" />}
               {t('firmaCompleta')}
             </button>
 

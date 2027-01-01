@@ -52,7 +52,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, CheckCircle2, Eraser, Info, Loader2, RotateCcw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eraser, Info, RotateCcw, ShieldCheck } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { btnClass } from '@/components/ui/Btn';
 import { useDateFormat } from '@/lib/i18n/date';
@@ -60,6 +60,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
 import { cx } from '@/lib/ui/cx';
 import type { ContiSpazio, EsitoSpazio } from '@/lib/alunni/libera-spazio';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * I due contratti arrivano dal MOTORE, con `import type`.
@@ -368,7 +369,7 @@ export function LiberaSpazioDialog({ alunno, onChiudi, onLiberato }: LiberaSpazi
             {/* ── Il conteggio è in volo ─────────────────────────────────────── */}
             {fase === 'conteggio' && (
                 <p role="status" className="flex items-center gap-2 py-6 font-maven text-sm text-kidville-sub">
-                    <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                    <Puntini />
                     {t('spzConteggioInCorso')}
                 </p>
             )}

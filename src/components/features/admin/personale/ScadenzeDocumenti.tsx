@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import {
-  AlertTriangle, CalendarClock, CheckCircle2, ExternalLink, FileWarning, Loader2, RefreshCw, XCircle,
+  AlertTriangle, CalendarClock, CheckCircle2, ExternalLink, FileWarning, RefreshCw, XCircle,
 } from 'lucide-react'
 import { Scritta } from '@/components/marchio/Scritta'
 import { Badge, type BadgeTone } from '@/components/ui/Badge'
@@ -24,6 +24,8 @@ import { nomeConEstensione } from '@/lib/native/nome-da-percorso'
 import { isNativeApp } from '@/lib/push/native-register'
 import { documentoNonConsegnato } from '@/lib/ui/documento-segreteria'
 import { apriLinkNellApp } from '@/lib/ui/apri-documento-firmato'
+import { Puntini } from '@/components/marchio/Puntini'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 /**
  * IL CRUSCOTTO DELLE SCADENZE DEI DOCUMENTI D'IDENTITÀ — lato Segreteria.
@@ -930,9 +932,9 @@ export function ScadenzeDocumenti({ userId, statoIniziale = null, oggi }: Props)
           da codice senza entrare nell'ordine di tabulazione. */}
       <div ref={ricovero} tabIndex={-1} data-ricovero="elenco" className={cx(FUOCO_ESITO, 'rounded-card')}>
         {caricamento ? (
-          <div role="status" aria-live="polite" className="flex min-h-[30vh] items-center justify-center gap-3">
-            <Loader2 aria-hidden="true" className="h-6 w-6 animate-spin text-kidville-green" />
-            <span className="font-maven text-kidville-sub">{t('scadCaricamento')}</span>
+          <div role="status" aria-live="polite" className="space-y-3">
+            <span className="sr-only">{t('scadCaricamento')}</span>
+            {[0, 1, 2].map((i) => <Scheletro key={i} className="h-20 rounded-card" />)}
           </div>
         ) : letturaFallita ? (
           /* L'elenco NON si è potuto leggere: non si afferma niente sul mondo, si
@@ -1076,7 +1078,7 @@ export function ScadenzeDocumenti({ userId, statoIniziale = null, oggi }: Props)
                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-pill border border-kidville-line bg-kidville-white px-3 font-barlow text-[11.5px] font-bold uppercase tracking-[0.03em] text-kidville-green transition-colors hover:bg-kidville-green-soft"
                         >
                           {aprendo === riga.utente_id
-                            ? <Loader2 size={13} aria-hidden="true" className="animate-spin" />
+                            ? <Puntini className="mx-[calc(6.5px-0.8em)]" />
                             : <ExternalLink size={13} aria-hidden="true" />}
                           {t('scadApriDocumento')}
                         </button>

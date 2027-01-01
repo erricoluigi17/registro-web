@@ -36,7 +36,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, Loader2, RotateCcw, Trash2 } from 'lucide-react';
+import { AlertTriangle, RotateCcw, Trash2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { btnClass } from '@/components/ui/Btn';
 import { logClient, nomeErrore } from '@/lib/logging/client';
@@ -49,6 +49,7 @@ import type {
     MotivoBloccoEliminazione,
     SceltaEliminazione,
 } from '@/lib/alunni/elimina-definitivo';
+import { Puntini } from '@/components/marchio/Puntini';
 
 export interface AlunnoDaEliminare {
     id: string;
@@ -400,7 +401,7 @@ function Finestra({ alunno, onChiudi, onEliminato }: { alunno: AlunnoDaEliminare
 
             {fase === 'misura' && (
                 <p role="status" className="mb-4 flex items-center gap-2 font-maven text-sm text-kidville-sub">
-                    <Loader2 size={16} className="animate-spin" aria-hidden="true" /> {t('elmMisura')}
+                    <Puntini /> {t('elmMisura')}
                 </p>
             )}
 

@@ -120,7 +120,7 @@ describe('GuardiaSenzaFigli — un figlio che entra più avanti', () => {
     fetchMock.mockResolvedValue(conIngressoFuturo('2027-09-01'))
     const { container } = montaLaPagina()
     await waitFor(() => expect(screen.getByText(FRASE_DATA)).toBeTruthy())
-    expect(container.querySelector('.animate-spin')).toBeNull()
+    expect(container.querySelector('[data-attesa]')).toBeNull()
     expect(screen.queryByRole('status')).toBeNull()
     expect(screen.queryByText(annoFamiglia.nonVerificabileRiprova)).toBeNull()
   })

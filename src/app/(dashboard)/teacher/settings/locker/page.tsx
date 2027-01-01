@@ -11,6 +11,8 @@ import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
 import { getCurrentTeacherId } from '@/lib/auth/current-teacher';
 import { SezioniMultiSelect } from '@/components/features/admin/SezioniMultiSelect';
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // ─── Tipi ────────────────────────────────────────────────────────────────────
 
@@ -198,9 +200,11 @@ function LockerSettingsInner() {
 
             {/* Lista materiali */}
             {loading ? (
-                <div className="flex items-center justify-center py-12 gap-2 text-kidville-muted">
-                    <div className="w-4 h-4 border-2 border-kidville-line border-t-kidville-green rounded-full animate-spin" />
-                    {t('settingsCaricamento')}
+                <div className="flex flex-col gap-2 text-kidville-muted">
+                    <Scheletro className="h-14 rounded-2xl" />
+                    <Scheletro className="h-14 rounded-2xl" />
+                    <Scheletro className="h-14 rounded-2xl" />
+                    <span className="text-center">{t('settingsCaricamento')}</span>
                 </div>
             ) : (
                 <div className="space-y-3 mb-5">
@@ -245,7 +249,10 @@ function LockerSettingsInner() {
                                 {/* Azioni */}
                                 <div className="flex items-center gap-2">
                                     {saving === mat.id ? (
-                                        <div className="w-4 h-4 border-2 border-kidville-line border-t-kidville-green rounded-full animate-spin" />
+                                        <>
+                                            <Puntini />
+                                            <span className="sr-only">{t('settingsCaricamento')}</span>
+                                        </>
                                     ) : (
                                         <>
                                             <button onClick={() => toggleAttivo(mat)} title={mat.attivo ? t('settingsDisattiva') : t('settingsAttiva')}

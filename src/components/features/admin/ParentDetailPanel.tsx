@@ -11,6 +11,7 @@ import { verificaCoerenza } from '@/lib/fiscale/coerenza';
 import { eCfGenitoreDuplicato } from '@/lib/anagrafiche/errori-cf';
 import { useDestinazioniSede, nomeSede } from './destinazioni-sede';
 import { GestoreLegami, type VoceLegame } from './legami/GestoreLegami';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * ⚠️ `parents.fiscal_code` È UNIQUE, e questa è la scheda da cui si correggono i
@@ -191,6 +192,7 @@ interface Props {
 
 export function ParentDetailPanel({ parentBasicInfo, onClose, onSave, variant = 'drawer' }: Props) {
     const t = useTranslations('adminStudents');
+    const tCommon = useTranslations('common');
     const [parent, setParent] = useState<ParentProfile | null>(null);
     const [form, setForm] = useState<Partial<ParentProfile>>({});
     const [isLoading, setIsLoading] = useState(false);
@@ -488,7 +490,7 @@ export function ParentDetailPanel({ parentBasicInfo, onClose, onSave, variant = 
 
                 {isLoading ? (
                     <div className={`${isPage ? 'py-16' : 'flex-1'} flex flex-col items-center justify-center gap-4`}>
-                        <div className="w-8 h-8 border-4 border-kidville-line border-t-kidville-green rounded-full animate-spin"></div>
+                        <Puntini className="text-2xl text-kidville-green" />
                         <p className="font-maven text-kidville-muted">{t('parentCaricamento')}</p>
                     </div>
                 ) : (
@@ -872,7 +874,7 @@ export function ParentDetailPanel({ parentBasicInfo, onClose, onSave, variant = 
                         className="w-full h-12 rounded-pill bg-kidville-green text-kidville-yellow-ink font-barlow font-black uppercase tracking-wide hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                         {isSaving ? (
-                            <div className="w-5 h-5 border-2 border-kidville-yellow-ink/40 border-t-kidville-yellow-ink rounded-full animate-spin" />
+                            <><Puntini /><span className="sr-only">{tCommon('caricamento')}</span></>
                         ) : (
                             <>
                                 <Save size={16} />

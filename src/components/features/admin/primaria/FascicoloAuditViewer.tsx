@@ -7,6 +7,7 @@ import { useDateFormat } from '@/lib/i18n/date';
 import { FolderLock, RefreshCw } from 'lucide-react';
 import { FINALITA_AUDIT_ANAGRAFICA } from '@/lib/anagrafiche/docente/tipi';
 import { logClient, nomeErrore } from '@/lib/logging/client';
+import { Puntini } from '@/components/marchio/Puntini';
 
 interface AuditRow {
   id: string;
@@ -89,7 +90,7 @@ export function FascicoloAuditViewer({ userId }: { scuolaId: string; userId: str
           <FolderLock size={16} className="text-kidville-green" /> {t('fascicoloTitolo')}
         </h3>
         <button onClick={aggiorna} className="font-maven inline-flex items-center gap-1.5 rounded-pill bg-kidville-green/10 px-3 py-1.5 text-xs text-kidville-green">
-          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> {t('fascicoloAggiorna')}
+          {loading ? <Puntini className="mx-[calc(6.5px-0.8em)]" /> : <RefreshCw size={13} />} {t('fascicoloAggiorna')}
         </button>
       </div>
       <p className="font-maven text-xs text-kidville-muted mb-3">{t('fascicoloSottotitolo')}</p>

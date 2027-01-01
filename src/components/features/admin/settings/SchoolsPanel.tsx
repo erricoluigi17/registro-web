@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import { Building2, Loader2, Pencil, Check, X, Plus, Power, ShieldCheck, FileText } from 'lucide-react';
+import { Building2, Pencil, Check, X, Plus, Power, ShieldCheck, FileText } from 'lucide-react';
 import { parseAnagraficaSede, type AnagraficaSede } from '@/lib/scuole/anagrafica';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
 import { CampiAnagraficaSede } from './CampiAnagraficaSede';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface Scuola {
   id: string;
@@ -75,7 +76,7 @@ export function SchoolsPanel({ userId }: { userId: string }) {
     }
   };
 
-  if (loading) return <div className="flex items-center gap-2 text-kidville-muted p-6"><Loader2 className="animate-spin" size={16} /> {t('scCaricamentoSedi')}</div>;
+  if (loading) return <div className="space-y-3"><span className="sr-only">{t('scCaricamentoSedi')}</span>{[0, 1, 2].map((i) => <Scheletro key={i} className="h-14 rounded-xl" />)}</div>;
 
   return (
     <div className="space-y-3">

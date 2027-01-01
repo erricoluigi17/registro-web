@@ -408,7 +408,7 @@ describe('MediaGrid — lo scarico lato genitore', () => {
   function indicatore(bottone: HTMLElement) {
     return {
       occupato: bottone.getAttribute('aria-busy') === 'true',
-      spinner: bottone.querySelector('svg.animate-spin') !== null,
+      spinner: bottone.querySelector('[data-attesa]') !== null,
       testo: within(bottone).queryByText('Preparo…') !== null,
     }
   }

@@ -177,7 +177,7 @@ export function analizza(sorgente: string, nomeFile = 'prova.tsx'): Analisi {
 
     const eIcona = (n: ts.Node): boolean =>
         (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) &&
-        (icone.has(nomeTag(n)) || nomeTag(n) === 'svg')
+        (icone.has(nomeTag(n)) || nomeTag(n) === 'svg' || nomeTag(n) === 'Puntini') // i puntini sono muti come un'icona
 
     /**
      * I rami di OUTPUT di un'espressione JSX: che cosa può finire dentro al
@@ -436,6 +436,9 @@ describe('lock — un comando a sola icona (bottone o link) ha un nome (WCAG 4.1
         // 2. Il caso «spinner mentre carica»: sempre icona, sempre senza nome.
         expect(
             analizza(intestazione + 'const A = () => <button>{x ? <Loader2 /> : <Send />}</button>').senzaNome,
+        ).toHaveLength(1)
+        expect(
+            analizza(intestazione + 'const A = () => <button>{x ? <Puntini /> : <Send />}</button>').senzaNome,
         ).toHaveLength(1)
 
         // 3. Chi il nome ce l'ha non viene segnalato — e viene CONTATO.

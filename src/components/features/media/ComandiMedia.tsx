@@ -1,10 +1,11 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Download, Loader2, Share2 } from 'lucide-react';
+import { Download, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import type { AzioniMedia, MediaAzionabile } from '@/components/features/media/useAzioniMedia';
+import { Puntini } from '@/components/marchio/Puntini';
 
 export interface ComandiMediaProps {
     /** Il media aperto nel visore. Con `url` vuota (firma non riuscita) i due pulsanti non ci sono. */
@@ -106,7 +107,7 @@ export function ComandiMedia({ media, azioni, conScarica, conCondividi, onScaric
                     className="flex items-center gap-2 px-5 py-2.5 bg-kidville-green hover:bg-kidville-green/90 text-white rounded-full font-barlow font-bold text-xs uppercase tracking-wide transition-colors cursor-pointer shadow-sm disabled:opacity-55 disabled:cursor-default"
                 >
                     {alLavoro === 'scarica'
-                        ? <Loader2 size={14} strokeWidth={2.5} className="animate-spin" />
+                        ? <Puntini className="text-[9px]" />
                         : <Download size={14} strokeWidth={2.5} />}
                     {alLavoro === 'scarica' ? t('mediaInPreparazione') : t('mediaScarica')}
                 </button>
@@ -120,7 +121,7 @@ export function ComandiMedia({ media, azioni, conScarica, conCondividi, onScaric
                     className="flex items-center gap-2 px-5 py-2.5 bg-kidville-yellow hover:bg-kidville-yellow/90 text-kidville-green rounded-full font-barlow font-bold text-xs uppercase tracking-wide transition-colors cursor-pointer shadow-sm disabled:opacity-55 disabled:cursor-default"
                 >
                     {alLavoro === 'condividi'
-                        ? <Loader2 size={14} strokeWidth={2.5} className="animate-spin" />
+                        ? <Puntini className="text-[9px]" />
                         : <Share2 size={14} strokeWidth={2.5} />}
                     {alLavoro === 'condividi' ? t('mediaInPreparazione') : t('mediaCondividi')}
                 </button>

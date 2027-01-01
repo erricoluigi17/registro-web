@@ -21,6 +21,7 @@ import { formattaIstante } from '@/i18n/config';
 import { apriLinkNellApp } from '@/lib/ui/apri-documento-firmato';
 import { annoAttivoDelCalendario, annoDelGiorno, giornoValido } from '@/lib/anno-scolastico';
 import { useCalendarioDi } from '@/lib/context/calendario-context';
+import { Puntini } from '@/components/marchio/Puntini';
 
 interface Student {
     id: string;
@@ -163,6 +164,7 @@ interface Props {
 
 export function StudentDetailPanel({ student, onClose, onSave, onArchive, onRiattiva, variant = 'drawer' }: Props) {
     const t = useTranslations('adminStudents');
+    const tCommon = useTranslations('common');
     const tShared = useTranslations('shared');
     const locale = useLocale();
     // Il pannello è montato per-alunno ({selectedStudent && <StudentDetailPanel/>}):
@@ -1380,7 +1382,7 @@ export function StudentDetailPanel({ student, onClose, onSave, onArchive, onRiat
 
                         {siblingsLoading ? (
                             <div className="flex items-center gap-2 py-4 text-kidville-muted font-maven text-sm">
-                                <div className="w-4 h-4 border-2 border-kidville-line border-t-kidville-green rounded-full animate-spin" />
+                                <Puntini />
                                 {t('detailRicercaFratelli')}
                             </div>
                         ) : siblings.length > 0 ? (
@@ -1425,7 +1427,7 @@ export function StudentDetailPanel({ student, onClose, onSave, onArchive, onRiat
 
                         {tasksLoading ? (
                             <div className="flex items-center gap-2 py-4 text-kidville-muted font-maven text-sm">
-                                <div className="w-4 h-4 border-2 border-kidville-line border-t-kidville-green rounded-full animate-spin" />
+                                <Puntini />
                                 {t('detailCaricamentoSegnalazioni')}
                             </div>
                         ) : studentTasks.length > 0 ? (
@@ -1689,7 +1691,7 @@ export function StudentDetailPanel({ student, onClose, onSave, onArchive, onRiat
                         className="w-full h-12 rounded-pill bg-kidville-green text-kidville-yellow font-barlow font-black uppercase tracking-wide hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                         {isSaving ? (
-                            <div className="w-5 h-5 border-2 border-kidville-yellow/40 border-t-kidville-yellow rounded-full animate-spin" />
+                            <><Puntini /><span className="sr-only">{tCommon('caricamento')}</span></>
                         ) : (
                             <>
                                 <Save size={16} />

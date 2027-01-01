@@ -14,6 +14,8 @@ import { OrarioCorreggibile, type CampoOrario } from '@/components/features/pres
 import { orariAmmessi } from '@/lib/presenze/orario-ammesso';
 import { isNativeApp } from '@/lib/push/native-register';
 import { scaricaDocumento } from '@/lib/native/scarica';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Nomi di mesi e giorni localizzati via Intl (niente array hardcoded per lingua).
 // I giorni sono indicizzati per Date.getDay() (0 = domenica).
@@ -246,6 +248,7 @@ function Cell({ record, isWeekend, giorno, alunnoId, nomeAlunno, dataLunga, onAp
 
 export function MonthlyAttendanceTable({ sezione = '', sectionId, solaLettura = false }: { sezione?: string; sectionId?: string; solaLettura?: boolean }) {
     const t = useTranslations('teacherPresenze');
+    const tCommon = useTranslations('common');
     const locale = useLocale();
     const now = new Date();
     const [year, setYear] = useState(now.getFullYear());
@@ -483,7 +486,7 @@ export function MonthlyAttendanceTable({ sezione = '', sectionId, solaLettura = 
                         il riferimento a chi naviga per elenco di controlli. Lo stato lo dice
                         `aria-busy`, che è il posto suo. */}
                     <button onClick={refresh} disabled={isLoading} aria-label={t('aggiorna')} aria-busy={isLoading} className="w-9 h-9 rounded-xl border border-kidville-line bg-white hover:bg-kidville-cream flex items-center justify-center text-kidville-muted hover:text-kidville-green transition-all shadow-sm disabled:opacity-40">
-                        <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+                        {isLoading ? <Puntini className="text-[9px]" /> : <RefreshCw size={14} />}
                     </button>
                     <button
                         onClick={handleExport}
@@ -546,8 +549,11 @@ export function MonthlyAttendanceTable({ sezione = '', sectionId, solaLettura = 
                         <tbody>
                             {isLoading ? (
                                 <tr><td colSpan={days.length + 2}>
-                                    <div className="flex items-center justify-center py-20">
-                                        <div className="w-8 h-8 border-3 rounded-full animate-spin" style={{ borderColor: `${KV.cream}`, borderTopColor: KV.green }} />
+                                    <div className="flex flex-col gap-2 p-3">
+                                        <Scheletro className="h-10 rounded-xl" />
+                                        <Scheletro className="h-10 rounded-xl" />
+                                        <Scheletro className="h-10 rounded-xl" />
+                                        <span className="sr-only">{tCommon('caricamento')}</span>
                                     </div>
                                 </td></tr>
                             ) : students.length === 0 ? (

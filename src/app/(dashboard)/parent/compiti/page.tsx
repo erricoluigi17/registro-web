@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { Baby, RefreshCw } from 'lucide-react';
+import { Baby } from 'lucide-react';
 import { useParentIdentity } from '@/lib/auth/use-parent-identity';
 import {
   CompitiList,
@@ -16,6 +16,7 @@ import {
 import { useCalendarioDi } from '@/lib/context/calendario-context';
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
 import { btnClass } from '@/components/ui/Btn';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 /**
  * ⚠️ `finestraRegistro` È FACOLTATIVO QUI, e non perché la route possa
@@ -101,11 +102,18 @@ function CompitiInner() {
   const data = esito?.data ?? null;
   const caricamento = !ready || esito === null || esito.chiave !== chiave;
 
-  // Lo spinner a tutta pagina resta solo per la PRIMA lettura: dopo, la testata
+  // Lo scheletro a tutta pagina resta solo per la PRIMA lettura: dopo, la testata
   // e i due selettori devono restare a schermo — un filtro che sparisce mentre
   // ricarica è un filtro che non si può correggere.
   if (caricamento && esito === null) {
-    return <div className="px-4 pt-5 pb-24 font-maven text-kidville-muted flex items-center gap-2"><RefreshCw className="animate-spin" size={16} /> {t('caricamento')}</div>;
+    return (
+      <div className="px-4 pt-5 pb-24 flex flex-col gap-3 font-maven text-kidville-muted">
+        <Scheletro className="h-24 rounded-2xl" />
+        <Scheletro className="h-24 rounded-2xl" />
+        <Scheletro className="h-24 rounded-2xl" />
+        <p className="text-center">{t('caricamento')}</p>
+      </div>
+    );
   }
 
   if (data && data.schoolType !== 'primaria') {
