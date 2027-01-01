@@ -3,14 +3,14 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import sharp from 'sharp'
-import { GESTI, PEZZI, TELA } from '@/lib/marchio/sindaco'
+import { FOGLIO, GESTI, PEZZI, TELA } from '@/lib/marchio/sindaco'
 
 /**
  * Il Sindaco animato dev'essere quello ufficiale, pixel per pixel: il titolare ha bocciato ogni
  * ricostruzione. Qui i quattro pezzi si rimontano fermi e si confrontano con una copia ridotta
  * dell'originale (`sindaco_3d.png`, che nel repository non c'è).
  */
-const CARTELLA = join(process.cwd(), 'public/marchio/sindaco')
+const FILE = join(process.cwd(), 'public/marchio/sindaco.webp')
 const L = 431
 const A = 539
 const ORDINE = ['mano', 'braccio', 'corpo', 'testa'] as const
@@ -22,8 +22,9 @@ async function suCrema(img: Buffer): Promise<Buffer> {
 async function scarto(spostaTesta = 0): Promise<number> {
   const pezzi = await Promise.all(ORDINE.map(async (nome) => {
     const [x, y, w, h] = PEZZI[nome]
+    const [left, top, width, height] = FOGLIO.pezzi[nome]
     return {
-      input: await sharp(join(CARTELLA, `${nome}.webp`)).resize(Math.round(w), Math.round(h), { fit: 'fill' }).png().toBuffer(),
+      input: await sharp(await sharp(FILE).extract({ left, top, width, height }).png().toBuffer()).resize(Math.round(w), Math.round(h), { fit: 'fill' }).png().toBuffer(),
       left: Math.round(x) + (nome === 'testa' ? spostaTesta : 0),
       top: Math.round(y),
     }
@@ -47,8 +48,12 @@ describe('il Sindaco è quello ufficiale', () => {
   })
 
   it('i quattro pezzi insieme pesano meno di 110 KB', () => {
-    const peso = ORDINE.reduce((s, n) => s + statSync(join(CARTELLA, `${n}.webp`)).size, 0)
-    expect(peso).toBeLessThanOrEqual(110_000)
+    expect(statSync(FILE).size).toBeLessThanOrEqual(110_000)
+  })
+
+  it('le misure del foglio sono quelle vere', async () => {
+    const { width, height } = await sharp(FILE).metadata()
+    expect([width, height]).toEqual(FOGLIO.misura)
   })
 })
 

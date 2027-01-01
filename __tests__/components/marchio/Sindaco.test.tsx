@@ -56,9 +56,9 @@ describe('Sindaco', () => {
   it('monta i quattro pezzi nell’ordine giusto, muti per chi ascolta', () => {
     const { container } = render(<Sindaco gesto="saluto" />)
     const img = [...container.querySelectorAll('img')]
-    expect(img.map((i) => i.getAttribute('src'))).toEqual(
-      ['mano', 'braccio', 'corpo', 'testa'].map((n) => `/marchio/sindaco/${n}.webp`),
-    )
+    expect([...container.querySelectorAll('[data-pezzo]')].map((p) => p.getAttribute('data-pezzo'))).toEqual(['mano', 'braccio', 'corpo', 'testa'])
+    // Un file solo: con quattro, su rete lenta il corpo arrivava prima della testa.
+    expect(img.map((i) => i.getAttribute('src'))).toEqual(Array(4).fill('/marchio/sindaco.webp'))
     expect(img.every((i) => i.getAttribute('alt') === '')).toBe(true)
     expect(container.querySelector('[data-sindaco="saluto"]')).toHaveAttribute('aria-hidden', 'true')
   })

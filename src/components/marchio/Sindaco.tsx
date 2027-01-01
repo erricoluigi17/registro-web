@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { logClient } from '@/lib/logging/client'
 import { anima } from '@/lib/marchio/movimento'
-import { GESTI, PERNI, PEZZI, TELA, trasformazioni, type Gesto, type Pezzo } from '@/lib/marchio/sindaco'
+import { FOGLIO, GESTI, PERNI, PEZZI, TELA, trasformazioni, type Gesto, type Pezzo } from '@/lib/marchio/sindaco'
 
 /**
  * IL SINDACO CHE SI MUOVE. Chi lo usa sceglie solo il gesto: tempi e curve stanno in
@@ -44,15 +44,14 @@ export function Sindaco({
   // poi sparire, poi risalire.
   const inizio = trasformazioni(scena.posa(scena.ciclo ? scena.ferma : 0))
 
-  const guasto = (pezzo: string) => {
+  const guasto = () => {
     if (avvisato.current) return
     avvisato.current = true
     setRotto(true)
     logClient({
       livello: 'warn',
       evento: 'marchio',
-      messaggio: 'sindaco: un pezzo non si è caricato, resta la foto ferma',
-      campi: { error_code: `pezzo_${pezzo}` },
+      messaggio: 'sindaco: l’immagine non si è caricata, resta la foto ferma',
     })
   }
 
@@ -103,7 +102,7 @@ export function Sindaco({
     void Promise.allSettled(immagini.map((i) => i.decode?.())).then(() => {
       if (!vivo) return
       if (perso) {
-        guasto(perso.dataset.pezzo ?? 'ignoto')
+        guasto()
         return
       }
       pronto = true
@@ -119,21 +118,27 @@ export function Sindaco({
 
   const immagine = (nome: Pezzo) => {
     const [x, y, w, h] = PEZZI[nome]
+    const [fx, fy, fw, fh] = FOGLIO.pezzi[nome]
+    const [larghezza, altezza] = FOGLIO.misura
     return (
-      // Quattro WebP già alla misura giusta, che si muovono come un corpo solo: `next/image` li
-      // ricomprimerebbe uno per uno, con quattro giunte visibili.
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={`/marchio/sindaco/${nome}.webp`}
-        alt=""
+      <div
         data-pezzo={nome}
-        draggable={false}
-        decoding="async"
-        fetchPriority={priority ? 'high' : undefined}
-        onError={() => guasto(nome)}
-        className="absolute block max-w-none"
+        className="absolute overflow-hidden"
         style={{ left: p(x, TELA[0]), top: p(y, TELA[1]), width: p(w, TELA[0]), height: p(h, TELA[1]) }}
-      />
+      >
+        {/* WebP già alla misura giusta: `next/image` lo ricomprimerebbe, con le giunte visibili. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/marchio/sindaco.webp"
+          alt=""
+          draggable={false}
+          decoding="async"
+          fetchPriority={priority ? 'high' : undefined}
+          onError={guasto}
+          className="absolute block max-w-none"
+          style={{ left: p(-fx, fw), top: p(-fy, fh), width: p(larghezza, fw), height: p(altezza, fh) }}
+        />
+      </div>
     )
   }
 

@@ -122,7 +122,7 @@ elenco, i tre puntini negli altri casi. Così non resta nessuna rotellina.
 
 - **`src/components/marchio/`**: `Sindaco`, `Scritta`, `Puntini`, `Spunta`, `Avviso`, `Scheletro`, `Apertura`. Una schermata usa il
   componente e non conosce tempi né curve, che stanno in un solo file.
-- **Immagini**: quattro WebP (100 KB in tutto) in `public/marchio/sindaco/`, tagliati dall'originale e già pronti. Si caricano solo dove
+- **Immagini**: quattro pezzi in un WebP solo (91 KB, `public/marchio/sindaco.webp`), tagliati dall'originale e già pronti. Si caricano solo dove
   il Sindaco compare. L'originale grande resta fuori dal repository. `mascot-hero.png` resta come riserva.
 - **Niente di nuovo da installare**, nessuna tabella, nessuna migrazione, nessun dato personale.
 - **Testi** in `messages/`, in tutte le lingue dell'app.

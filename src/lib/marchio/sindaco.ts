@@ -21,6 +21,20 @@ export const PEZZI: Record<Pezzo, readonly [number, number, number, number]> = {
   testa: [341.67, 219.93, 800, 918.05],
 }
 
+/**
+ * Dove sta ciascun pezzo dentro `public/marchio/sindaco.webp`, in pixel del file: x, y, larghezza,
+ * altezza. Un file solo e non quattro: arrivano tutti insieme, mai un corpo senza testa.
+ */
+export const FOGLIO: { misura: [number, number]; pezzi: Record<Pezzo, readonly [number, number, number, number]> } = {
+  misura: [1353, 652],
+  pezzi: {
+    mano: [1146, 265, 148, 215],
+    braccio: [1146, 0, 207, 257],
+    corpo: [0, 0, 650, 652],
+    testa: [658, 0, 480, 551],
+  },
+}
+
 /** Il punto attorno a cui gira ciascun pezzo. `piede` è quello di tutta la figura. */
 export const PERNI = {
   mano: [1300, 850],
