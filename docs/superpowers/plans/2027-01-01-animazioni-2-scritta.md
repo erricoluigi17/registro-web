@@ -84,12 +84,12 @@ Durata e posa finale, in secondi del catalogo:
 
 Le spunte da 34 px negli elenchi vuoti della segreteria («nessun codice da verificare») **non** sono conferme: restano.
 
-- [ ] **Passo 1 — test che falliscono.** Per ognuna delle cinque: con risposta 200 compare `[data-scritta="fatto"]`; con risposta 500 no.
+- [x] **Passo 1 — test che falliscono.** Per ognuna delle cinque: con risposta 200 compare `[data-scritta="fatto"]`; con risposta 500 no.
   Per `FamilyRegistryManager`: con `savedSummary.failed.length > 0` **non** compare e resta l'icona di oggi.
-- [ ] **Passo 2 —** esegui il file. Atteso: falliscono i casi 200, passano i casi 500.
-- [ ] **Passo 3 —** sostituisci l'icona con `<Scritta scena="fatto">`, larga 160 px. Titoli, `role="status"` e spostamento del fuoco non cambiano.
-- [ ] **Passo 4 —** esegui il file e i test esistenti dei cinque componenti. Atteso: verdi.
-- [ ] **Passo 5 —** commit `feat(marchio): «Fatto» nelle conferme`.
+- [x] **Passo 2 —** esegui il file. Atteso: falliscono i casi 200, passano i casi 500.
+- [x] **Passo 3 —** sostituisci l'icona con `<Scritta scena="fatto">`, larga 160 px. Titoli, `role="status"` e spostamento del fuoco non cambiano.
+- [x] **Passo 4 —** esegui il file e i test esistenti dei cinque componenti. Atteso: verdi.
+- [x] **Passo 5 —** commit `feat(marchio): «Fatto» nelle conferme`.
 
 ### Compito 3: «Si riempie»
 
