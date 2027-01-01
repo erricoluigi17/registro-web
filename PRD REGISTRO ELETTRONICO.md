@@ -17,7 +17,7 @@
 
 ## 🟡 Changelog — 2027-01-01 · Animazioni di marchio, terza consegna: il puntino (ramo `animazioni-puntino`)
 
-**Stato.** 🟡 In attesa del sì del titolare. Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-3-puntino.md`. Segue l'ultima consegna, le rotelline.
+**Stato.** ✅ In produzione dal 01/01/2027 (PR #358, `bfaa7b94`). Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-3-puntino.md`. Segue l'ultima consegna, le rotelline.
 
 **Perché.** Il puntino giallo della «i» diventa il segno dei piccoli gesti: dove sei, cosa è stato salvato, cosa è arrivato.
 
