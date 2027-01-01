@@ -1,0 +1,44 @@
+/*
+ * La bolla di un messaggio MIO e NUOVO (marchio, scena «messaggio»): si apre dall'angolo in basso a
+ * destra, poi compare la spunta. La bolla c'è già perché il server ha confermato: qui non si
+ * anticipa niente. I campioni sono la molla del marchio ogni 12,5%.
+ */
+.bolla {
+    transform-origin: 100% 100%;
+    animation: bolla 0.35s linear backwards;
+}
+
+.spunta {
+    /* Senza, è un elemento in linea e `transform` non lo tocca. */
+    display: inline-flex;
+    animation: spunta 0.45s linear 0.35s backwards;
+}
+
+@keyframes bolla {
+    0% { transform: scale(0); opacity: 0; }
+    12.5% { transform: scale(0.85); opacity: 1; }
+    25% { transform: scale(1.11); }
+    37.5% { transform: scale(1.056); }
+    50% { transform: scale(0.999); }
+    62.5% { transform: scale(0.993); }
+    75% { transform: scale(0.998); }
+    100% { transform: none; opacity: 1; }
+}
+
+@keyframes spunta {
+    0% { transform: scale(0); }
+    12.5% { transform: scale(0.85); }
+    25% { transform: scale(1.11); }
+    37.5% { transform: scale(1.056); }
+    50% { transform: scale(0.999); }
+    62.5% { transform: scale(0.993); }
+    75% { transform: scale(0.998); }
+    100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bolla,
+    .spunta {
+        animation: none;
+    }
+}

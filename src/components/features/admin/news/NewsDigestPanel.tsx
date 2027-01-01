@@ -16,6 +16,7 @@ import { cx } from '@/lib/ui/cx';
 import { useTranslations } from 'next-intl';
 import { useDateFormat } from '@/lib/i18n/date';
 import { type NewsDigestEdizione } from '@/lib/news/tipi';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface EsitoEdizione {
   scuola_id: string;
@@ -126,7 +127,7 @@ export function NewsDigestPanel({ userId, scuolaId }: Props) {
       <div>
         <p className="mb-2 font-barlow text-sm font-extrabold uppercase tracking-wide text-kidville-green">{t('digestEdizioni')}</p>
         {loading ? (
-          <div className="flex flex-col gap-2">{[0, 1].map((i) => <div key={i} className="h-14 animate-pulse rounded-card bg-kidville-cream-dark" />)}</div>
+          <div className="flex flex-col gap-2">{[0, 1].map((i) => <Scheletro key={i} className="h-14 rounded-card bg-kidville-cream-dark" />)}</div>
         ) : !disponibile ? (
           <p className="rounded-card bg-kidville-cream-dark px-4 py-8 text-center font-maven text-sm text-kidville-sub">{t('newsNonDisponibili')}</p>
         ) : edizioni.length === 0 ? (

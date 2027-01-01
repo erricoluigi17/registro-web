@@ -13,6 +13,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { cx } from '@/lib/ui/cx';
 import { useTranslations } from 'next-intl';
 import type { NewsCategoria } from '@/lib/news/tipi';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface Props {
   userId: string;
@@ -109,7 +110,7 @@ export function NewsCategoriePanel({ userId, scuolaId }: Props) {
       {errore && <p role="alert" className="font-maven text-sm text-kidville-error-strong">{errore}</p>}
 
       {loading ? (
-        <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <div key={i} className="h-12 animate-pulse rounded-input bg-kidville-cream-dark" />)}</div>
+        <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <Scheletro key={i} className="h-12 rounded-input bg-kidville-cream-dark" />)}</div>
       ) : !disponibile ? (
         <p className="rounded-card bg-kidville-cream-dark px-4 py-8 text-center font-maven text-sm text-kidville-sub">{t('newsNonDisponibili')}</p>
       ) : (

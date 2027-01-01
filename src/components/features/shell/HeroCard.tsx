@@ -6,6 +6,7 @@ import { useClientValue } from '@/lib/hooks/use-client-value';
 import { HeroMascot } from './HeroMascot';
 import { formattaIstante } from '@/i18n/config';
 import { conIniziale } from '@/lib/i18n/date';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface HeroCardProps {
   /** Contenuto dell'`<h1>` (saluto): lo fornisce la pagina perché gli e2e
@@ -55,7 +56,7 @@ export function HeroCard({
         {loading ? (
           // Placeholder discreto: evita il flash del fallback prima che il
           // titolo (es. nome del figlio) sia risolto.
-          <div className="h-9 w-44 max-w-full animate-pulse rounded-lg bg-kidville-green/15" aria-hidden="true" />
+          <Scheletro className="h-9 w-44 max-w-full rounded-lg bg-kidville-green/15" />
         ) : (
           <h1
             className="whitespace-pre-line font-barlow font-black uppercase leading-[0.98] tracking-tight text-kidville-green"

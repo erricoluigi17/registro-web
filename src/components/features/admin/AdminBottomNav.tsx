@@ -32,6 +32,7 @@ import { useAdminIdentity } from '@/lib/context/admin-identity';
 import { activeHref, visibleItem, NAV_GROUPS, type NavItem } from './admin-nav-config';
 import { AdminMenuSheet } from './AdminMenuSheet';
 import { TAB_ADMIN } from './tab-admin';
+import { PuntinoMenu } from '@/components/marchio/PuntinoMenu';
 
 const FLAT: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
@@ -58,6 +59,15 @@ export function AdminBottomNav() {
   const anyTabActive = TABS.some((t) => t.isActive(current));
   const menuActive = menuOpen || (!anyTabActive && FLAT.some((i) => i.href === current));
 
+  // Gating per ruolo dalla config (nessuno dei 4 tab ha `roles` oggi: no-op, ma resta la sorgente
+  // di verità unica).
+  const visibili = TABS.filter((tab) => {
+    const cfg = FLAT.find((i) => i.href === tab.href);
+    return !cfg || visibleItem(cfg, ruolo);
+  });
+  // La voce su cui sta il puntino: «Menu» è l'ultima.
+  const accesa = menuActive ? visibili.length : visibili.findIndex((tab) => tab.isActive(current));
+
   return (
     <>
       <div
@@ -65,14 +75,9 @@ export function AdminBottomNav() {
         className="tablet:hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[520px] z-50 px-3"
         style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
       >
-        <div className="kv-admin-bottomnav bg-kidville-white/95 backdrop-blur-2xl rounded-[26px] border border-kidville-line shadow-[0_-2px_24px_rgba(0,106,95,0.10),0_8px_32px_rgba(0,0,0,0.08)]">
+        <div className="kv-admin-bottomnav relative bg-kidville-white/95 backdrop-blur-2xl rounded-[26px] border border-kidville-line shadow-[0_-2px_24px_rgba(0,106,95,0.10),0_8px_32px_rgba(0,0,0,0.08)]">
           <nav aria-label={t('navAria')} className="flex items-stretch justify-around px-1 h-[60px]">
-            {TABS.map((tab) => {
-              // Gating per ruolo dalla config (nessuno dei 4 tab ha `roles` oggi:
-              // no-op, ma resta la sorgente di verità unica).
-              const cfg = FLAT.find((i) => i.href === tab.href);
-              if (cfg && !visibleItem(cfg, ruolo)) return null;
-
+            {visibili.map((tab) => {
               const active = tab.isActive(current) && !menuOpen;
               const Icon = tab.icon;
               return (
@@ -130,6 +135,7 @@ export function AdminBottomNav() {
               </span>
             </button>
           </nav>
+          <PuntinoMenu indice={accesa < 0 ? null : accesa} voci={visibili.length + 1} />
         </div>
       </div>
 

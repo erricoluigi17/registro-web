@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
 import { CalendarDays } from 'lucide-react';
 import { dataCivile, intlDateTime } from '@/i18n/config';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 /**
  * Agenda della sezione attiva per la home docente (M6.4, DR AgendaCard):
@@ -185,8 +186,8 @@ export function TeacherAgendaCard({
     >
       {loading ? (
         <div className="space-y-2">
-          <div className="h-10 animate-pulse rounded-xl bg-kidville-line/60" />
-          <div className="h-10 animate-pulse rounded-xl bg-kidville-line/60" />
+          <Scheletro className="h-10 rounded-xl bg-kidville-line/60" />
+          <Scheletro className="h-10 rounded-xl bg-kidville-line/60" />
         </div>
       ) : eventi.length === 0 ? (
         <div className="flex items-center gap-3">

@@ -9,6 +9,7 @@ import type { NewsCategoria, NewsPost } from '@/lib/news/tipi'
 import { NewsCard } from './NewsCard'
 import { NewsArchivioDrawer, formattaMeseArchivio } from './NewsArchivioDrawer'
 import { DUE_COLONNE } from '@/lib/ui/larghezza-pagina'
+import { Scheletro } from '@/components/marchio/Scheletro'
 
 // =============================================================================
 // Contratto API tollerante (Step 3 sviluppa in parallelo): il feed può tornare
@@ -243,7 +244,7 @@ export function NewsFeedList({ parentId, studentId, onCount }: Props) {
       {loading && (
         <div className="flex flex-col gap-3" role="status" aria-label={t('caricamentoNewsFeed')}>
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-[120px] animate-pulse rounded-card bg-kidville-white" />
+            <Scheletro key={i} className="h-[120px] rounded-card bg-kidville-white" />
           ))}
         </div>
       )}

@@ -24,6 +24,7 @@ import { SchedaTimbratura } from '@/components/features/teacher/SchedaTimbratura
 import { GradeWorldSwitch } from '@/components/features/teacher/GradeWorldSwitch';
 import { TeacherAgendaCard } from '@/components/features/teacher/TeacherAgendaCard';
 import { COLONNA_DOCENTE_LARGA } from '@/lib/ui/larghezza-pagina';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 // Scorciatoie del giorno (DR ScorciatoieBlock), con `grado` come le voci della
 // bottom-nav: le voci 0-6 sono gated dalla matrice funzioni
@@ -579,7 +580,7 @@ function TeacherDashboardInner() {
             {loading ? (
               <div className="grid grid-cols-2 gap-3">
                 {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="h-28 animate-pulse rounded-2xl border border-kidville-line bg-white/60" />
+                  <Scheletro key={i} className="h-28 rounded-2xl border border-kidville-line bg-white/60" />
                 ))}
               </div>
             ) : (

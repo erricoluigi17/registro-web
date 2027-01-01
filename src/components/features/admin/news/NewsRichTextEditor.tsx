@@ -21,6 +21,7 @@ import { cx } from '@/lib/ui/cx';
 import { NewsMediaUploader } from './NewsMediaUploader';
 import { NewsVideoAllegati } from './NewsVideoAllegati';
 import { paragrafoAllegatoVideo } from './video/allegato-bozza';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface Props {
   userId: string;
@@ -92,7 +93,7 @@ export function NewsRichTextEditor({ userId, scuolaId, tuttiSedi, value, onChang
   }, [editor, t]);
 
   if (!editor) {
-    return <div className="min-h-[260px] animate-pulse rounded-input border-[1.5px] border-kidville-line bg-kidville-cream" aria-hidden="true" />;
+    return <Scheletro className="min-h-[260px] rounded-input border-[1.5px] border-kidville-line bg-kidville-cream" />;
   }
 
   return (

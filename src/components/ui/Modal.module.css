@@ -1,0 +1,28 @@
+/* La finestra che si apre: lo sfondo si scurisce, il pannello sale di 24 px e si raddrizza.
+   Solo `transform` e `opacity`, riempimento SOLO all'indietro: finita l'entrata non resta nessun
+   `transform`, altrimenti i menu `fixed` dentro la finestra si aprirebbero nel posto sbagliato.
+   La chiusura non è animata. */
+
+.sfondo { animation: scurisce 0.2s linear backwards; }
+@keyframes scurisce {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+.entra { animation: sale 0.35s linear backwards; }
+/* `molla` del motore: 1 − e^(−6,2x)·cos(9,5x)·(1−x), presa in otto punti; l'inclinazione si
+   raddrizza con la stessa curva ma senza superare la posa (`k01`, come nella scena `finestra`). */
+@keyframes sale {
+  0% { transform: translateY(24px) skewX(-2deg); }
+  12.5% { transform: translateY(3.6px) skewX(-0.3deg); }
+  25% { transform: translateY(-2.6px); }
+  37.5% { transform: translateY(-1.3px); }
+  50% { transform: translateY(0); }
+  62.5% { transform: translateY(0.2px); }
+  75% { transform: translateY(0); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sfondo, .entra { animation: none; }
+}
