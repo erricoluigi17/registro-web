@@ -357,7 +357,7 @@ describe('certificato medico', () => {
     apri.mockResolvedValue({ esito: 'non-riuscito', motivo: 'plugin-assenti:filesystem|link-non-condivisibile' });
     fireEvent.click(await ancoraCertificato());
 
-    await waitFor(() => expect(toast).toHaveBeenCalledWith(itServizi.modulisticaDocumentoNonApribile));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(itServizi.modulisticaDocumentoNonApribile, 'errore'));
   });
 
   it('APP: doppio tocco mentre il certificato è in volo → UNA sola apertura, niente toast falso', async () => {

@@ -14,6 +14,7 @@ import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioErrore } from '@/lib/ui/esito-fetch';
 import { scadenzaLeggibile } from '@/components/features/avvisi/dettaglio/scadenza-leggibile';
 import { formattaIstante } from '@/i18n/config';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 // Bacheca avvisi nel cockpit: lista full-width; il dettaglio/monitoraggio apre
 // a tutta area su /admin/avvisi/[id] (niente più drawer laterale mobile).
@@ -73,6 +74,7 @@ function AdminAvvisiInner() {
 
     const [avvisi, setAvvisi] = useState<AvvisoStaff[]>([]);
     const [loading, setLoading] = useState(true);
+    const entrata = useEntrata(!loading);
     const [showForm, setShowForm] = useState(false);
     const [editingAvviso, setEditingAvviso] = useState<Avviso | null>(null);
     const [scuole, setScuole] = useState<ScuolaScoped[]>([]);
@@ -381,7 +383,7 @@ function AdminAvvisiInner() {
                                     <th className={TH}></th>
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody className={entrata}>
                                 {avvisiFiltrati.map(a => (
                                     <tr key={a.id} className={`${TROW} cursor-pointer`} onClick={() => openDetail(a.id)}>
                                         <td className={TD}>

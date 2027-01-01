@@ -125,13 +125,13 @@ export function Avviso(p: { messaggio: string | null; tipo: TipoAvviso }): JSX.E
 ```
 `fatto`: verde con spunta, `role="status"`. `errore`: rosso con «!», `role="alert"`. `nota`: verde col solo puntino, `role="status"`.
 
-- [ ] **Passo 1 — test che falliscono:** i tre tipi con ruolo e icona; `errore` non contiene una spunta; `tipo` è obbligatorio. In ogni
+- [x] **Passo 1 — test che falliscono:** i tre tipi con ruolo e icona; `errore` non contiene una spunta; `tipo` è obbligatorio. In ogni
   schermata: il messaggio di un salvataggio fallito è di tipo `errore`.
-- [ ] **Passo 2 —** esegui. Atteso: falliscono.
-- [ ] **Passo 3 —** un solo posto per tutti: in basso al centro, sopra la barra del menu e la zona di sicurezza del telefono, `z-[130]`, cioè sopra le
+- [x] **Passo 2 —** esegui. Atteso: falliscono.
+- [x] **Passo 3 —** un solo posto per tutti: in basso al centro, sopra la barra del menu e la zona di sicurezza del telefono, `z-[130]`, cioè sopra le
   finestre. I tempi di ogni schermata restano (da 2,5 a 4,5 s). Ogni chiamata dichiara il tipo leggendo **l'esito**, non il testo; un
   successo parziale è `nota`.
-- [ ] **Passo 4 —** esegui, e aggiorna il lock delle superfici fisse (`AvvisoForm-a11y-modale.test.tsx`). **Passo 5 —** commit
+- [x] **Passo 4 —** esegui, e aggiorna il lock delle superfici fisse (`AvvisoForm-a11y-modale.test.tsx`). **Passo 5 —** commit
   `feat(marchio): un solo messaggio a comparsa`.
 
 ### Compito 7: l'elenco che entra
@@ -141,11 +141,11 @@ export function Avviso(p: { messaggio: string | null; tipo: TipoAvviso }): JSX.E
 
 **Interfaccia:** `useEntrata(pronto: boolean): string`, la classe da mettere sul contenitore: piena al primo `pronto`, vuota dopo 1 s.
 
-- [ ] **Passo 1 — test che falliscono:** classe presente al primo caricamento; assente dopo un filtro, un aggiornamento automatico o una
+- [x] **Passo 1 — test che falliscono:** classe presente al primo caricamento; assente dopo un filtro, un aggiornamento automatico o una
   riga nuova; il foglio di stile muove solo `:nth-child(-n + 8)`.
-- [ ] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** righe che salgono di 12 px, 0,35 s, una ogni 0,04 s: tutto finito in 0,65 s. Dove oggi c'è una
+- [x] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** righe che salgono di 12 px, 0,35 s, una ogni 0,04 s: tutto finito in 0,65 s. Dove oggi c'è una
   dissolvenza di `framer-motion` sulle stesse righe, si toglie: mai due insieme.
-- [ ] **Passo 4 —** esegui. **Passo 5 —** commit `feat(marchio): elenchi`.
+- [x] **Passo 4 —** esegui. **Passo 5 —** commit `feat(marchio): elenchi`.
 
 ### Compito 8: un passo alla volta
 
@@ -155,10 +155,10 @@ e anagrafica del personale), `parent/forms/WizardContainer.tsx:222`.
 **Interfaccia:** `Passi({ totale, corrente }: { totale: number; corrente: number })`, `corrente` da 0. Fino a 6 passi: cerchi con spunta e
 puntino che salta al prossimo. Più di 6: la barra di oggi, col puntino in punta.
 
-- [ ] **Passo 1 — test che falliscono:** 4 passi, 4 cerchi, i precedenti con la spunta; 7 passi, la barra; tornando indietro la spunta
+- [x] **Passo 1 — test che falliscono:** 4 passi, 4 cerchi, i precedenti con la spunta; 7 passi, la barra; tornando indietro la spunta
   sparisce; 0 passi non divide per zero. In ogni modulo: «Avanti» cambia passo anche se l'animazione non parte mai.
-- [ ] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** scrivi e sostituisci; `aria-hidden` sul disegno, il testo «Passo 2 di 5» resta dove c'è.
-- [ ] **Passo 4 —** esegui i test dei quattro moduli. **Passo 5 —** commit `feat(marchio): passi`.
+- [x] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** scrivi e sostituisci; `aria-hidden` sul disegno, il testo «Passo 2 di 5» resta dove c'è.
+- [x] **Passo 4 —** esegui i test dei quattro moduli. **Passo 5 —** commit `feat(marchio): passi`.
 
 ### Compito 9: appello e chat
 

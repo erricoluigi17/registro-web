@@ -2,7 +2,7 @@
 
 import { Suspense } from 'react';
 import { useTranslations } from 'next-intl';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import { Plus, ListTodo, CheckSquare, History, CheckCircle, Eye } from 'lucide-react';
 import { PageHeaderCard } from '@/components/ui/PageHeaderCard';
 import { Btn } from '@/components/ui/Btn';
@@ -11,7 +11,9 @@ import { TaskForm } from '@/components/features/teacher/tasks/TaskForm';
 import { TaskEditModal } from '@/components/features/teacher/tasks/TaskEditModal';
 import { TaskResolutionModal } from '@/components/features/teacher/tasks/TaskResolutionModal';
 import { useTasks, type TasksTab } from '@/components/features/teacher/tasks/useTasks';
+import { Avviso } from '@/components/marchio/Avviso';
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
+import { useEntrata } from '@/lib/marchio/use-entrata';
 
 function TeacherTasksContent() {
     const tr = useTranslations('teacherTasks');
@@ -26,6 +28,7 @@ function TeacherTasksContent() {
         markTaskReadLocally, handleTakeCharge, handleConfirmResolution, handleCreateTask,
         handleSaveEdit, handleDeleteTask, handleResolveSubtask, handleUpdateSubtasks,
     } = t;
+    const entrata = useEntrata(!loading);
 
     return (
         <div className={`${COLONNA_DOCENTE} px-4 pt-5`}>
@@ -110,12 +113,11 @@ function TeacherTasksContent() {
 
             {/* Tasks List */}
             {!loading && teacherId && tasks.length > 0 && (
-                <div className="space-y-4">
-                    {tasks.map((task, idx) => (
+                <div className={`space-y-4 ${entrata}`}>
+                    {tasks.map((task) => (
                         <TaskCard
                             key={task.id}
                             task={task}
-                            index={idx}
                             currentUserId={teacherId}
                             currentUserName={currentUserName}
                             currentUserRole={userRole}
@@ -180,18 +182,7 @@ function TeacherTasksContent() {
             </AnimatePresence>
 
             {/* Toast */}
-            <AnimatePresence>
-                {showToast && (
-                    <motion.div
-                        initial={{ opacity: 0, y: -20, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: -10, scale: 0.95 }}
-                        className={`fixed top-6 left-1/2 -translate-x-1/2 z-[60] font-maven font-semibold px-6 py-3 rounded-2xl shadow-xl flex items-center gap-2 ${toastType === 'error' ? 'bg-kidville-error text-white' : 'bg-kidville-green text-white'}`}
-                    >
-                        {showToast}
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            <Avviso messaggio={showToast} tipo={toastType} />
         </div>
     );
 }

@@ -25,6 +25,7 @@ import { normalizzaProvincia } from '@/lib/anagrafiche/province'
 import { EMAIL_RIPETUTA_FRA_GENITORI, indiciEmailRipetute } from '@/lib/iscrizioni/email-genitori'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import type { FormField, EnrollmentSubmissionData } from '@/types/database.types'
+import { Passi } from '@/components/marchio/Passi'
 
 const UPLOAD_ENDPOINT = '/api/iscrizione/upload'
 
@@ -351,7 +352,6 @@ export function EnrollmentWizard({ scuolaId = null }: { scuolaId?: string | null
 
   const current = steps[Math.min(step, steps.length - 1)]
   const isLast = step === steps.length - 1
-  const progress = ((step + 1) / steps.length) * 100
 
   // Campi (namespacizzati) dell'istanza corrente. Le pagine bambino/adulto sono
   // template RIPETIBILI: ogni figlio/adulto ha i propri campi `children.i.*` /
@@ -668,15 +668,8 @@ export function EnrollmentWizard({ scuolaId = null }: { scuolaId?: string | null
     // `bg-kidville-cream`/`bg-white`, il cui hex `@theme inline` ha già inlinato:
     // le regole per-superficie in globals.css sono l'unico modo di raggiungerlo.
     <div className="kv-public min-h-screen flex flex-col bg-kidville-cream text-kidville-ink">
-      {/* Progress bar */}
-      <div className="h-1 w-full bg-kidville-cream-dark">
-        <motion.div
-          className="h-full bg-kidville-green"
-          initial={false}
-          animate={{ width: `${progress}%` }}
-          transition={{ type: 'spring', damping: 30, stiffness: 200 }}
-        />
-      </div>
+      {/* A che punto si è */}
+      <Passi totale={steps.length} corrente={Math.min(step, steps.length - 1)} />
 
       <div className="flex-1 w-full max-w-2xl mx-auto px-5 py-8 flex flex-col">
         {/*

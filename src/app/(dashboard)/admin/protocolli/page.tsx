@@ -42,6 +42,7 @@ import { cx } from '@/lib/ui/cx';
 import { apriDocumento } from '@/lib/native/scarica';
 import { avvisoDocumento, baseNomeProtocollo, esportaDocumento, nomeFileProtocollo, type AvvisoDocumento } from '@/lib/ui/documento-segreteria';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
 
 // Traduttore next-intl passato agli helper fuori dai componenti (stesso pattern
 // del resto del repo): il tipo del valore di ritorno di useTranslations.
@@ -235,7 +236,8 @@ function ProtocolliInner() {
   const [dettaglioId, setDettaglioId] = useState<string | null>(null);
 
   const [toast, setToast] = useState('');
-  const mostraToast = useCallback((msg: string) => { setToast(msg); traPoco(() => setToast(''), 3500); }, [traPoco]);
+  const [tipoToast, setTipoToast] = useState<TipoAvviso>('nota');
+  const mostraToast = useCallback((msg: string, tipo: TipoAvviso) => { setToast(msg); setTipoToast(tipo); traPoco(() => setToast(''), 3500); }, [traPoco]);
 
   const filtriQuery = useMemo(() => {
     const p = new URLSearchParams();
@@ -294,7 +296,7 @@ function ProtocolliInner() {
       etichetta: 'protocolli-export',
     }).then((esito) => {
       const avviso = avvisoDocumento(esito);
-      if (avviso) mostraToast(testoAvvisoProt(t, avviso));
+      if (avviso) mostraToast(testoAvvisoProt(t, avviso), 'errore');
     });
   };
 
@@ -429,7 +431,7 @@ function ProtocolliInner() {
                           const avviso = res?.data?.url
                             ? await apriFileProtocollo(res.data.url, nomeFileProtocollo(numeroFmt(r.numero, r.anno)), MIME_PDF, t('protBtnTimbrato'), 'protocollo-timbrato')
                             : 'riprova';
-                          if (avviso) mostraToast(testoAvvisoProt(t, avviso));
+                          if (avviso) mostraToast(testoAvvisoProt(t, avviso), 'errore');
                         }}
                       >
                         <Download size={13} /> {t('protBtnTimbrato')}
@@ -483,14 +485,8 @@ function ProtocolliInner() {
         />
       )}
 
-      {toast && (
-        // `role="status"` (live region cortese): il messaggio a comparsa è
-        // l'UNICO riscontro di download fallito, annullamento e sostituzione.
-        // Senza, chi usa uno screen reader vede l'operazione sparire in silenzio.
-        <div role="status" className="fixed bottom-5 right-5 z-[120] rounded-card bg-kidville-green px-4 py-3 font-maven text-sm font-semibold text-kidville-white shadow-lg">
-          {toast}
-        </div>
-      )}
+      {/* Errore = `role="alert"`, il resto = `role="status"`: è spesso l'UNICO riscontro di un'operazione. */}
+      <Avviso messaggio={toast || null} tipo={tipoToast} />
     </CockpitPage>
   );
 }
@@ -810,7 +806,7 @@ function NuovoProtocolloDrawer({ userId, categorie, recenti, onClose, onFatto }:
 
 // ============================ Drawer: Genera documento ============================
 function GeneraDocumentoDrawer({ userId, onClose, onFatto, mostraToast }: {
-  userId: string | null; onClose: () => void; onFatto: () => void; mostraToast: (m: string) => void;
+  userId: string | null; onClose: () => void; onFatto: () => void; mostraToast: (m: string, tipo: TipoAvviso) => void;
 }) {
   const t = useTranslations('adminAltro');
   const [tipoDoc, setTipoDoc] = useState('frequenza');
@@ -882,7 +878,7 @@ function GeneraDocumentoDrawer({ userId, onClose, onFatto, mostraToast }: {
     const d = res.data as { numeroFormattato: string; downloadTimbrato: string | null };
     setEsito(d);
     onFatto();
-    mostraToast(t('protToastProtocollato', { numero: d.numeroFormattato }));
+    mostraToast(t('protToastProtocollato', { numero: d.numeroFormattato }), 'fatto');
   };
 
   return (
@@ -902,7 +898,7 @@ function GeneraDocumentoDrawer({ userId, onClose, onFatto, mostraToast }: {
                 const url = esito.downloadTimbrato;
                 if (!url) return;
                 void apriFileProtocollo(url, nomeFileProtocollo(esito.numeroFormattato), MIME_PDF, t('protScaricaTimbrato'), 'protocollo-timbrato')
-                  .then((avviso) => { if (avviso) mostraToast(testoAvvisoProt(t, avviso)); });
+                  .then((avviso) => { if (avviso) mostraToast(testoAvvisoProt(t, avviso), 'errore'); });
               }}
             >
               <Download size={16} /> {t('protScaricaTimbrato')}
@@ -983,7 +979,7 @@ function GeneraDocumentoDrawer({ userId, onClose, onFatto, mostraToast }: {
 
 // ============================ Drawer: Titolario (categorie) ============================
 function TitolarioDrawer({ userId, categorie, onClose, onChange, mostraToast }: {
-  userId: string | null; categorie: Categoria[]; onClose: () => void; onChange: () => void; mostraToast: (m: string) => void;
+  userId: string | null; categorie: Categoria[]; onClose: () => void; onChange: () => void; mostraToast: (m: string, tipo: TipoAvviso) => void;
 }) {
   const t = useTranslations('adminAltro');
   const [nuovo, setNuovo] = useState('');
@@ -994,7 +990,7 @@ function TitolarioDrawer({ userId, categorie, onClose, onChange, mostraToast }: 
     setBusy(true);
     const res = await jsend(t, userId, 'categorie', 'POST', { nome: nuovo.trim() });
     setBusy(false);
-    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('errore')}`); return; }
+    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('errore')}`, 'errore'); return; }
     setNuovo('');
     onChange();
   };
@@ -1014,7 +1010,7 @@ function TitolarioDrawer({ userId, categorie, onClose, onChange, mostraToast }: 
 }
 
 function RigaCategoria({ userId, categoria, onChange, mostraToast }: {
-  userId: string | null; categoria: Categoria; onChange: () => void; mostraToast: (m: string) => void;
+  userId: string | null; categoria: Categoria; onChange: () => void; mostraToast: (m: string, tipo: TipoAvviso) => void;
 }) {
   const traPoco = useTimerSmontaggio();
   const t = useTranslations('adminAltro');
@@ -1026,7 +1022,7 @@ function RigaCategoria({ userId, categoria, onChange, mostraToast }: {
     setBusy(true);
     const res = await jsend(t, userId, 'categorie', 'PATCH', { id: categoria.id, ...patch });
     setBusy(false);
-    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('errore')}`); return; }
+    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('errore')}`, 'errore'); return; }
     setSalvato(true); traPoco(() => setSalvato(false), 1600);
     onChange();
   };
@@ -1045,7 +1041,7 @@ function RigaCategoria({ userId, categoria, onChange, mostraToast }: {
 // ============================ Drawer: Dettaglio ============================
 function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onChange, mostraToast }: {
   userId: string | null; id: string; isAdmin: boolean; categorie: Categoria[];
-  onApri: (id: string) => void; onClose: () => void; onChange: () => void; mostraToast: (m: string) => void;
+  onApri: (id: string) => void; onClose: () => void; onChange: () => void; mostraToast: (m: string, tipo: TipoAvviso) => void;
 }) {
   const traPoco = useTimerSmontaggio();
   const t = useTranslations('adminAltro');
@@ -1085,7 +1081,7 @@ function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onCh
   const scarica = async (versione: 'originale' | 'timbrato' | 'allegato', allegatoId?: string) => {
     const extra = allegatoId ? `&allegatoId=${allegatoId}` : '';
     const res = await jfull<{ data?: { url: string } }>(userId, `file?id=${id}&versione=${versione}${extra}`);
-    if (!res?.data?.url) { mostraToast(t('protDownloadFallito')); return; }
+    if (!res?.data?.url) { mostraToast(t('protDownloadFallito'), 'errore'); return; }
     // Il nome sul dispositivo è quello che la route mette nel download firmato.
     const base = (rec ? baseNomeProtocollo(numeroFmt(rec.numero, rec.anno)) : null) ?? 'protocollo';
     const allegato = allegatoId ? (rec?.allegati ?? []).find((al) => al.id === allegatoId) : undefined;
@@ -1094,24 +1090,24 @@ function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onCh
       : versione === 'originale' ? [rec?.file_nome_originale ?? `${base}-originale`, null, t('protOriginale')]
       : [allegato?.nome ?? `${base}-allegato`, allegato?.mime ?? null, t('protTitle')];
     const avviso = await apriFileProtocollo(res.data.url, nomeFile, mime, titolo, `protocollo-${versione}`);
-    if (avviso) mostraToast(testoAvvisoProt(t, avviso));
+    if (avviso) mostraToast(testoAvvisoProt(t, avviso), 'errore');
   };
 
   const verificaIntegrita = async () => {
     setBusy(true);
     const res = await jsend(t, userId, 'verifica', 'POST', { id });
     setBusy(false);
-    if (!res.ok || !res.data) { mostraToast(`❌ ${res.error ?? t('protVerificaFallita')}`); return; }
+    if (!res.ok || !res.data) { mostraToast(`❌ ${res.error ?? t('protVerificaFallita')}`, 'errore'); return; }
     setVerifica(res.data as { integro: boolean });
   };
 
   const annulla = async () => {
-    if (motivo.trim().length < 3) { mostraToast(t('protScriviMotivo')); return; }
+    if (motivo.trim().length < 3) { mostraToast(t('protScriviMotivo'), 'errore'); return; }
     setBusy(true);
     const res = await jsend(t, userId, '', 'PATCH', { id, azione: 'annulla', motivo: motivo.trim() });
     setBusy(false);
-    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('protAnnullamentoFallito')}`); return; }
-    mostraToast(t('protRegistrazioneAnnullata'));
+    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('protAnnullamentoFallito')}`, 'errore'); return; }
+    mostraToast(t('protRegistrazioneAnnullata'), 'fatto');
     onChange();
     void carica();
   };
@@ -1122,8 +1118,8 @@ function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onCh
     setBusy(true);
     const res = await jsend(t, userId, `?id=${id}`, 'DELETE');
     setBusy(false);
-    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('protEliminazioneFallita')}`); return; }
-    mostraToast(t('protRegistrazioneEliminata'));
+    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('protEliminazioneFallita')}`, 'errore'); return; }
+    mostraToast(t('protRegistrazioneEliminata'), 'fatto');
     onChange();
     onClose();
   };
@@ -1135,12 +1131,12 @@ function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onCh
     setSostituendo(true);
     try {
       const up = await caricaSuStaging(t, userId, file, 'principale');
-      if ('error' in up) { mostraToast(`❌ ${up.error}`); return; }
+      if ('error' in up) { mostraToast(`❌ ${up.error}`, 'errore'); return; }
       const res = await jsend(t, userId, 'rettifica', 'POST', {
         id, stagingPath: up.path, nomeFile: file.name, mime: mimeDaFile(file),
       });
-      if (!res.ok) { mostraToast(`❌ ${res.error ?? t('protSostituzioneFallita')}`); return; }
-      mostraToast(t('protDocSostituito', { numero: numeroFmt(rec.numero, rec.anno) }));
+      if (!res.ok) { mostraToast(`❌ ${res.error ?? t('protSostituzioneFallita')}`, 'errore'); return; }
+      mostraToast(t('protDocSostituito', { numero: numeroFmt(rec.numero, rec.anno) }), 'fatto');
       onChange();
       void carica();
     } finally {
@@ -1179,8 +1175,8 @@ function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onCh
     setBusy(true);
     const res = await jsend(t, userId, 'rettifica', 'POST', body);
     setBusy(false);
-    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('protRettificaFallita')}`); return; }
-    mostraToast(t('protDatiRettificati'));
+    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('protRettificaFallita')}`, 'errore'); return; }
+    mostraToast(t('protDatiRettificati'), 'fatto');
     setInEdit(false);
     onChange();
     void carica();
@@ -1190,7 +1186,7 @@ function DettaglioDrawer({ userId, id, isAdmin, categorie, onApri, onClose, onCh
     setBusy(true);
     const res = await jsend(t, userId, '', 'PATCH', { id, azione: 'aggiorna', ...patch });
     setBusy(false);
-    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('protSalvataggioFallito')}`); return; }
+    if (!res.ok) { mostraToast(`❌ ${res.error ?? t('protSalvataggioFallito')}`, 'errore'); return; }
     if (patch.noteInterne !== undefined) { setNoteSalvate(true); traPoco(() => setNoteSalvate(false), 1600); }
     onChange();
     void carica();

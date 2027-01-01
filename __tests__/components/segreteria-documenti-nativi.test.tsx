@@ -235,8 +235,8 @@ describe('Protocolli · export e PDF dall\'helper', () => {
     await apriRegistro()
     fireEvent.click(screen.getByRole('button', { name: new RegExp(itAltro.protBtnExcel, 'i') }))
     expect(h.scaricaDocumento).toHaveBeenCalledTimes(1)
-    expect(await screen.findByRole('status')).toHaveTextContent(itAltro.protAggiornaApp)
-    expect(screen.getByRole('status')).not.toHaveTextContent(itAltro.protDownloadFallito)
+    expect(await screen.findByRole('alert')).toHaveTextContent(itAltro.protAggiornaApp)
+    expect(screen.getByRole('alert')).not.toHaveTextContent(itAltro.protDownloadFallito)
   })
 
   it('APP: un esito da riprovare (500) resta «download non riuscito», non «aggiorna»', async () => {
@@ -244,8 +244,8 @@ describe('Protocolli · export e PDF dall\'helper', () => {
     h.scaricaDocumento.mockResolvedValue({ esito: 'non-riuscito', motivo: 'http-500' })
     await apriRegistro()
     fireEvent.click(screen.getByRole('button', { name: new RegExp(itAltro.protBtnPdfRegistro, 'i') }))
-    expect(await screen.findByRole('status')).toHaveTextContent(itAltro.protDownloadFallito)
-    expect(screen.getByRole('status')).not.toHaveTextContent(itAltro.protAggiornaApp)
+    expect(await screen.findByRole('alert')).toHaveTextContent(itAltro.protDownloadFallito)
+    expect(screen.getByRole('alert')).not.toHaveTextContent(itAltro.protAggiornaApp)
   })
 
   it('«Timbrato» della riga sul binario 1.0: «aggiorna l\'app»', async () => {
@@ -253,8 +253,8 @@ describe('Protocolli · export e PDF dall\'helper', () => {
     const { container } = await apriRegistro()
     const riga = container.querySelector('tbody tr') as HTMLElement
     fireEvent.click(within(riga).getByRole('button', { name: new RegExp(itAltro.protBtnTimbrato, 'i') }))
-    expect(await screen.findByRole('status')).toHaveTextContent(itAltro.protAggiornaApp)
-    expect(screen.getByRole('status')).not.toHaveTextContent(itAltro.protDownloadFallito)
+    expect(await screen.findByRole('alert')).toHaveTextContent(itAltro.protAggiornaApp)
+    expect(screen.getByRole('alert')).not.toHaveTextContent(itAltro.protDownloadFallito)
   })
 
   it('«Timbrato» della riga apre l\'URL FIRMATO dato dalla route, col nome del registro', async () => {
@@ -276,6 +276,7 @@ describe('Protocolli · export e PDF dall\'helper', () => {
     await act(async () => { await h.apriDocumento.mock.results[0].value })
     await assesta()
     expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(finestra).not.toHaveBeenCalled()
   })
 
@@ -284,7 +285,7 @@ describe('Protocolli · export e PDF dall\'helper', () => {
     const { container } = await apriRegistro()
     const riga = container.querySelector('tbody tr') as HTMLElement
     fireEvent.click(within(riga).getByRole('button', { name: new RegExp(itAltro.protBtnTimbrato, 'i') }))
-    expect(await screen.findByRole('status')).toHaveTextContent(itAltro.protDownloadFallito)
+    expect(await screen.findByRole('alert')).toHaveTextContent(itAltro.protDownloadFallito)
   })
 
   it('nel dettaglio «Originale» e l\'allegato portano il LORO nome e il LORO tipo', async () => {
@@ -403,7 +404,7 @@ describe('Protocolli · «Scarica il PDF timbrato» a fine drawer', () => {
     expect(h.apriDocumento.mock.calls[0][0]).toMatchObject({
       sorgente: FIRMATO, nomeFile: 'Prot-0000042-2026.pdf', mime: 'application/pdf', etichetta: 'protocollo-timbrato',
     })
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(itAltro.protDownloadFallito))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(itAltro.protDownloadFallito))
     expect(finestra).not.toHaveBeenCalled()
   })
 })

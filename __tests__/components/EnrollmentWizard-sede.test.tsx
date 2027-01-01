@@ -439,3 +439,20 @@ describe('EnrollmentWizard — passo 0: scelta della sede', () => {
     expect((radio as HTMLInputElement).checked).toBe(true)
   })
 })
+
+/** L'indice (da 0) del cerchio corrente nel disegno dei passi. Il disegno non decide mai l'avanzamento. */
+const passoCorrente = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-passi] [data-passo]')].findIndex((e) => e.dataset.passo === 'corrente')
+
+describe('EnrollmentWizard — il disegno dei passi', () => {
+  it('«Avanti» porta il puntino al passo dopo anche se nessuna animazione parte', async () => {
+    mockFetch([ALFA, BETA, GAMMA])
+    render(<EnrollmentWizard />)
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Kidville Beta' })).toBeInTheDocument())
+    expect(passoCorrente()).toBe(0)
+    fireEvent.click(screen.getByRole('radio', { name: 'Kidville Beta' }))
+    fireEvent.click(screen.getByRole('button', { name: /avanti/i }))
+    await waitFor(() => expect(screen.getByPlaceholderText('Nome bimbo')).toBeInTheDocument())
+    expect(passoCorrente()).toBe(1)
+  })
+})

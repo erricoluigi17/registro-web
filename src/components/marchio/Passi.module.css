@@ -1,0 +1,33 @@
+/* Il puntino salta dal passo di prima (`--da`, in px) a quello nuovo, con un arco. */
+.salta { animation: salta 0.42s linear backwards; }
+@keyframes salta {
+  0% { transform: translate(var(--da), 0); }
+  25% { transform: translate(calc(var(--da) * 0.75), -10px); }
+  50% { transform: translate(calc(var(--da) * 0.5), -14px); }
+  75% { transform: translate(calc(var(--da) * 0.25), -10px); }
+  100% { transform: none; }
+}
+
+/* La spunta entra con la molla di `movimento.ts`, campionata in otto pose. */
+.segno { animation: segno 0.45s 0.1s linear backwards; }
+@keyframes segno {
+  0% { transform: scale(0); }
+  12.5% { transform: scale(0.85); }
+  25% { transform: scale(1.11); }
+  37.5% { transform: scale(1.056); }
+  50% { transform: scale(0.999); }
+  62.5% { transform: scale(0.993); }
+  75% { transform: scale(0.998); }
+  100% { transform: none; }
+}
+
+/* Il trattino fra due passi si riempie da sinistra. */
+.riempi { animation: riempi 0.35s 0.1s linear backwards; }
+@keyframes riempi {
+  0% { transform: translateX(-100%); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .salta, .segno, .riempi { animation: none; }
+}

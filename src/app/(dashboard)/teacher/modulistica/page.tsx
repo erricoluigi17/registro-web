@@ -12,6 +12,7 @@ import { PannelloCertificatiMedici } from '@/components/features/teacher/Pannell
 import type { ModuloSelezionabile } from '@/components/features/teacher/filtri-modulistica';
 import { COLONNA_DOCENTE } from '@/lib/ui/larghezza-pagina';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
+import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
 
 interface FormTemplate {
   id: string;
@@ -67,6 +68,7 @@ function ContenutoModulistica() {
   const [sezioneDeiModuli, setSezioneDeiModuli] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'semaforo' | 'medici'>('semaforo');
   const [toast, setToast] = useState('');
+  const [tipoToast, setTipoToast] = useState<TipoAvviso>('nota');
 
   // Sezione reale del docente (niente 'Girasoli' cablato): da educator-sections.
   useEffect(() => {
@@ -122,8 +124,9 @@ function ContenutoModulistica() {
     void caricaModuli();
   }, [caricaModuli]);
 
-  const mostraToast = (messaggio: string) => {
+  const mostraToast = (messaggio: string, tipo: TipoAvviso) => {
     setToast(messaggio);
+    setTipoToast(tipo);
     traPoco(() => setToast(''), 3000);
   };
 
@@ -181,27 +184,15 @@ function ContenutoModulistica() {
         />
       )}
 
-      {/* Toast */}
-      {toast && (
-        <div className="animate-slideIn fixed bottom-6 right-6 z-[60] flex items-center gap-3 rounded-2xl bg-kidville-green px-6 py-4 font-maven font-semibold text-white shadow-2xl">
-          {toast}
-        </div>
-      )}
+      <Avviso messaggio={toast || null} tipo={tipoToast} />
 
       <style jsx global>{`
         @keyframes fadeIn {
           from { opacity: 0; }
           to { opacity: 1; }
         }
-        @keyframes slideIn {
-          from { transform: translateX(100%); opacity: 0; }
-          to { transform: translateX(0); opacity: 1; }
-        }
         .animate-fadeIn {
           animation: fadeIn 0.2s ease-out forwards;
-        }
-        .animate-slideIn {
-          animation: slideIn 0.3s ease-out forwards;
         }
       `}</style>
     </div>

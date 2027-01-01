@@ -237,3 +237,18 @@ describe('AnagraficaPersonaleWizard — la sede nel riepilogo, e il rifiuto del 
     expect(messaggi.some((m) => m.startsWith('candidatura-'))).toBe(false)
   })
 })
+
+/** L'indice (da 0) del cerchio corrente nel disegno dei passi. Il disegno non decide mai l'avanzamento. */
+const passoCorrente = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-passi] [data-passo]')].findIndex((e) => e.dataset.passo === 'corrente')
+
+describe('AnagraficaPersonaleWizard — il disegno dei passi', () => {
+  it('«Avanti» porta il puntino al passo dopo anche se nessuna animazione parte', async () => {
+    montaConRete(reteFinta({ sedi: [{ tipo: 'ok', sedi: [GAMMA] }] }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Kidville/ })).toBeInTheDocument())
+    expect(passoCorrente()).toBe(0)
+    avanti()
+    await waitFor(() => expect(screen.getByPlaceholderText(PRIMO_CAMPO)).toBeInTheDocument())
+    expect(passoCorrente()).toBe(1)
+  })
+})

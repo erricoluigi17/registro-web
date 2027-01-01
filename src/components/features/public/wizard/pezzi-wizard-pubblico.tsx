@@ -3,6 +3,7 @@
 import type { ReactNode, Ref } from 'react'
 import { useTranslations } from 'next-intl'
 import { Sindaco } from '@/components/marchio/Sindaco'
+import { Passi } from '@/components/marchio/Passi'
 import type { FieldValues, UseFormRegister } from 'react-hook-form'
 import {
   AlertTriangle, ArrowLeft, ArrowRight, Check, ListChecks, Loader2,
@@ -67,7 +68,8 @@ import {
  */
 export function BarraAvanzamento({ indice, totale }: { indice: number; totale: number }) {
   const avanzamento = totale > 0 ? ((indice + 1) / totale) * 100 : 0
-  return (
+  // Fino a sei passi li disegna `Passi` coi cerchi; oltre, resta questa barra, col puntino in punta.
+  const barra = (
     /* ⚠️ L'ANELLO SULLA TRACCIA, ed è la stessa misura che i pallini qui sotto
        hanno già pagato — applicata allora ai pallini e non alla barra che sta
        sopra di loro. `bg-kidville-cream-dark` è elencata fra le classi che il
@@ -91,9 +93,12 @@ export function BarraAvanzamento({ indice, totale }: { indice: number; totale: n
         style={{ width: `${avanzamento}%` }}
       >
         <span aria-hidden="true" className="absolute right-0 top-0 h-full w-6 bg-kidville-yellow" />
+        <span aria-hidden="true" data-puntino="" className="absolute -top-0.5 right-0 h-2.5 w-2.5 rounded-pill bg-kidville-yellow ring-1 ring-kidville-green" />
       </div>
     </div>
   )
+
+  return <Passi totale={totale} corrente={indice} barra={barra} />
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
