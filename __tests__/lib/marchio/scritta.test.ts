@@ -73,7 +73,7 @@ describe('le scene della scritta', () => {
   it('persa: si ferma con la «v» caduta di lato', () => {
     const { durata, lettere } = SCENE.persa
     const [sposta, ruota] = funzioni(lettere(4, durata).transform)
-    expect(sposta.numeri[0]).toBeCloseTo(94, 1)
+    expect(sposta.numeri[0]).toBeCloseTo(67, 1)
     expect(ruota.numeri[0]).toBeCloseTo(400, 1)
   })
 })

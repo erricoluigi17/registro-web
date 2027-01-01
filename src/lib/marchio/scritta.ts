@@ -104,7 +104,8 @@ export const SCENE: Record<Scena, Copione> = {
     lettere: (i, t) => {
       if (i === 4) {
         const via = liscio(0.3, 1, t) ** 1.5
-        return mosso(`translate(${pc(via * 94)},${pc(-105 * gobba(0.3, 1.15, t))}) rotate(${gradi(via * 400)})`)
+        // 67 e non 94 come nel catalogo: la «v» si ferma accanto alla «e», e si vede anche sui telefoni stretti.
+        return mosso(`translate(${pc(via * 67)},${pc(-105 * gobba(0.3, 1.15, t))}) rotate(${gradi(via * 400)})`)
       }
       // Le due vicine si sporgono sul buco.
       if (i === 3 || i === 5) return mosso(`rotate(${gradi((i === 3 ? -5 : 5) * gobba(1, 1.9, t))})`)
