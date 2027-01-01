@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, ArrowLeft, Building2, GraduationCap, Loader2, Lock, Pencil, Plus, RotateCcw, Settings, User, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Building2, GraduationCap, Lock, Pencil, Plus, RotateCcw, Settings, User, X } from 'lucide-react';
 import { Scritta } from '@/components/marchio/Scritta';
 import { AlertTriangle, ArrowLeft, Building2, GraduationCap, Lock, Pencil, Plus, RotateCcw, Settings, User, X } from 'lucide-react';
 import { CockpitPage } from '@/components/ui/cockpit';

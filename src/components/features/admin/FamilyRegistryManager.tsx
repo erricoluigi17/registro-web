@@ -4,13 +4,13 @@ import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { motion } from 'framer-motion';
-import { User, Users, Plus, Heart, ShieldCheck, Trash2, Save, Loader2, CheckCircle2, XCircle, ArrowRight, RefreshCw } from 'lucide-react';
+import { User, Users, Plus, Heart, ShieldCheck, Trash2, Save, CheckCircle2, XCircle, ArrowRight, RefreshCw } from 'lucide-react';
 import { Scritta } from '@/components/marchio/Scritta';
 import { ScrollableStudentForm, type StudentFormHandle } from './ScrollableStudentForm';
 import { ScrollableAdultForm, type AdultFormHandle } from './ScrollableAdultForm';
 import { useTimerSmontaggio } from '@/lib/hooks/use-timer-smontaggio';
 import { Avviso, type TipoAvviso } from '@/components/marchio/Avviso';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { User, Users, Plus, Heart, ShieldCheck, Trash2, Save, CheckCircle2, XCircle, ArrowRight, RefreshCw } from 'lucide-react';
 import { Puntini } from '@/components/marchio/Puntini';
 

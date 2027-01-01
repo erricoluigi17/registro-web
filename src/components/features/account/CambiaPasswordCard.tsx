@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { AlertCircle, CheckCircle2, Loader2, Minus } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Minus } from 'lucide-react'
 import { Scritta } from '@/components/marchio/Scritta'
 import { AlertCircle, CheckCircle2, Minus, ShieldCheck } from 'lucide-react'
 import { Btn } from '@/components/ui/Btn'
