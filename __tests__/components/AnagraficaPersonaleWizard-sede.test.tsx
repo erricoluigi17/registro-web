@@ -96,17 +96,15 @@ describe('AnagraficaPersonaleWizard — il passo della sede c’è SEMPRE', () =
     await waitFor(() => expect(screen.getByPlaceholderText(PRIMO_CAMPO)).toBeInTheDocument())
   })
 
-  it('i passi sono SEI, e si contano sui pallini (non sulla frase, che qui non è resa)', async () => {
+  it('i passi sono SEI, e si contano sui cerchi (non sulla frase, che qui non è resa)', async () => {
     // ⚠️ Il mock di next-intl in `test/setup.ts` NON interpreta l'ICU: «Passo
     // {corrente} di {totale}» esce con i segnaposto dentro, e asserire su quel
-    // testo misurerebbe il mock invece del modulo. I pallini invece sono uno per
-    // passo, li disegna `ContatorePassi` e il loro numero È il numero dei passi.
+    // testo misurerebbe il mock invece del modulo. I cerchi invece sono uno per
+    // passo, li disegna `Passi` e il loro numero È il numero dei passi.
     montaConRete(reteFinta({ sedi: [{ tipo: 'ok', sedi: [GAMMA] }] }))
 
     await waitFor(() => expect(screen.getByRole('radio', { name: /Kidville/ })).toBeInTheDocument())
-    const contatore = document.getElementById('pers-passo-contatore') as HTMLElement
-    const pallini = contatore.querySelector('span[aria-hidden="true"]') as HTMLElement
-    expect(pallini.children).toHaveLength(6)
+    expect(document.querySelectorAll('[data-passo]')).toHaveLength(6)
   })
 })
 

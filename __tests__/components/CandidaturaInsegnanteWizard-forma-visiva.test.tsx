@@ -355,14 +355,12 @@ describe('CandidaturaInsegnanteWizard — un solo linguaggio per le card di scel
     expect(errore.getAttribute('class')).toContain('font-bold')
   })
 
-  it('i pallini dei passi ANCORA DA FARE hanno un anello, non solo un riempimento', async () => {
+  it('i cerchi dei passi ANCORA DA FARE hanno un anello, non solo un riempimento', async () => {
     mockSedi({ ok: true, sedi: [ALFA, BETA] })
     const { container } = render(<CandidaturaInsegnanteWizard />)
     await screen.findByRole('checkbox', { name: NOME_SEDE_A })
 
-    const pallini = [...container.querySelectorAll('span[aria-hidden="true"] > span')].filter((s) =>
-      (s.getAttribute('class') ?? '').includes('rounded-pill'),
-    )
+    const pallini = [...container.querySelectorAll('[data-passo]')]
     expect(pallini).toHaveLength(5)
     const daFare = pallini.slice(1)
     // In Alto Contrasto `bg-kidville-cream-dark` diventa bianco su bianco
