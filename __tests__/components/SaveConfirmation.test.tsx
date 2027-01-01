@@ -32,6 +32,12 @@ describe('SaveConfirmation', () => {
     expect(container.querySelectorAll('[data-particle]').length).toBe(0);
   });
 
+  it('SaveCelebration: il Sindaco festeggia e il messaggio è annunciato', () => {
+    const { container } = render(<SaveCelebration show message="Pasto prenotato" onDone={() => {}} />);
+    expect(container.querySelectorAll('[data-sindaco="festa"]')).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Pasto prenotato');
+  });
+
   it('richiama onDone allo scadere del timer (auto-dismiss)', () => {
     vi.useFakeTimers();
     const onDone = vi.fn();
