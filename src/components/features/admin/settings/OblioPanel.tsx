@@ -2,13 +2,15 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import { ShieldAlert, Loader2, Trash2, AlertTriangle, UserX } from 'lucide-react';
+import { ShieldAlert, Trash2, AlertTriangle, UserX } from 'lucide-react';
 import { SedeIcon } from '@/components/ui/SedeIcon';
 import { cx } from '@/lib/ui/cx';
 import { useSediAttive } from '@/lib/context/sede-context';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { AvvisoOblio, type ContiOblio, type StatoMisuraOblio } from './AvvisoOblio';
+import { Puntini } from '@/components/marchio/Puntini';
+import { Scheletro } from '@/components/marchio/Scheletro';
 
 interface Candidato {
   id: string;
@@ -221,7 +223,7 @@ export function OblioPanel({ userId }: { userId: string }) {
     }
   };
 
-  if (loading) return <div className="flex items-center gap-2 p-6 font-maven text-sm text-kidville-muted"><Loader2 className="animate-spin" size={16} /> {t('caricamento')}</div>;
+  if (loading) return <div className="space-y-3"><span className="sr-only">{t('caricamento')}</span>{[0, 1, 2].map((i) => <Scheletro key={i} className="h-14 rounded-xl" />)}</div>;
 
   const nomeConferma = dry?.nominativo_conferma ?? (target ? `${target.cognome} ${target.nome}`.toUpperCase() : '');
 
@@ -345,7 +347,7 @@ export function OblioPanel({ userId }: { userId: string }) {
                         modo di sapere che era lo stesso 3 e non 6. Il numero resta
                         dov'è nominato per quello che è. */}
                     {misura === 'in-corso' ? (
-                      <div className="flex items-center gap-2 py-3 font-maven text-sm text-kidville-muted"><Loader2 className="animate-spin" size={14} /> {t('oblioDryRun')}</div>
+                      <div className="flex items-center gap-2 py-3 font-maven text-sm text-kidville-muted"><Puntini /> {t('oblioDryRun')}</div>
                     ) : dry ? (
                       <div className="mb-4 space-y-1 rounded-xl bg-kidville-cream p-3.5 font-maven text-xs text-kidville-ink/80">
                         <div>{t('oblioAnagrafica')} <strong>{dry.alunno}</strong></div>

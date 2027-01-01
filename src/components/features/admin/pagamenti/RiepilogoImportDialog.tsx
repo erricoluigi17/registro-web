@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useDateFormat } from '@/lib/i18n/date';
-import { AlertTriangle, Layers, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Layers, X } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { MODAL_CARD_QUASI_SCHERMO, MODAL_SHADOW, INPUT, BTN_SECONDARY } from './ui';
 import { cx } from '@/lib/ui/cx';
 import { formatEuro } from '@/lib/format/valuta';
 import { logClient, nomeErrore } from '@/lib/logging/client';
 import { messaggioDaCorpo } from '@/lib/ui/esito-fetch';
+import { Puntini } from '@/components/marchio/Puntini';
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -465,7 +466,7 @@ export function RiepilogoImportDialog({ importId, userId, onChiudi, onAnnullato 
       <div data-testid="riepimp-corpo" className="min-h-0 flex-1 overflow-y-auto p-5">
         {caricando && (
           <p role="status" className="flex items-center gap-2 font-maven text-sm text-kidville-sub">
-            <Loader2 size={16} className="animate-spin" /> {t('riepImportCaricamento')}
+            <Puntini /> {t('riepImportCaricamento')}
           </p>
         )}
 
@@ -602,7 +603,7 @@ export function RiepilogoImportDialog({ importId, userId, onChiudi, onAnnullato 
               data-testid="riepimp-annulla"
               className={BTN_ROSSO}
             >
-              {inCorso ? <Loader2 size={15} className="animate-spin" /> : null}
+              {inCorso ? <Puntini className="mx-[calc(7.5px-0.8em)]" /> : null}
               {t('riepImportAnnullaTutti', { n: dati.n })}
             </button>
           )}
