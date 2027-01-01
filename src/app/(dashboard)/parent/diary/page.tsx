@@ -733,11 +733,9 @@ function ParentDiaryContent() {
             />
 
             {/* Indicatore offline: il diario del giorno viene dalla cache */}
-            {offline && !loading && (
-                <div className="mb-4 flex justify-center">
-                    <OfflineBadge />
-                </div>
-            )}
+            <div className={loading ? 'hidden' : 'mb-4 flex justify-center empty:hidden'}>
+                <OfflineBadge offline={offline} />
+            </div>
 
             {/* Navigazione giorno */}
             <div className="flex items-center justify-between mb-5 bg-white rounded-2xl border border-kidville-line shadow-sm px-4 py-3">

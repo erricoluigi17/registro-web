@@ -354,11 +354,9 @@ export function MensaCalendar({ userId, studentId }: Props) {
         </div>
       </div>
 
-      {menuOffline && !loading && (
-        <div className="mb-3 flex">
-          <OfflineBadge />
-        </div>
-      )}
+      <div className={loading ? 'hidden' : 'mb-3 flex empty:hidden'}>
+        <OfflineBadge offline={menuOffline} />
+      </div>
 
       {cutoffOra && !authError && (
         <div className="mb-3 px-3 py-2 rounded-xl bg-kidville-info-soft border border-kidville-info/20 font-maven text-xs text-kidville-info flex items-center gap-2">

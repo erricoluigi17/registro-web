@@ -176,11 +176,9 @@ function ParentAvvisiContent() {
             />
 
             {/* Indicatore offline: i dati vengono dall'ultima copia in cache */}
-            {offline && !loading && (
-                <div className="mb-4 flex justify-center">
-                    <OfflineBadge />
-                </div>
-            )}
+            <div className={loading ? 'hidden' : 'mb-4 flex justify-center empty:hidden'}>
+                <OfflineBadge offline={offline} />
+            </div>
 
             {/* Loading */}
             {loading && (
