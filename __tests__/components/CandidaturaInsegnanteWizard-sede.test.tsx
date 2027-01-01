@@ -1009,3 +1009,17 @@ describe('CandidaturaInsegnanteWizard — la scelta MULTIPLA delle sedi', () => 
     expect(screen.queryByText(itPublic.candSedeErrore)).toBeNull()
   })
 })
+
+describe('CandidaturaInsegnanteWizard — il disegno dei passi', () => {
+  it('«Avanti» cambia passo nel disegno anche se nessuna animazione parte', async () => {
+    mockSedi([{ tipo: 'ok', sedi: [ALFA, BETA, GAMMA] }])
+    render(<CandidaturaInsegnanteWizard />)
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: NOME_SEDE_B })).toBeInTheDocument())
+    const disegno = () => document.querySelector('[data-passi]')!.outerHTML
+    const prima = disegno()
+    fireEvent.click(screen.getByRole('checkbox', { name: NOME_SEDE_B }))
+    fireEvent.click(screen.getByRole('button', { name: itPublic.candAvanti }))
+    await waitFor(() => expect(screen.getByPlaceholderText(PRIMO_CAMPO)).toBeInTheDocument())
+    expect(disegno()).not.toBe(prima)
+  })
+})

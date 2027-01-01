@@ -15,6 +15,7 @@ import { validateField, isProvinceField } from '@/lib/forms/validate-fields'
 import { normalizzaProvincia } from '@/lib/anagrafiche/province'
 import { logClient, nomeErrore } from '@/lib/logging/client'
 import type { FormField, FormSchemaConfig, FormSubmissionData } from '@/types/database.types'
+import { Passi } from '@/components/marchio/Passi'
 
 interface Props {
   modelId: string
@@ -98,7 +99,6 @@ export function WizardContainer({
   }
 
   const isLast = step === pages.length - 1
-  const progress = pages.length > 0 ? ((step + 1) / pages.length) * 100 : 0
   const currentPage = pages[step]
 
   async function goNext() {
@@ -214,15 +214,8 @@ export function WizardContainer({
 
   return (
     <div className="min-h-screen flex flex-col bg-kidville-cream text-kidville-ink">
-      {/* Progress bar */}
-      <div className="h-1 w-full bg-kidville-cream-dark">
-        <motion.div
-          className="h-full bg-kidville-green"
-          initial={false}
-          animate={{ width: `${progress}%` }}
-          transition={{ type: 'spring', damping: 30, stiffness: 200 }}
-        />
-      </div>
+      {/* A che punto si è */}
+      <Passi totale={pages.length} corrente={done ? pages.length : step} />
 
       <div className="flex-1 w-full max-w-2xl mx-auto px-5 py-8 flex flex-col">
         {/* Header */}

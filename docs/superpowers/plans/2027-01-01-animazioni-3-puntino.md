@@ -155,10 +155,10 @@ e anagrafica del personale), `parent/forms/WizardContainer.tsx:222`.
 **Interfaccia:** `Passi({ totale, corrente }: { totale: number; corrente: number })`, `corrente` da 0. Fino a 6 passi: cerchi con spunta e
 puntino che salta al prossimo. Più di 6: la barra di oggi, col puntino in punta.
 
-- [ ] **Passo 1 — test che falliscono:** 4 passi, 4 cerchi, i precedenti con la spunta; 7 passi, la barra; tornando indietro la spunta
+- [x] **Passo 1 — test che falliscono:** 4 passi, 4 cerchi, i precedenti con la spunta; 7 passi, la barra; tornando indietro la spunta
   sparisce; 0 passi non divide per zero. In ogni modulo: «Avanti» cambia passo anche se l'animazione non parte mai.
-- [ ] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** scrivi e sostituisci; `aria-hidden` sul disegno, il testo «Passo 2 di 5» resta dove c'è.
-- [ ] **Passo 4 —** esegui i test dei quattro moduli. **Passo 5 —** commit `feat(marchio): passi`.
+- [x] **Passo 2 —** esegui. Atteso: fallisce. **Passo 3 —** scrivi e sostituisci; `aria-hidden` sul disegno, il testo «Passo 2 di 5» resta dove c'è.
+- [x] **Passo 4 —** esegui i test dei quattro moduli. **Passo 5 —** commit `feat(marchio): passi`.
 
 ### Compito 9: appello e chat
 
