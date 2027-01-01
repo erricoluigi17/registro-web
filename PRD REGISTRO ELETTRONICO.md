@@ -1,3 +1,23 @@
+## ✍️ Changelog — 2027-01-01 · Animazioni di marchio, seconda consegna: la scritta (ramo `animazioni-scritta`)
+
+**Stato.** 🟡 In attesa del sì del titolare. Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-2-scritta.md`. Seguono il puntino e le rotelline.
+
+**Perché.** Conferme, errori, pagine non trovate e caricamenti usavano icone generiche. Ora li racconta la scritta Kidville.
+
+**Cosa cambia.**
+- **Fatto:** la «v» diventa una spunta. Compare nei moduli, nel cambio password, nelle presenze, nei protocolli e nell'anagrafica famiglia, sempre **dopo** la risposta del server.
+- **Nessun risultato:** il puntino della «i» va a cercare lungo la scritta.
+- **Qualcosa è andato storto:** la «d» inciampa. Vale per la pagina d'errore, per gli elenchi non letti, per l'accesso negato e per la sessione scaduta. «Riprova» funziona subito.
+- **Pagina non trovata:** la «v» cade accanto alla «e».
+- **Video in caricamento:** la scritta si riempie con la percentuale vera; fra invio ed elaborazione riparte.
+- **Senza rete:** il puntino cerca il segnale, nell'avviso in alto, in `/offline` e nella pagina di riserva delle app. Al ritorno della connessione si legge «Di nuovo in linea» per due secondi.
+
+**Come è fatto.** `src/components/marchio/Scritta.tsx` e `SenzaRete.tsx`, scene in `src/lib/marchio/scritta.ts`, stesso motore del Sindaco. Le scene vanno una volta e si fermano; con «riduci movimento» si vede la posa finale. I disegni sono muti per chi usa la lettura dello schermo: il testo accanto resta. `public/sw.js` passa a `v23` perché la pagina `/offline` è cambiata. Ci sono anche i pezzi comuni delle prossime due consegne (`Puntini`, `Spunta`, `Scheletro`).
+
+**Test.** `__tests__/lib/marchio/` e `__tests__/components/marchio/`.
+
+**Prove.** Browser a 360, 390 e 1280 px, contrasto alto, «riduci movimento», rete staccata e riattaccata in `/offline`. Con il processore rallentato quattro volte nessun fotogramma oltre 33 millisecondi. **Non provato su un telefono vero**, né con un utente entrato davvero. La pagina di riserva dentro le app arriva con la prossima versione degli store.
+
 ## 🎩 Changelog — 2027-01-01 · Animazioni di marchio, prima consegna: il Sindaco (ramo `animazioni-kidville`)
 
 **Stato.** ✅ In produzione dal 01/01/2027 (PR #356, `b9716847`). Nessuna migrazione e nessun testo nuovo. Progetto: `docs/superpowers/specs/2027-01-01-animazioni-di-marchio-design.md`; piano: `docs/superpowers/plans/2027-01-01-animazioni-1-sindaco.md`. È la prima di quattro consegne; seguono la scritta, il puntino e le rotelline.
