@@ -239,7 +239,9 @@ export function StudentAttendanceRow({ student, record, onSetStato, onCheckoutCl
 
     return (
         <motion.div
-            layout
+            // Solo la posizione: con `layout` intero la riga, che cambia altezza mentre salva, si stirava
+            // con nomi, pulsanti e puntino.
+            layout="position"
             className={`kv-appello-row bg-white p-4 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-y-2 border-l-4 ${bordoStato} transition-colors hover:bg-kidville-cream`}
         >
             {/* Avatar + Info studente */}
