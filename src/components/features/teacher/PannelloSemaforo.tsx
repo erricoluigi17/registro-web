@@ -309,7 +309,7 @@ export function PannelloSemaforo({
                       onClick={() => void inviaSollecito(alunno)}
                       disabled={inInvio.has(`${formId}:${alunno.student_id}`) || sollecitati.has(`${formId}:${alunno.student_id}`)}
                       aria-busy={inInvio.has(`${formId}:${alunno.student_id}`)}
-                      className="flex h-9 min-w-9 items-center justify-center rounded-lg p-2 text-kidville-sub transition-colors hover:bg-kidville-cream-dark hover:text-kidville-info disabled:pointer-events-none disabled:opacity-50"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-kidville-sub transition-colors hover:bg-kidville-cream-dark hover:text-kidville-info disabled:pointer-events-none disabled:opacity-50"
                       title={t('modulisticaSollecitoA', { nome: alunno.nome })}
                       aria-label={t('modulisticaSollecitoA', { nome: alunno.nome })}
                     >
