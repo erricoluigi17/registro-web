@@ -73,13 +73,13 @@
 - Modify: gli elenchi dei lucchetti in `__tests__/architecture/` che chiedono di classificare la rotta nuova
 
 **Interfaces:**
-- Consumes: `modulo_sollecito` (Task 1); `requireDocente`, `assertAlunnoScrivibile`, `getGenitoriDiAlunno`, `isNotificaAbilitata`, `enqueueNotifiche`, `dataCivile`, `eAncoraIscritto`, `eInArrivo`.
+- Consumes: `modulo_sollecito` (Task 1); `requireDocente`, `assertAlunnoScrivibile`, `getGenitoriDiAlunno`, `isNotificaAbilitata`, `enqueueNotifiche`, `dataCivile`, `STATI_CON_CANALE_FAMIGLIA`.
 - Produces: `POST` con corpo `{ form_id: uuid, student_id: uuid }` → `200 { esito: EsitoSollecito }`, con `export type EsitoSollecito = 'inviato' | 'gia_inviato' | 'gia_firmato' | 'senza_account' | 'notifiche_spente'` in `src/lib/modulistica/esito-sollecito.ts`.
 
 Ordine dei controlli:
 
 1. `requireDocente`, poi `zod` (400 se non sono uuid), poi `assertAlunnoScrivibile` prima di ogni altra lettura.
-2. Lettura del bambino (`nome, section_id, scuola_id, classe_sezione, stato`). Non iscritto o in arrivo → 404.
+2. Lettura del bambino (`nome, section_id, scuola_id, classe_sezione, stato`). Stato fuori da `STATI_CON_CANALE_FAMIGLIA` (ritirato, in arrivo) → 404; un bambino sospeso resta sollecitabile.
 3. Lettura del modulo. Deve avere la stessa `scuola_id` e contenere la sezione (`target_section_ids`; se vuoto, il nome in `target_classes`) → altrimenti 404.
 4. Esiste una risposta `is_signed` per modulo e bambino → `gia_firmato`.
 5. `isNotificaAbilitata('modulo_sollecito', scuola_id)` falso → `notifiche_spente`.
@@ -89,7 +89,7 @@ Ordine dei controlli:
 
 Testi: titolo «Modulo da firmare»; corpo «Il modulo «{titolo}» per {nome} è ancora da firmare.» (senza nome: «per tuo figlio»).
 
-- [ ] **Step 1: test rossi**, uno per riga: i cinque esiti; 403 per un bambino di un'altra sede senza nessuna lettura del modulo; 404 per modulo di un'altra sede, di un'altra classe, bambino non iscritto; modulo scaduto → `inviato`; due genitori → due righe con chiavi diverse; seconda chiamata → `gia_inviato` e nessuna riga nuova; un fratello con lo stesso modulo → `inviato`; errore nella lettura delle firme o nell'accodamento → 500 e mai `inviato`; uuid malformato → 400.
+- [ ] **Step 1: test rossi**, uno per riga: i cinque esiti; 403 per un bambino di un'altra sede senza nessuna lettura del modulo; 404 per modulo di un'altra sede, di un'altra classe, bambino ritirato o in arrivo; bambino sospeso → `inviato`; modulo scaduto → `inviato`; due genitori → due righe con chiavi diverse; seconda chiamata → `gia_inviato` e nessuna riga nuova; un fratello con lo stesso modulo → `inviato`; errore nella lettura delle firme o nell'accodamento → 500 e mai `inviato`; uuid malformato → 400.
 - [ ] **Step 2:** `npx vitest run __tests__/api/teacher-modulistica-sollecito.test.ts` → FAIL (rotta assente).
 - [ ] **Step 3: scrivere la rotta**, con `logEvento('modulistica', 'info', { operazione: 'teacher/modulistica/sollecito:POST', esito, n })` per ogni esito, anche quello riuscito, e `logErrore` sui guasti.
 - [ ] **Step 4:** stesso comando → PASS; poi `npx vitest run __tests__/architecture` → PASS, classificando la rotta dove un lucchetto lo chiede, senza abbassare soglie.
