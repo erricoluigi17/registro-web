@@ -160,7 +160,7 @@
   "modulisticaRifiuta": "Rifiuta",
   "modulisticaSollecitoInviato": "Sollecito inviato ai genitori di {nome}",
   "modulisticaSollecitoGiaInviato": "I genitori di {nome} sono già stati sollecitati oggi",
-  "modulisticaSollecitoGiaFirmato": "Il modulo di {nome} è già firmato",
+  "modulisticaSollecitoGiaFirmato": "Per {nome} il modulo è già stato compilato",
   "modulisticaSollecitoSenzaAccount": "I genitori di {nome} non hanno ancora un account: avvisali a voce",
   "modulisticaSollecitoSpento": "La scuola ha spento questi solleciti nelle impostazioni",
   "modulisticaSollecitoNonInviato": "Sollecito non inviato. Riprova",

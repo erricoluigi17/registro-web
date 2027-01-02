@@ -160,7 +160,7 @@
   "modulisticaRifiuta": "Reject",
   "modulisticaSollecitoInviato": "Reminder sent to {nome}’s parents",
   "modulisticaSollecitoGiaInviato": "{nome}’s parents have already been reminded today",
-  "modulisticaSollecitoGiaFirmato": "{nome}’s form is already signed",
+  "modulisticaSollecitoGiaFirmato": "The form for {nome} has already been completed",
   "modulisticaSollecitoSenzaAccount": "{nome}’s parents don’t have an account yet: please tell them in person",
   "modulisticaSollecitoSpento": "The school has turned off these reminders in settings",
   "modulisticaSollecitoNonInviato": "Reminder not sent. Try again",

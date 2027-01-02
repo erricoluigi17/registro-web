@@ -18,6 +18,9 @@ import { logEvento } from '@/lib/logging/logger';
 
 const OPERAZIONE = 'teacher/modulistica/sollecito:POST';
 const TIPO = 'modulo_sollecito';
+// Con gli scaduti: la pagina parte filtrata sui soli «da compilare», e un modulo scaduto, che si
+// può ancora firmare, non si vedrebbe.
+const LINK = '/parent/modulistica?tab=compilare&stato=pending,expired';
 
 const postBodySchema = z.object({ form_id: zUuid, student_id: zUuid });
 
@@ -73,15 +76,16 @@ export const POST = withRoute('teacher/modulistica/sollecito:POST', async (reque
     return NextResponse.json({ esito });
   };
 
-  const { data: firme, error: errFirme } = await supabase
+  // Una risposta qualunque, non solo firmata: è la regola della pagina del genitore, dove sondaggi e
+  // gradimenti si inviano senza firma e non si possono rifare.
+  const { data: risposte, error: errRisposte } = await supabase
     .from('forms_submissions')
     .select('id')
     .eq('form_id', formId)
     .eq('student_id', alunnoId)
-    .eq('is_signed', true)
     .limit(1);
-  if (errFirme) return rispostaGuastoDb(OPERAZIONE, 'db:forms_submissions', errFirme);
-  if (firme.length > 0) return rispondi('gia_firmato');
+  if (errRisposte) return rispostaGuastoDb(OPERAZIONE, 'db:forms_submissions', errRisposte);
+  if (risposte.length > 0) return rispondi('gia_firmato');
 
   if (!(await isNotificaAbilitata(supabase, TIPO, alunno.scuola_id))) return rispondi('notifiche_spente');
 
@@ -109,7 +113,7 @@ export const POST = withRoute('teacher/modulistica/sollecito:POST', async (reque
     tipo: TIPO,
     titolo: 'Modulo da firmare',
     corpo: `Il modulo «${modulo.title}» per ${alunno.nome || 'tuo figlio'} è ancora da firmare.`,
-    link: '/parent/modulistica',
+    link: LINK,
     entitaTipo: 'forms_templates',
     entitaId: formId,
     bufferMin: 0,

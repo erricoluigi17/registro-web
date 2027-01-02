@@ -5,9 +5,9 @@
 **Perché.** In Modulistica dell'insegnante la campanella del semaforo consensi scriveva «Sollecito inviato» senza inviare niente. Per quei moduli (`forms_templates`) non esiste nemmeno il promemoria automatico.
 
 **Cosa cambia.**
-- La campanella manda una notifica nell'app a tutti i genitori del bambino che hanno un account (`POST /api/teacher/modulistica/sollecito`). Nessuna email. Il tocco apre la loro Modulistica.
+- La campanella manda una notifica nell'app a tutti i genitori del bambino che hanno un account (`POST /api/teacher/modulistica/sollecito`). Nessuna email. Il tocco apre la loro Modulistica, con in vista anche i moduli scaduti.
 - Al massimo un sollecito al giorno per genitore, modulo e bambino (giorno di Roma).
-- L'insegnante legge l'esito vero: inviato, già sollecitato oggi, già firmato, genitori senza account, solleciti spenti dalla scuola, non inviato.
+- L'insegnante legge l'esito vero: inviato, già sollecitato oggi, già compilato, genitori senza account, solleciti spenti dalla scuola, non inviato.
 - Un modulo scaduto si può sollecitare, perché i genitori possono firmarlo anche dopo la scadenza.
 - Nuovo interruttore di sede `modulo_sollecito`, separato dal promemoria automatico. Acceso finché la scuola non lo spegne.
 

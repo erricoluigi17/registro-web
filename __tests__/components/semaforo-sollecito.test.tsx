@@ -87,7 +87,7 @@ describe('semaforo consensi · il sollecito', () => {
     const { onToast, uno } = await monta();
     const prima = letture();
     fireEvent.click(uno);
-    await waitFor(() => expect(onToast).toHaveBeenCalledWith('Il modulo di Uno è già firmato', 'nota'));
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith('Per Uno il modulo è già stato compilato', 'nota'));
     await waitFor(() => expect(letture()).toBe(prima + 1));
   });
 

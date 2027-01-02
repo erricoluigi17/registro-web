@@ -38,6 +38,8 @@ vi.mock('@/lib/supabase/server-client', async () => {
 
 import { POST } from '@/app/api/teacher/modulistica/sollecito/route'
 import { invalidateNotificheConfigCache } from '@/lib/notifiche/config'
+import { campiDaCompilare } from '@/components/features/parent/filtri-modulistica'
+import { valoriIniziali } from '@/lib/ui/filtri/motore'
 
 const chiama = async (corpo: unknown) => {
   const res = await POST(
@@ -105,7 +107,7 @@ describe('POST /api/teacher/modulistica/sollecito — invio', () => {
       tipo: 'modulo_sollecito',
       titolo: 'Modulo da firmare',
       corpo: 'Il modulo «Gita» per Alfa è ancora da firmare.',
-      link: '/parent/modulistica',
+      link: '/parent/modulistica?tab=compilare&stato=pending,expired',
       entita_id: MODULO,
       invio_programmato_il: '2027-01-11T10:00:00.000Z',
     })
@@ -117,6 +119,14 @@ describe('POST /api/teacher/modulistica/sollecito — invio', () => {
   it('un modulo scaduto si sollecita: i genitori possono ancora firmarlo', async () => {
     h.db.forms_templates[0].expiration_date = '2026-12-01T00:00:00Z'
     expect((await sollecita()).corpo.esito).toBe('inviato')
+  })
+
+  it('il tocco apre la pagina del genitore anche sui moduli scaduti, che di partenza nasconde', async () => {
+    await sollecita()
+    const indirizzo = new URL(String(h.db.notifiche[0].link), 'http://x')
+    const campi = campiDaCompilare([], ((c: string) => c) as never, { oggi: '2027-01-11' })
+    expect(valoriIniziali(campi).stato).toEqual(['pending'])
+    expect(valoriIniziali(campi, indirizzo.searchParams).stato).toEqual(['pending', 'expired'])
   })
 
   it('un bambino sospeso resta sollecitabile', async () => {
@@ -149,6 +159,12 @@ describe('POST …/sollecito — quando non c’è niente da inviare lo dice', (
 
   it('già firmato', async () => {
     h.db.forms_submissions.push({ id: 's1', form_id: MODULO, student_id: ALU, is_signed: true })
+    expect((await sollecita()).corpo.esito).toBe('gia_firmato')
+    expect(h.db.notifiche).toHaveLength(0)
+  })
+
+  it('sondaggio già inviato: non si firma, ma è fatto', async () => {
+    h.db.forms_submissions.push({ id: 's1', form_id: MODULO, student_id: ALU, is_signed: false })
     expect((await sollecita()).corpo.esito).toBe('gia_firmato')
     expect(h.db.notifiche).toHaveLength(0)
   })
