@@ -73,6 +73,8 @@
   "notifica_modulo_da_compilare_desc": "Quando viene pubblicato un modulo o consenso da firmare",
   "notifica_modulo_promemoria_label": "Promemoria moduli non compilati",
   "notifica_modulo_promemoria_desc": "Sollecito automatico dopo i giorni impostati in Modulistica",
+  "notifica_modulo_sollecito_label": "Sollecito di un modulo",
+  "notifica_modulo_sollecito_desc": "Quando la scuola ti ricorda un modulo ancora da firmare",
   "notifica_chat_genitore_label": "Chat: nuovo messaggio",
   "notifica_chat_genitore_desc": "Quando docente o segreteria scrivono in chat al genitore",
   "notifica_diario_label": "Diario 0-6 aggiornato",

@@ -50,6 +50,14 @@ export const TIPI_NOTIFICA: Record<string, TipoNotifica> = {
     gruppo: 'genitore',
     descrizione: 'Sollecito automatico dopo i giorni impostati in Modulistica',
   },
+  // Il sollecito che l'insegnante manda a mano dal semaforo dei consensi. Tipo suo e non
+  // `modulo_promemoria`: quell'interruttore dice «automatico», e chi lo spegne non deve
+  // spegnere anche questo senza saperlo.
+  modulo_sollecito: {
+    label: 'Sollecito di un modulo',
+    gruppo: 'genitore',
+    descrizione: 'Quando la scuola ti ricorda un modulo ancora da firmare',
+  },
   // ── Le tre voci delle ADESIONI (cantiere A2/B3) ───────────────────────────
   //
   // ⚠️ SONO TIPI NUOVI, E NON UN RIUSO. Le due alternative che verrebbero
