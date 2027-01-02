@@ -243,6 +243,7 @@
   "erroreScansioneArchivioNonDisponibile": "We can’t read this person’s file, so the scan was not uploaded: nothing was stored. Please try again in a few minutes.",
   "erroreScansioneNonRegistrata": "The scan was not stored: the file record was not updated and the image was not kept. Please try again in a few minutes.",
   "erroreSpazioAlunnoNonTrovato": "This child is no longer on file: reload the not enrolled list.",
+  "erroreSollecitoModuloNonAssegnato": "This form is no longer assigned to the child: refresh the page.",
   "erroreSpazioAlunnoAncoraIscritto": "Space can only be freed for children who are no longer enrolled: archive the child first, then try again.",
   "erroreSpazioConfermaNonValida": "Confirmation does not match: type the name exactly, in the form “Surname First name”.",
   "erroreSpazioNonLiberato": "We couldn’t free the space: nothing was removed. Please try again in a few minutes.",

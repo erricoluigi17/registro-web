@@ -1274,6 +1274,12 @@ export const CODICI_ERRORE = {
      */
     SPAZIO_ALUNNO_NON_TROVATO: 'erroreSpazioAlunnoNonTrovato',
     /**
+     * 404 — il sollecito di un modulo (`teacher/modulistica/sollecito:POST`): il bambino non è più
+     * iscritto, o il modulo non è assegnato alla sua sezione. Un codice solo, perché chi legge è
+     * l'insegnante con un elenco vecchio davanti e fa la stessa cosa nei due casi.
+     */
+    SOLLECITO_MODULO_NON_ASSEGNATO: 'erroreSollecitoModuloNonAssegnato',
+    /**
      * 409 — si libera spazio solo di chi è fra i «non più iscritti»
      * (`admin/students/libera-spazio:POST`).
      *

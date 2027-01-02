@@ -243,6 +243,7 @@
   "erroreScansioneArchivioNonDisponibile": "Non riusciamo a leggere il fascicolo di questa persona, quindi la scansione non è stata caricata: il file non è stato archiviato. Riprova fra qualche minuto.",
   "erroreScansioneNonRegistrata": "La scansione non è stata archiviata: il fascicolo non è stato aggiornato e il file non è stato conservato. Riprova fra qualche minuto.",
   "erroreSpazioAlunnoNonTrovato": "Questo alunno non è più in archivio: ricarica l’elenco dei non iscritti.",
+  "erroreSollecitoModuloNonAssegnato": "Questo modulo non è più assegnato al bambino: aggiorna la pagina.",
   "erroreSpazioAlunnoAncoraIscritto": "Si libera spazio solo per chi non è più iscritto: archivia prima l’alunno, poi riprova.",
   "erroreSpazioConfermaNonValida": "Conferma non valida: digita esattamente il nominativo, nella forma «Cognome Nome».",
   "erroreSpazioNonLiberato": "Non siamo riusciti a liberare lo spazio: nulla è stato rimosso. Riprova fra qualche minuto.",

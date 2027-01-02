@@ -235,6 +235,7 @@ const LETTURE: Record<string, Voce> = {
   'src/app/api/teacher/alunni/[id]/route.ts::teacher/alunni/[id]:GET': ['no-già', 'stato'],
   'src/app/api/teacher/alunni/route.ts::teacher/alunni:GET': ['no-già', 'stato'],
   'src/app/api/teacher/modulistica/route.ts::teacher/modulistica:GET': ['no-già', 'sezione'],
+  'src/app/api/teacher/modulistica/sollecito/route.ts::teacher/modulistica/sollecito:POST': ['no-già', 'stato'],
   'src/app/api/teacher/uscite/route.ts::teacher/uscite:POST': ['no-già', 'stato'],
   'src/lib/alunni/attivo.ts::verificaAlunnoAttivo': ['no-già', 'puntuale'],
   'src/lib/alunni/codice-fiscale-doppione.ts::codiceFiscaleDiAltroAlunno': ['sì', 'ricerca'],
@@ -570,7 +571,7 @@ describe('lock architettura · ogni lettura di `alunni` ha deciso che cosa fa da
     const conta = (e: Esito) => Object.values(TUTTE).filter(([x]) => x === e).length
     // Se cambiano, la classificazione è cambiata: va riletta, non solo aggiornata questa riga.
     expect({ no: conta('no'), 'no-già': conta('no-già'), sì: conta('sì'), daCorreggere: Object.keys(DA_CORREGGERE).length }).toEqual(
-      { no: 0, 'no-già': 223, sì: 70, daCorreggere: 0 }, // Retta dopo il ritiro: +2 no-già (alunni_con_rette_da_incassare, frequenze_retta_dopo_ritiro), +1 sì (la route dell'interruttore).
+      { no: 0, 'no-già': 224, sì: 70, daCorreggere: 0 }, // Retta dopo il ritiro: +2 no-già (alunni_con_rette_da_incassare, frequenze_retta_dopo_ritiro), +1 sì (la route dell'interruttore).
       // Galleria programmata (Task 3): +1 no-già (galleria_programmate_rilascia, funzione-puntuale). // Sportello dell'assistente (team 9): +3 no-già. // genitori di prova: +1 no-già (demo_i_genitore_legami). // funzioni demo_*: +1 no-già (demo_ripristina). // 4.9 giro 1-bis: +1 no-già. // Riattiva giro 6: +1 no-già (anno_alunno_toglie_tracce_archiviazione). // Riattiva giro 5: +1 no-già (anno_alunno_archiviato_dal_passaggio). // giro 4: +1 sì (alunni_specchio_frequenza). 4.6.6: +2 sì (anteprimaDalListino, rette_da_generare), -1 no-già (genera_rette_mensili non legge più alunni). 4.7: +1 no-già (senza-firma-app), +2 sì (anno_cruscotto, anno_quota_piu_voci)
     )
   })

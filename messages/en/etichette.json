@@ -73,6 +73,8 @@
   "notifica_modulo_da_compilare_desc": "When a form or consent to sign is published",
   "notifica_modulo_promemoria_label": "Reminder for unfilled forms",
   "notifica_modulo_promemoria_desc": "Automatic reminder after the days set in Forms",
+  "notifica_modulo_sollecito_label": "Form reminder from school",
+  "notifica_modulo_sollecito_desc": "When the school reminds you of a form still to be signed",
   "notifica_chat_genitore_label": "Chat: new message",
   "notifica_chat_genitore_desc": "When a teacher or the office writes to the parent in chat",
   "notifica_diario_label": "Diary 0-6 updated",
