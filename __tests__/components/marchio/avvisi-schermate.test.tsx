@@ -92,7 +92,6 @@ import { FamilyRegistryManager } from '@/components/features/admin/FamilyRegistr
 import ParentLockerPage from '@/app/(dashboard)/parent/locker/page';
 import ParentModulisticaPage from '@/app/(dashboard)/parent/modulistica/page';
 import { LockerTodayCard } from '@/components/features/parent/home/LockerTodayCard';
-import { PannelloSemaforo } from '@/components/features/teacher/PannelloSemaforo';
 import { PannelloCertificatiMedici } from '@/components/features/teacher/PannelloCertificatiMedici';
 
 type Rotta = [pezzo: string, corpo: unknown, stato?: number, metodo?: string];
@@ -293,15 +292,7 @@ describe('genitori · modulistica', () => {
 });
 
 describe('insegnanti · modulistica', () => {
-  it('sollecito: non parte nessuna richiesta, quindi NON è un «fatto»', async () => {
-    const onToast = vi.fn();
-    rete(['/api/teacher/modulistica', [{ id: 'a1', nome: 'Uno', cognome: 'Prova', status: 'red' }]]);
-    render(
-      <PannelloSemaforo teacherId="t1" sezioni={['TEST']} sezione="TEST" moduli={[{ id: 'm1', title: 'Gita' }]} onSezione={() => {}} onToast={onToast} />,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: itDocente.modulisticaInviaSollecito }, { timeout: 4000 }));
-    expect(onToast).toHaveBeenCalledWith(expect.any(String), 'nota');
-  });
+  // Il sollecito ha una prova sua: `semaforo-sollecito.test.tsx`.
 
   it('certificato non validato → errore; validato → fatto', async () => {
     const certificato = { id: 'c1', status: 'inviato', data_inizio: '2026-08-01', data_fine: '2026-08-02', nome: 'Uno', cognome: 'Prova', alunni: { nome: 'Uno', cognome: 'Prova' } };

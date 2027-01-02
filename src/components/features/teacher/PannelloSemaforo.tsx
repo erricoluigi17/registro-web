@@ -13,6 +13,8 @@ import { logClient } from '@/lib/logging/client';
 import { cx } from '@/lib/ui/cx';
 import { campiSemaforo, type ModuloSelezionabile, type RigaSemaforo } from '@/components/features/teacher/filtri-modulistica';
 import type { TipoAvviso } from '@/components/marchio/Avviso';
+import { Puntini } from '@/components/marchio/Puntini';
+import type { EsitoSollecito } from '@/lib/modulistica/esito-sollecito';
 
 /**
  * ─── IL SEMAFORO DEI CONSENSI, CON LA SUA BARRA ─────────────────────────────
@@ -35,6 +37,17 @@ import type { TipoAvviso } from '@/components/marchio/Avviso';
  * anche solo per la durata di un render, sono il modo in cui il semaforo di una
  * sezione finisce sotto il titolo di un'altra.
  */
+
+/** Cosa si dice per ogni esito della rotta. Un esito che non è qui vale «non inviato». */
+const AVVISO_SOLLECITO: Record<EsitoSollecito, { testo: string; tono: TipoAvviso }> = {
+  inviato: { testo: 'modulisticaSollecitoInviato', tono: 'fatto' },
+  gia_inviato: { testo: 'modulisticaSollecitoGiaInviato', tono: 'nota' },
+  gia_firmato: { testo: 'modulisticaSollecitoGiaFirmato', tono: 'nota' },
+  senza_account: { testo: 'modulisticaSollecitoSenzaAccount', tono: 'errore' },
+  notifiche_spente: { testo: 'modulisticaSollecitoSpento', tono: 'errore' },
+};
+
+const conChiave = (insieme: ReadonlySet<string>, chiave: string) => new Set(insieme).add(chiave);
 
 interface PannelloSemaforoProps {
   teacherId: string;
@@ -74,6 +87,10 @@ export function PannelloSemaforo({
   const [proxyPer, setProxyPer] = useState<RigaSemaforo | null>(null);
   const [proxyFile, setProxyFile] = useState<File | null>(null);
   const [proxyInvio, setProxyInvio] = useState(false);
+
+  // Chiavi `modulo:bambino`: cambiando modulo la campanella dello stesso bambino torna attiva.
+  const [inInvio, setInInvio] = useState<ReadonlySet<string>>(new Set());
+  const [sollecitati, setSollecitati] = useState<ReadonlySet<string>>(new Set());
 
   const formId = typeof stato.valori.form_id === 'string' ? stato.valori.form_id : '';
   const chiaveServer = stato.chiaveServer;
@@ -153,6 +170,38 @@ export function PannelloSemaforo({
       });
     } finally {
       setProxyInvio(false);
+    }
+  };
+
+  const inviaSollecito = async (alunno: RigaSemaforo) => {
+    const chiave = `${formId}:${alunno.student_id}`;
+    setInInvio((prima) => conChiave(prima, chiave));
+    let stato: number | undefined;
+    try {
+      const res = await fetch('/api/teacher/modulistica/sollecito', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-user-id': teacherId },
+        body: JSON.stringify({ form_id: formId, student_id: alunno.student_id }),
+      });
+      stato = res.status;
+      if (!res.ok) throw new Error('rifiutato');
+      const { esito } = (await res.json()) as { esito: EsitoSollecito };
+      const avviso = AVVISO_SOLLECITO[esito];
+      if (!avviso) throw new Error('esito sconosciuto');
+      onToast(t(avviso.testo, { nome: alunno.nome }), avviso.tono);
+      if (esito === 'inviato' || esito === 'gia_inviato') setSollecitati((prima) => conChiave(prima, chiave));
+      if (esito === 'gia_firmato') void carica();
+    } catch (err) {
+      onToast(t('modulisticaSollecitoNonInviato'), 'errore');
+      logClient({
+        livello: 'error',
+        evento: 'fetch',
+        messaggio: `sollecito non inviato: ${err instanceof Error ? err.name : 'errore di rete'}`,
+        route: '/teacher/modulistica',
+        ...(stato ? { stato } : null),
+      });
+    } finally {
+      setInInvio((prima) => new Set([...prima].filter((c) => c !== chiave)));
     }
   };
 
@@ -253,12 +302,14 @@ export function PannelloSemaforo({
                   <>
                     <button
                       type="button"
-                      onClick={() => onToast(t('modulisticaSollecitoInviato', { nome: alunno.nome }), 'nota')}
-                      className="rounded-lg p-2 text-kidville-sub transition-colors hover:bg-kidville-cream-dark hover:text-kidville-info"
-                      title={t('modulisticaInviaSollecito')}
-                      aria-label={t('modulisticaInviaSollecito')}
+                      onClick={() => void inviaSollecito(alunno)}
+                      disabled={inInvio.has(`${formId}:${alunno.student_id}`) || sollecitati.has(`${formId}:${alunno.student_id}`)}
+                      aria-busy={inInvio.has(`${formId}:${alunno.student_id}`)}
+                      className="flex h-9 min-w-9 items-center justify-center rounded-lg p-2 text-kidville-sub transition-colors hover:bg-kidville-cream-dark hover:text-kidville-info disabled:pointer-events-none disabled:opacity-50"
+                      title={t('modulisticaSollecitoA', { nome: alunno.nome })}
+                      aria-label={t('modulisticaSollecitoA', { nome: alunno.nome })}
                     >
-                      <Bell size={18} aria-hidden="true" />
+                      {inInvio.has(`${formId}:${alunno.student_id}`) ? <Puntini /> : <Bell size={18} aria-hidden="true" />}
                     </button>
                     <button
                       type="button"

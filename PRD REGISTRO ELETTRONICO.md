@@ -1,6 +1,23 @@
-## ⏳ Changelog — 2027-01-01 · Animazioni di marchio, quarta consegna: le rotelline (ramo `animazioni-rotelline`)
+## ⏳ Changelog — 2027-01-02 · Il sollecito dei moduli parte davvero (ramo `sollecito-moduli`)
 
-**Stato.** 🟡 Unione autorizzata dal titolare, in attesa dei controlli. Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-4-rotelline.md`. È l'ultima delle quattro consegne.
+**Stato.** 🟡 In attesa dell'unione. Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-02-sollecito-moduli.md`.
+
+**Perché.** In Modulistica dell'insegnante la campanella del semaforo consensi scriveva «Sollecito inviato» senza inviare niente. Per quei moduli (`forms_templates`) non esiste nemmeno il promemoria automatico.
+
+**Cosa cambia.**
+- La campanella manda una notifica nell'app a tutti i genitori del bambino che hanno un account (`POST /api/teacher/modulistica/sollecito`). Nessuna email. Il tocco apre la loro Modulistica.
+- Al massimo un sollecito al giorno per genitore, modulo e bambino (giorno di Roma).
+- L'insegnante legge l'esito vero: inviato, già sollecitato oggi, già firmato, genitori senza account, solleciti spenti dalla scuola, non inviato.
+- Un modulo scaduto si può sollecitare, perché i genitori possono firmarlo anche dopo la scadenza.
+- Nuovo interruttore di sede `modulo_sollecito`, separato dal promemoria automatico. Acceso finché la scuola non lo spegne.
+
+**Log.** Ogni esito scrive una riga `modulistica`, con conteggio e uuid: mai nomi né titolo del modulo.
+
+**Test.** `teacher-modulistica-sollecito.test.ts`, `semaforo-sollecito.test.tsx`, `modulo-sollecito-tipo.test.ts`.
+
+## Changelog — 2027-01-01 · Animazioni di marchio, quarta consegna: le rotelline (ramo `animazioni-rotelline`)
+
+**Stato.** ✅ In produzione dal 01/01/2027 (PR #359, `bcc1d100`). Nessuna migrazione e nessuna libreria nuova. Piano: `docs/superpowers/plans/2027-01-01-animazioni-4-rotelline.md`. È l'ultima delle quattro consegne.
 
 **Perché.** Le attese erano ancora rotelline generiche, circa duecento in tutta l'app.
 
