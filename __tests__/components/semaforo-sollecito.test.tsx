@@ -69,8 +69,8 @@ describe('semaforo consensi · il sollecito', () => {
   });
 
   it.each([
-    ['gia_inviato', 'I genitori di Uno sono già stati sollecitati oggi', 'nota', true],
-    ['senza_account', 'I genitori di Uno non hanno ancora un account: avvisali a voce', 'errore', false],
+    ['gia_inviato', 'Già sollecitati oggi i genitori di Uno', 'nota', true],
+    ['senza_account', 'Nessun account per i genitori di Uno: avvisali a voce', 'errore', false],
     ['notifiche_spente', 'La scuola ha spento questi solleciti nelle impostazioni', 'errore', false],
     ['qualcosa_di_nuovo', 'Sollecito non inviato. Riprova', 'errore', false],
   ])('esito «%s»', async (esito, testo, tono, spento) => {
@@ -87,8 +87,15 @@ describe('semaforo consensi · il sollecito', () => {
     const { onToast, uno } = await monta();
     const prima = letture();
     fireEvent.click(uno);
-    await waitFor(() => expect(onToast).toHaveBeenCalledWith('Per Uno il modulo è già stato compilato', 'nota'));
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith('Modulo già compilato per Uno', 'nota'));
     await waitFor(() => expect(letture()).toBe(prima + 1));
+  });
+
+  it('un rifiuto con una ragione la dice', async () => {
+    rispondi = async () => json({ error: 'x', codice: 'SOLLECITO_MODULO_NON_ASSEGNATO' }, 404);
+    const { onToast, uno } = await monta();
+    fireEvent.click(uno);
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith(shared.erroreSollecitoModuloNonAssegnato, 'errore'));
   });
 
   it.each([

@@ -24,6 +24,12 @@ const LINK = '/parent/modulistica?tab=compilare&stato=pending,expired';
 
 const postBodySchema = z.object({ form_id: zUuid, student_id: zUuid });
 
+const nonAssegnato = () =>
+  NextResponse.json(
+    { error: 'Questo modulo non è più assegnato al bambino', codice: 'SOLLECITO_MODULO_NON_ASSEGNATO' },
+    { status: 404 },
+  );
+
 /**
  * La campanella del semaforo consensi: ricorda ai genitori di UN bambino un modulo da firmare.
  *
@@ -52,7 +58,7 @@ export const POST = withRoute('teacher/modulistica/sollecito:POST', async (reque
     .in('stato', [...STATI_CON_CANALE_FAMIGLIA])
     .maybeSingle();
   if (errAlunno) return rispostaGuastoDb(OPERAZIONE, 'db:alunni', errAlunno);
-  if (!alunno) return NextResponse.json({ error: 'Alunno non trovato' }, { status: 404 });
+  if (!alunno) return nonAssegnato();
 
   const { data: modulo, error: errModulo } = await supabase
     .from('forms_templates')
@@ -67,7 +73,7 @@ export const POST = withRoute('teacher/modulistica/sollecito:POST', async (reque
   const destinato = sezioni.length > 0
     ? sezioni.includes(alunno.section_id)
     : ((modulo?.target_classes ?? []) as string[]).includes(alunno.classe_sezione);
-  if (!modulo || !destinato) return NextResponse.json({ error: 'Modulo non trovato' }, { status: 404 });
+  if (!modulo || !destinato) return nonAssegnato();
 
   const rispondi = (esito: EsitoSollecito, n = 0) => {
     logEvento('modulistica', esito === 'senza_account' ? 'warn' : 'info', {

@@ -11,6 +11,7 @@ import { useFiltri } from '@/lib/ui/filtri/use-filtri';
 import type { ValoreFiltro } from '@/lib/ui/filtri/tipi';
 import { logClient } from '@/lib/logging/client';
 import { cx } from '@/lib/ui/cx';
+import { messaggioSoloCatalogo } from '@/lib/ui/esito-fetch';
 import { campiSemaforo, type ModuloSelezionabile, type RigaSemaforo } from '@/components/features/teacher/filtri-modulistica';
 import type { TipoAvviso } from '@/components/marchio/Avviso';
 import { Puntini } from '@/components/marchio/Puntini';
@@ -177,6 +178,7 @@ export function PannelloSemaforo({
     const chiave = `${formId}:${alunno.student_id}`;
     setInInvio((prima) => conChiave(prima, chiave));
     let stato: number | undefined;
+    let avvisoErrore = t('modulisticaSollecitoNonInviato');
     try {
       const res = await fetch('/api/teacher/modulistica/sollecito', {
         method: 'POST',
@@ -184,6 +186,8 @@ export function PannelloSemaforo({
         body: JSON.stringify({ form_id: formId, student_id: alunno.student_id }),
       });
       stato = res.status;
+      // Un rifiuto ha un perché da dire («la classe è in sola lettura»); un guasto no.
+      if (res.status >= 400 && res.status < 500) avvisoErrore = await messaggioSoloCatalogo(res, avvisoErrore);
       if (!res.ok) throw new Error('rifiutato');
       const { esito } = (await res.json()) as { esito: EsitoSollecito };
       const avviso = AVVISO_SOLLECITO[esito];
@@ -192,7 +196,7 @@ export function PannelloSemaforo({
       if (esito === 'inviato' || esito === 'gia_inviato') setSollecitati((prima) => conChiave(prima, chiave));
       if (esito === 'gia_firmato') void carica();
     } catch (err) {
-      onToast(t('modulisticaSollecitoNonInviato'), 'errore');
+      onToast(avvisoErrore, 'errore');
       logClient({
         livello: 'error',
         evento: 'fetch',
